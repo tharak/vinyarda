@@ -65,7 +65,7 @@ function about(id) {
 
 // ui.item is the item looked at, ui.wide the room there is.
 export function craftPage(w, me, ui, { btn, esc, num }) {
-  const m = S.cityAt(w, me), have = (id) => S.holding(me, m, id), view = layout(ui.wide || 900), { at } = view;
+  const m = S.cityAt(w, me), have = (id) => S.stock(me, m, id), view = layout(ui.wide || 900), { at } = view;
   const skill = (id) => { const r = RECIPES[id] ?? RAW[id]; return me.skills[r.prof] >= r.req; };
   const T = ['craft', 'recycle'].includes(me.task?.k) ? me.task : null, sel = ITEMS[ui.item] ? ui.item : 'plank';
   const chain = new Set();   // everything that goes into it, down to what you gather
@@ -81,16 +81,16 @@ export function craftPage(w, me, ui, { btn, esc, num }) {
   }).join('');
 
   const r = RECIPES[sel], raw = RAW[sel], prof = (r ?? raw).prof, req = (r ?? raw).req, mine = me.skills[prof], why = r && S.cannotCraft(w, me, sel, m), c = S.gainChance(mine, req);
-  const most = r ? Math.min(...Object.entries(r.in).map(([k, q]) => Math.floor(have(k) / q))) : 0, slot = ITEMS[sel].slot, worn = slot && me.eq[slot] === sel;
+  const most = r ? Math.min(...Object.entries(r.in).map(([k, q]) => Math.floor(have(k) / q))) : 0, slot = ITEMS[sel].slot, worn = slot && D.baseOf(me.eq[slot]) === sel, clean = S.holding(me, m, sel);
   const chips = (list) => list.map(([id, text, cls = '']) => `<button class="chip ${cls}" data-item="${id}">${icon(id, 22)}${text}</button>`).join('');
   return `<div class="tree"><p class="key"><span><i class="raw"></i>You gather it</span><span><i class="can"></i>You can make it now</span><span><i class="locked"></i>Needs more skill</span></p><div class="forest" style="width:${view.width.toFixed(1)}px;height:${view.height}px"><svg width="${view.width.toFixed(1)}" height="${view.height}" aria-hidden="true"><path class="limb" d="${lines}"/><g class="lit">${lit}</g></svg>${nodes}</div></div>
   <section class="detail">
     ${T ? `<div class="making"><span>${T.k === 'craft' ? `Making ${low(T.id)}` : `Taking apart ${low(T.id)}`}, ${T.n} left</span>${btn('Stop', 'stop')}</div>` : ''}
-    <div class="head">${icon(sel, 52)}<div><h3>${ITEMS[sel].name}</h3><p class="dim">${r?.makes ? `Makes ${r.makes}, each worth` : 'Worth'} ${num(ITEMS[sel].value)}${have(sel) ? `. You have ${have(sel)}` : ''}${worn ? '. You are wearing one' : ''}</p></div></div>
+    <div class="head">${icon(sel, 52)}<div><h3>${ITEMS[sel].name}</h3><p class="dim">${r?.makes ? `Makes ${r.makes}, each worth` : 'Worth'} ${num(ITEMS[sel].value)}${have(sel) ? `. You have ${have(sel)}${have(sel) > clean ? `, ${clean ? have(sel) - clean : 'all'} stolen` : ''}` : ''}${worn ? '. You are wearing one' : ''}</p></div></div>
     <p>${about(sel)} <span class="${mine < req ? 'short' : ''}">${mine < req ? `Needs ${PROFESSIONS[prof]} ${req}, and you have ${mine}.` : `${PROFESSIONS[prof]} ${mine}: ${c > 0.75 ? 'you will nearly always learn from it' : c > 0.4 ? 'you will often learn from it' : c > 0.05 ? 'it still teaches you a little' : 'there is little left to learn from it'}.`}</span></p>
     ${r ? `<div class="chips">${chips(Object.entries(r.in).map(([k, q]) => [k, `${q} ${low(k)} <small>${have(k)}</small>`, have(k) >= q ? 'ok' : 'short']))}</div>
-    <div class="acts">${btn(r.makes ? `Make ${r.makes}` : 'Make', 'craft', { id: sel, n: 1 }, 'main', !!why)}${!why && most > 1 ? btn(`Make all ${most * (r.makes ?? 1)}`, 'craft', { id: sel, n: most }) : ''}${slot && have(sel) && !worn ? btn('Wear', 'equip', { id: sel }) : ''}${why && !why.startsWith(ITEMS[sel].name) ? `<span class="dim">${why}</span>` : ''}</div>` : ''}
-    ${slot ? `<div class="uses"><span class="dim">Recycling ${me.skills.recycling}: ${me.skills.recycling < req ? `you need ${req} to take it apart` : `each part comes back ${Math.round(S.salvage(me) * 100)}% of the time`}.</span><div class="acts">${btn('Take apart', 'recycle', { id: sel, n: 1 }, '', !!S.cannotRecycle(w, me, sel, m))}${have(sel) > 1 && !S.cannotRecycle(w, me, sel, m) ? btn(`All ${have(sel)}`, 'recycle', { id: sel, n: have(sel) }) : ''}</div></div>` : ''}
+    <div class="acts">${btn(r.makes ? `Make ${r.makes}` : 'Make', 'craft', { id: sel, n: 1 }, 'main', !!why)}${!why && most > 1 ? btn(`Make all ${most * (r.makes ?? 1)}`, 'craft', { id: sel, n: most }) : ''}${slot && clean && !worn ? btn('Wear', 'equip', { id: sel }) : ''}${why && !why.startsWith(ITEMS[sel].name) ? `<span class="dim">${why}</span>` : ''}</div>` : ''}
+    ${slot ? `<div class="uses"><span class="dim">Recycling ${me.skills.recycling}: ${me.skills.recycling < req ? `you need ${req} to take it apart` : `each part comes back ${Math.round(S.salvage(me) * 100)}% of the time`}.</span><div class="acts">${btn('Take apart', 'recycle', { id: sel, n: 1 }, '', !!S.cannotRecycle(w, me, sel, m))}${clean > 1 && !S.cannotRecycle(w, me, sel, m) ? btn(`All ${clean}`, 'recycle', { id: sel, n: clean }) : ''}</div></div>` : ''}
     ${USES[sel] ? `<div class="uses"><span class="dim">Goes into</span><div class="chips">${chips(USES[sel].map((id) => [id, ITEMS[id].name]))}</div></div>` : ''}
   </section>`;
 }

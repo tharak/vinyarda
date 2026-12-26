@@ -1,6 +1,6 @@
 // Stand-ins for other players. They decide with simple rules of thumb and then act
 // through the same commands as you, so what they can do is what a player can do.
-import { ITEMS, RAW, RECIPES, BUILDINGS, NODES, SUPPLIES, MOUNTS, CHESTS, VANITY, LISTING_LIFE, FOUND_MARGIN, SIZE } from './data.js';
+import { baseOf, ITEMS, RAW, RECIPES, BUILDINGS, NODES, SUPPLIES, MOUNTS, CHESTS, VANITY, LISTING_LIFE, FOUND_MARGIN, SIZE } from './data.js';
 import { rand, pick, between, dist, findNode, findRoute, heightAt, ruined, inside, at, WATER, GRASS, FOREST } from './world.js';
 import { hoardValue, bond } from './goblins.js';
 import * as S from './sim.js';
@@ -67,7 +67,7 @@ function worthSelling(s, b) {
   const keep = {};
   if (s.mind.goal) keepFor(s.mind.goal, keep);
   const spare = S.count(s.chests[b.m], b.item) - (keep[b.item] ?? 0) >= b.n;
-  return b.price >= ITEMS[b.item].value * (s.mind.price[b.item] ?? 1.5) * (spare ? 0.9 : 2);
+  return b.price >= S.priceFor(s, b.item) * (s.mind.price[b.item] ?? 1.5) * (spare ? 0.9 : 2);
 }
 
 // ---------------------------------------------------------------- out in the wild
@@ -98,6 +98,7 @@ function onTrip(w, s, m, go) {
     return;
   }
   if (free <= 0) return end();
+  if (T.k === 'steal') return T.tries-- > 0 && !go('steal', { from: T.from, id: T.id, m: T.m }) ? null : end();
   if (T.k === 'lair') {
     const c = w.camps.find((o) => o.id === T.id);
     if (!c) return end();
@@ -197,11 +198,11 @@ function chooseGoal(w, s, m) {
   if (next?.in && s.coins > next.coins * 1.2) wants.push({ k: 'chest', in: next.in });
   if (!s.eq.weapon) make('copper_sword');
   if (!s.eq.armor) make('leather_armor');
-  const better = tool && s.eq[tool[0]] && tool[tool.lastIndexOf(s.eq[tool[0]]) + 1];
+  const better = tool && s.eq[tool[0]] && tool[tool.lastIndexOf(baseOf(s.eq[tool[0]])) + 1];
   const close = (id) => s.skills[RECIPES[id].prof] >= RECIPES[id].req - 12;   // no use dreaming of iron on the first day
   if (better && close(better)) make(better);
-  if (s.eq.weapon === 'copper_sword' && close('iron_sword') && rand(w) < 0.4) make('iron_sword');
-  if (s.eq.bag === 'bag' && close('pack')) make('pack');
+  if (baseOf(s.eq.weapon) === 'copper_sword' && close('iron_sword') && rand(w) < 0.4) make('iron_sword');
+  if (baseOf(s.eq.bag) === 'bag' && close('pack')) make('pack');
   if (rand(w) < (M.builder ? 0.35 : s.coins > 3000 ? 0.12 : 0)) { const road = planRoad(w, s, m); if (road) return road; }
   if (!s.eq.vanity && s.coins > 900 && rand(w) < 0.3) return { k: 'item', id: VANITY[s.id % VANITY.length] };
   if (!wants.length || rand(w) < 0.2) return { k: 'work' };
@@ -234,7 +235,7 @@ function keepFor(g, keep) {
 function pursue(w, s, m, go, plan) {
   const G = s.mind.goal;
   if (G.k === 'work') return w.t - s.mind.goalAt > 400 ? 'done' : 'wait';
-  if (G.k === 'item' && s.eq[ITEMS[G.id].slot] === G.id) return 'done';
+  if (G.k === 'item' && baseOf(s.eq[ITEMS[G.id].slot]) === G.id) return 'done';
   let ready = true;
   for (const [id, n] of Object.entries(partsOf(G))) {
     const got = acquire(w, s, m, go, id, n, plan);
@@ -323,6 +324,7 @@ function tradeSurplus(w, s, m, go, keep) {
   }
   for (const [id, sold] of Object.entries(M.sold)) if (sold) { M.price[id] = Math.min(9.5, (M.price[id] ?? 2) * 1.08); M.sold[id] = 0; }
   for (const id of Object.keys(s.chests[m.id] ?? {})) {
+    if (S.isHot(id)) { if (rand(w) < 0.12) go('sell', { id, n: S.holding(s, m, id) }); continue; }   // to the market, when nobody is looking
     let n = S.holding(s, m, id) - (keep[id] ?? 0) - (ITEMS[id].heal ? 3 : 0);
     if (n <= 0) continue;
     const gift = Math.floor(n * M.give + rand(w));
@@ -335,9 +337,24 @@ function tradeSurplus(w, s, m, go, keep) {
   }
 }
 
+// What was stolen from them they try to take back. Other people's things tempt anyone now and
+// then, and far more often those who are set on it, or whose heart has grown dark.
+function sneak(w, s, m, open) {
+  const trip = (o, id, tries) => ({ k: 'steal', from: o.id, id, m: m.id, tries, until: w.t + 90 }), others = w.settlers.filter((o) => o !== s && o.piles[m.id]);
+  for (const o of others) for (const id in o.chests[m.id]) if (ITEMS[id].from === s.id && rand(w) < 0.5) return trip(o, id, 3);
+  if (rand(w) > 0.02 + 0.35 * s.shadow + (s.mind.raider || open.some((q) => q.k === 'rob') ? 0.12 : 0)) return null;
+  let best = null, top = 2;
+  for (const o of others) for (const [id, n] of Object.entries(o.chests[m.id] ?? {})) {
+    const v = S.stealChance(w, s, o, id, m.id) * Math.min(n, S.handful(s, id)) * ITEMS[id].value;
+    if (v > top) { top = v; best = trip(o, id, 1); }
+  }
+  return best;
+}
+
 function leave(w, s, m, go, needs) {
   const M = s.mind, free = S.room(s) - S.load(s), until = w.t + 260;
-  const open = s.daily?.list.filter((q) => q.got < q.want) ?? [], dark = open.find((q) => q.dark);
+  const open = s.daily?.list.filter((q) => q.got < q.want) ?? [], dark = open.find((q) => q.dark), theft = sneak(w, s, m, open);
+  if (theft) { M.trip = theft; return walkTo(w, S.settler(w, theft.from).piles[m.id], go); }
   if ((M.raider || dark) && s.hp > 90 && rand(w) < 0.3) {
     M.trip = dark?.k === 'strip' ? { k: 'gather', id: dark.id, n: Math.min(free, dark.want), land: dark.m, until: w.t + 320 } : { k: 'raid', mark: dark?.k === 'defeat' ? dark.id : null, until: w.t + 150 };
     return;

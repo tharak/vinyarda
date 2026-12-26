@@ -1,7 +1,7 @@
 // Ties the world to the page: the clock, the controls, the panel and the save.
 import { SIZE, NODES, ITEMS, ANIMALS, BUILDINGS, MOUNTS, SQUARE, HP, DAY } from './sim/data.js';
 import { at, inside, dist, marketOf, ruined, findNode } from './sim/world.js';
-import { createWorld, step, act, saveWorld, loadWorld, settler, market, pileSpot, load, room, count, safe, day, level, riding, marketNear } from './sim/sim.js';
+import { createWorld, step, act, saveWorld, loadWorld, settler, market, pileSpot, load, room, stock, safe, day, level, riding, marketNear } from './sim/sim.js';
 import { makeView, fit, drawFrame, drawMap } from './ui/draw.js';
 import { title, page, describe, placing, firstSpot, nextStep, num } from './ui/panels.js';
 
@@ -183,8 +183,8 @@ function useNearest() {
 // ---------------------------------------------------------------- the words around the map
 
 const DOING = {
-  gather: (T) => (NODES[w.kind[T.i]]?.water ? `Fishing for ${NODES[w.kind[T.i]].gives}${NODES[w.kind[T.i]].gives === 'pike' ? `, ${count(me.inv, 'bait')} bait left` : ''}` : `Gathering from the ${NODES[w.kind[T.i]]?.name.toLowerCase() ?? 'ground'}`), skin: () => 'Skinning', open: () => 'Opening the chest', fight: (T) => (T.prey ? `Hunting a ${ANIMALS[w.animals.find((a) => a.id === T.id)?.k ?? 'deer'].name.toLowerCase()}` : `Fighting ${settler(w, T.id).name}`),
-  recycle: (T) => `Taking apart ${ITEMS[T.id].name.toLowerCase()}, ${T.n} to go`, craft: (T) => `Making ${ITEMS[T.id].name.toLowerCase()}, ${T.n} to go`, build: (T) => `Building a ${BUILDINGS[T.b].name.toLowerCase()}`, loot: () => 'Fetching a dropped bag',
+  gather: (T) => (NODES[w.kind[T.i]]?.water ? `Fishing for ${NODES[w.kind[T.i]].gives}${NODES[w.kind[T.i]].gives === 'pike' ? `, ${stock(me, null, 'bait')} bait left` : ''}` : `Gathering from the ${NODES[w.kind[T.i]]?.name.toLowerCase() ?? 'ground'}`), skin: () => 'Skinning', open: () => 'Opening the chest', fight: (T) => (T.prey ? `Hunting a ${ANIMALS[w.animals.find((a) => a.id === T.id)?.k ?? 'deer'].name.toLowerCase()}` : `Fighting ${settler(w, T.id).name}`),
+  recycle: (T) => `Taking apart ${ITEMS[T.id].name.toLowerCase()}, ${T.n} to go`, craft: (T) => `Making ${ITEMS[T.id].name.toLowerCase()}, ${T.n} to go`, build: (T) => `Building a ${BUILDINGS[T.b].name.toLowerCase()}`, loot: () => 'Fetching a dropped bag', steal: (T) => (T.m ? 'Reaching into a treasure' : 'Reaching into a bag'),
 };
 const set = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; };
 let last = '', held = false, card = '';
@@ -198,7 +198,7 @@ function refresh(now = false) {
   $('night').style.width = `${((w.t % DAY) / DAY) * 100}%`;
   const here = marketOf(w, me.x, me.y), old = here ? null : marketNear(w, me, 7);
   set('where', here ? `Safe in ${here.name}` : old && ruined(old) ? `Ruins of ${old.name}` : 'The wild'); $('where').classList.toggle('wild', !safe(w, me));
-  set('doing', me.task?.k === 'haul' ? `Taking it all to your treasure in ${w.markets.find((m) => m.id === me.task.m)?.name}` : me.paving ? `Laying road, ${count(me.inv, 'block')} blocks and ${count(me.inv, 'plank')} planks left` : me.moving && riding(w, me) ? `Riding your ${MOUNTS[me.mount].name.split(' ')[1]}` : DOING[me.task?.k] && !me.moving ? DOING[me.task.k](me.task) : '');
+  set('doing', me.task?.k === 'haul' ? `Taking it all to your treasure in ${w.markets.find((m) => m.id === me.task.m)?.name}` : me.paving ? `Laying road, ${stock(me, null, 'block')} blocks and ${stock(me, null, 'plank')} planks left` : me.moving && riding(w, me) ? `Riding your ${MOUNTS[me.mount].name.split(' ')[1]}` : DOING[me.task?.k] && !me.moving ? DOING[me.task.k](me.task) : '');
   const news = w.feed.filter((f) => w.t - f.t < 25 * Math.max(1, ui.speed)).slice(-3), feed = news.map((f) => f.text).join('\n');
   if ($('feed').dataset.v !== feed) { $('feed').dataset.v = feed; $('feed').replaceChildren(...news.map((f) => Object.assign(document.createElement('p'), { textContent: f.text, className: f.who === me.id ? 'mine' : '' }))); }
   if (ui.visit?.near()) ui.visit.then();

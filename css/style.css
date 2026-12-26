@@ -65,6 +65,7 @@ h3 { font-size: 17px; line-height: 1.2; }
 .next { padding: 14px 16px; border-radius: 12px; background: var(--gold); display: grid; gap: 6px; justify-items: start; }
 .rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-height: 48px; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .rows.tall li { padding: 9px 0; }
+.hot { color: var(--red); font-size: 14.5px; font-weight: 600; } button.steal { border-color: var(--red); color: var(--red); } button.mine { border-color: var(--red); } .open > .pick .hot { color: #9c2416; }
 .carried li { flex-wrap: nowrap; } .carried button { flex: none; } .carried li > .dim { min-width: 34px; text-align: right; }
 .grow { flex: 1 1 130px; }
 .offer .dim, .pick .dim { display: block; font-weight: 400; }

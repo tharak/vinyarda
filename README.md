@@ -55,7 +55,11 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **Chests.** Everyone's goods in each city go in a chest, starting as a borrowed box with room for 80. A house there makes it a wooden chest for 280. Six upgrades follow, up to 4,000, and each uses up goods from all six crafts and from 500 to 80,000 coins. Every city's chest is upgraded separately.
 
-**Chests are open to look into.** No settler can take from another chest, but anyone beside it, or at that market, can offer coins for what is inside. The coins are set aside, and the owner accepts or declines from anywhere.
+**Chests are open to look into.** Anyone beside one, or at that market, can offer coins for what is inside. The coins are set aside, and the owner accepts or declines from anywhere. Whoever stands beside it can also try to steal.
+
+**Stealing.** You can steal from a treasure, or pick the pocket of whoever you catch up with, inside a zone too. Skill in Stealing makes your hands quicker and lets them hold more. Dear things are harder to get away with, and it is harder still while the owner stands by or has just been stolen from. If it goes wrong you are seen, and get nothing. Coins cannot be stolen.
+
+**Stolen goods are marked** with whose they were, wherever they end up, and so is anything made from them. They are as good as any other, but honest hands get only half the price for them, and pay only half for them at the market. Notice boards will not take them. What is yours you can take back in the same way, and it is no longer marked once you hold it.
 
 **Vanity.** Five pieces of headwear can be crafted. They do nothing but look good. Like everything worn, they fall where the wearer dies. Whoever finds them can wear them, and that includes goblins, who also find a settler in finery more tempting. Goblins and beasts never attack each other.
 
@@ -77,7 +81,7 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **Recycling.** Anything you can wear or wield can be taken apart again, by whoever has as much skill in Recycling as it took to make. It takes half as long as making it, and each part comes back with a chance that grows from 30% to 70%. That is never worth as much as the thing itself, but it saves buying the parts from the market at 10×. Take apart what you have outgrown, or what goblins left behind.
 
-**Twelve professions, all open to everyone.** Each goes to 100 and takes time. Copper and iron occur in different regions.
+**Thirteen professions, all open to everyone.** Each goes to 100 and takes time. Copper and iron occur in different regions.
 
 ## Code
 

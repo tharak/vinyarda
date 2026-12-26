@@ -467,8 +467,8 @@ test('a level adds up professions and dread, and only the total can be seen', as
   const { a } = pair();
   assert.equal(S.level(a), 1);
   for (const k of Object.keys(a.skills)) a.skills[k] = 50;
-  assert.equal(S.level(a), 60);
-  a.shadow = 0.5; assert.equal(S.level(a), 60 + D.DREAD / 2);
+  assert.equal(S.level(a), 65);
+  a.shadow = 0.5; assert.equal(S.level(a), 65 + D.DREAD / 2);
   const { describe } = await import('../src/ui/panels.js'), { w, b } = pair();
   b.shadow = 1;
   const card = describe(w, w.settlers[0], { k: 'settler', id: b.id });
@@ -508,7 +508,7 @@ test('a save from before the square moves houses off it and loses none', () => {
   old.v = 4;
   for (const [n, [x, y]] of [[-4, -1], [3, 1], [-3, -3], [7, 2]].entries()) old.buildings.push({ id: 9000 + n, k: 'house', x: m.x + x, y: m.y + y, owner: a.id, market: m.id, look: 1 });
   const l = S.loadWorld(JSON.stringify(old)), far = l.buildings.find((b) => b.id === 9003);
-  assert.equal(l.v, 9); assert.equal(l.buildings.length, old.buildings.length);
+  assert.equal(l.v, 10); assert.equal(l.buildings.length, old.buildings.length);
   assert.deepEqual([far.x, far.y], [m.x + 7, m.y + 2]);
   for (const b of l.buildings) for (const o of Object.values(D.SQUARE)) assert.ok(Math.hypot(m.x + o.x - b.x, m.y + o.y - b.y) >= 1.8, b.id);
   assert.equal(new Set(l.buildings.map((b) => `${b.x},${b.y}`)).size, l.buildings.length);
@@ -584,7 +584,7 @@ test('a save from before piles gives everyone one, and keeps all they own', () =
   const w = S.createWorld(4), old = JSON.parse(S.saveWorld(w));
   old.v = 5; for (const s of old.settlers) { delete s.piles; s.chests = { [old.markets[0].id]: { wood: 3 } }; }
   const l = S.loadWorld(JSON.stringify(old));
-  assert.equal(l.v, 9); assert.equal(spots(l).length, l.settlers.length);
+  assert.equal(l.v, 10); assert.equal(spots(l).length, l.settlers.length);
   assert.ok(l.settlers.every((s) => S.chest(s, l.markets[0]).wood === 3));
   assert.deepEqual(JSON.parse(S.saveWorld(S.loadWorld(S.saveWorld(l)))).settlers.map((s) => s.piles), l.settlers.map((s) => s.piles));
 });
@@ -658,7 +658,7 @@ test('in an old save most settlers move away, and every coin is still accounted 
   const purse = me.coins, set = w.bids.filter((b) => b.by === me.id).reduce((a, b) => a + b.n * b.price, 0), had = S.count(me.chests[m.id], 'block'), old = JSON.parse(S.saveWorld(w));
   old.v = 7; delete old.econ.burned.left; assert.ok(old.camps.length > 1);
   const l = S.loadWorld(JSON.stringify(old)), you = l.settlers.find((s) => !s.mind), books = () => Object.values(l.econ.made).reduce((a, b) => a + b) - Object.values(l.econ.burned).reduce((a, b) => a + b);
-  assert.equal(l.v, 9); assert.equal(l.settlers.length, 4); assert.equal(l.camps.length, 1); assert.ok(l.econ.burned.left > 0);
+  assert.equal(l.v, 10); assert.equal(l.settlers.length, 4); assert.equal(l.camps.length, 1); assert.ok(l.econ.burned.left > 0);
   assert.ok(Math.abs(S.circulating(l) - books()) < 0.01); assert.equal(you.coins, purse + set, 'your offers come back to you');
   assert.ok(!l.buildings.some((b) => b.k === 'forge')); assert.equal(S.count(you.chests[m.id], 'block'), had + 14, 'you get the stone of your forge back'); assert.ok(l.buildings.some((b) => b.id === 90002), 'their houses stay');
   assert.ok(!you.daily.list.some((q) => q.k === 'defeat')); assert.ok(l.animals.every((a) => a.k !== 'goblin' || l.camps.some((c) => c.id === a.camp)));
@@ -722,4 +722,54 @@ test('recycling takes gear apart, and never pays as well as the thing itself', (
   assert.equal(S.count(a.chests[m.id], 'copper_axe'), 0); assert.equal(a.eq.axe, 'copper_axe'); assert.ok(S.count(a.chests[m.id], 'copper_bar') >= 1); assert.equal(S.load(a), 80);
   const old = JSON.parse(S.saveWorld(w)); old.v = 8; for (const s of old.settlers) delete s.skills.recycling;
   assert.ok(S.loadWorld(JSON.stringify(old)).settlers.every((s) => s.skills.recycling === 1));
+});
+
+// Try until it works, as anyone would.
+const lift = (w, s, o, id, m, run) => { for (let n = 0; n < 400; n++) { o.robbedAt = -9999; const before = S.load(s), why = S.act(w, s.id, 'steal', { from: o.id, id, m: m.id }); if (why) return why; run(5); if (S.load(s) > before) return null; } return 'no luck'; };
+
+test('stealing marks what is taken, and only taking back your own is innocent', () => {
+  const { w, a, b, m, run } = pair(), wood = `wood~${b.id}`;
+  b.chests[m.id] = { wood: 40, iron_sword: 1 }; place(b, m.x, m.y + 1); ok(S.act(w, b.id, 'settle')); place(b, m.x - 8, m.y);
+  no(S.act(w, a.id, 'steal', { from: b.id, id: 'wood', m: m.id }) ?? (place(a, m.x + 30, m.y), S.act(w, a.id, 'steal', { from: b.id, id: 'wood', m: m.id })), /beside the treasure/);
+  const p = b.piles[m.id]; place(a, p.x + 1, p.y); a.inv = {};
+  no(S.act(w, a.id, 'steal', { from: b.id, id: 'stone', m: m.id }), /none left/); no(S.act(w, a.id, 'steal', { from: a.id, id: 'wood', m: m.id }), /nobody/);
+  assert.ok(S.stealChance(w, a, b, 'iron_sword', m.id) < S.stealChance(w, a, b, 'wood', m.id) / 5, 'dear things are hard to hide');
+  ok(lift(w, a, b, 'wood', m, run));
+  assert.deepEqual(a.inv, { [wood]: 2 }); assert.equal(b.chests[m.id].wood, 38); assert.equal(ITEMS[wood].name, 'Stolen wood'); assert.equal(ITEMS[wood].from, b.id);
+  assert.ok(a.shadow > 0 && a.thefts === 1 && a.skills.stealing > 1); assert.ok(!Object.keys(ITEMS).includes(wood), 'lists of items stay as they are');
+  const dark = a.shadow; run(60); assert.ok(a.shadow > dark, 'keeping it is no better'); assert.ok(b.shadow < 1e-9);
+  // B finds it in the treasure of A, and takes it back: the mark is gone, and nothing else happened.
+  a.inv = {}; a.chests[m.id] = { [wood]: 6, stone: 5 }; ok(S.act(w, a.id, 'stop')); place(a, m.x + 9, m.y); const q = a.piles[m.id]; place(b, q.x + 1, q.y); b.inv = {};
+  ok(lift(w, b, a, wood, m, run)); assert.deepEqual(b.inv, { wood: 2 }); assert.equal(b.thefts, 0); assert.ok(b.shadow < 1e-9); assert.match(w.feed.map((f) => f.text).join(' '), /You took back your 2 wood/);
+  // Someone else's mark stays on, whoever steals it next.
+  const c = JSON.parse(JSON.stringify(a)); c.id = w.nextId++; c.name = 'Cato'; w.settlers.push(c); place(c, q.x + 1, q.y); c.inv = {}; ok(lift(w, c, a, wood, m, run)); assert.deepEqual(c.inv, { [wood]: 2 });
+});
+
+test('stolen goods are worth half to honest hands, and stay stolen in whatever they become', () => {
+  const { w, a, b, m, run } = pair(), hot = D.stolenId('wood', b.id), axe = D.stolenId('copper_axe', b.id);
+  assert.equal(D.stolenId(hot, 99), `wood~99`); place(a, m.x, m.y + 1);
+  a.inv = { [hot]: 10, wood: 1 }; ok(S.act(w, a.id, 'sell', { id: hot, n: 2 })); assert.equal(a.coins, 4, 'half'); assert.equal(w.econ.made.sales, 4); assert.equal(m.shelf[hot], 2);
+  no(S.act(w, a.id, 'list', { id: hot, n: 1, price: 30 }), /from 2 to 20/); ok(S.act(w, a.id, 'list', { id: hot, n: 1, price: 2 })); ok(S.act(w, a.id, 'cancel', { offer: w.listings[0].id }));
+  a.coins = 100; ok(S.act(w, a.id, 'buy', { id: hot, n: 1 })); assert.equal(a.coins, 80, 'half to buy as well');
+  a.shadow = 0.5; ok(S.act(w, a.id, 'sell', { id: hot, n: 1 })); assert.equal(a.coins, 84, 'some hands get the full price'); ok(S.act(w, a.id, 'buy', { id: hot, n: 1 })); assert.equal(a.coins, 44); a.shadow = 0;
+  // Notice boards want honest goods. Crafts take any, honest ones first, and what comes out is marked.
+  w.quests.push({ id: 900, m: m.id, by: null, item: 'wood', want: 5, got: 0, each: 4, ends: 1e9 }); no(S.act(w, a.id, 'deliver', { quest: 900, n: 2 }), /do not have/);
+  a.chests = {}; a.inv = { wood: 2, [hot]: 3 }; ok(S.act(w, a.id, 'craft', { id: 'plank', n: 2 })); run(10); assert.deepEqual(a.inv, { plank: 1, [`plank~${b.id}`]: 1, [hot]: 1 });
+  a.skills.recycling = 60; a.inv = { [axe]: 20 }; ok(S.act(w, a.id, 'recycle', { id: axe, n: 20 })); run(120); assert.ok(a.inv[`copper_bar~${b.id}`] > 5); assert.ok(Object.keys(a.inv).every((k) => k.endsWith(`~${b.id}`)));
+  // Worn, stowed, dropped and picked up again, it keeps its mark, until its owner has it.
+  a.inv = { [axe]: 1 }; ok(S.act(w, a.id, 'equip', { id: axe })); assert.equal(S.power(a, 'axe'), 1.5); a.inv = { [hot]: 4 };
+  Object.assign(a, wild(w)); S.hurtSettler(w, a, 999, b); const bag = w.drops.at(-1); assert.deepEqual(bag.inv, { [hot]: 4, [axe]: 1 });
+  place(b, bag.x, bag.y); b.inv = {}; ok(S.act(w, b.id, 'loot', { id: bag.id })); run(2); assert.deepEqual(b.inv, { wood: 4, copper_axe: 1 });
+});
+
+test('a pocket can be picked wherever its owner goes, and a caught hand comes back empty', () => {
+  const { w, a, b, m, run } = pair(); b.inv = { herb: 30 }; b.coins = 500; delete a.mind;
+  place(a, m.x + 4, m.y + 3); place(b, m.x + 5, m.y + 3); let caught = 0, got = 0;
+  for (let n = 0; n < 60; n++) { const had = S.load(a); ok(S.act(w, a.id, 'steal', { from: b.id })); if (n % 9 === 0) S.act(w, b.id, 'go', { x: m.x - 4 + (n % 5) * 2, y: m.y + 3 }); run(9); if (S.load(a) > had) got++; else caught++; if (S.load(a) > 20) a.inv = {}; }
+  assert.ok(got > 2 && caught > got, `${got} worked, ${caught} did not`); assert.equal(b.coins, 500); assert.ok(S.load(b) < 30); assert.ok(w.feed.some((f) => /was seen with a hand in your bag/.test(f.text)));
+  a.inv = { stone: 30 }; no(S.act(w, a.id, 'steal', { from: b.id }), /cannot carry/); b.inv = {}; a.inv = {}; ok(S.act(w, a.id, 'steal', { from: b.id })); run(9); assert.deepEqual(a.inv, {});
+  a.inv = { [D.stolenId('herb', b.id)]: 5 }; a.eq = { rod: D.stolenId('rod', b.id) };
+  const text = S.saveWorld(w).replaceAll(`~${b.id}"`, '~77"'), l = S.loadWorld(text); assert.equal(ITEMS['herb~77'].from, 77); assert.equal(S.power(l.settlers[0], 'rod'), 1); S.step(l);
+  const old = JSON.parse(S.saveWorld(w)); old.v = 9; for (const s of old.settlers) { delete s.skills.stealing; delete s.thefts; delete s.robbedAt; }
+  assert.ok(S.loadWorld(JSON.stringify(old)).settlers.every((s) => s.skills.stealing === 1 && s.robbedAt < 0 && s.thefts === 0));
 });

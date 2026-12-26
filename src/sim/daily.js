@@ -17,10 +17,20 @@ export function wealth(w, s) {
   return v;
 }
 
+// What a settler has that is really someone else's.
+export function booty(w, s) {
+  let v = Object.values(s.eq).reduce((a, id) => a + (id && S.isHot(id) ? ITEMS[id].value : 0), 0);
+  for (const bag of [s.inv, ...Object.values(s.chests)]) for (const id in bag) if (S.isHot(id)) v += ITEMS[id].value * bag[id];
+  for (const l of w.listings) if (l.by === s.id && S.isHot(l.item)) v += ITEMS[l.item].value * l.n;
+  return v;
+}
+
 export function dailySecond(w) {
   const today = S.day(w), span = Math.log(D.SHADOW_FULL / D.SHADOW_FROM);
   for (const s of w.settlers) {
-    const pull = Math.max(0, Math.min(1, Math.log(Math.max(1, wealth(w, s)) / D.SHADOW_FROM) / span));
+    S.reclaim(s);
+    // Riches pull at everyone. Stolen goods do from the very first.
+    const rich = Math.max(0, Math.min(1, Math.log(Math.max(1, wealth(w, s)) / D.SHADOW_FROM) / span)), loot = booty(w, s), pull = 1 - (1 - rich) * (1 - loot / (loot + D.LOOT_HALF));
     s.shadow += (pull - s.shadow) / (pull > s.shadow ? D.SHADOW_RISE : D.SHADOW_FALL);
     if (!S.safe(w, s) && rand(w) < s.shadow * 0.01) stalk(w, s);
   }

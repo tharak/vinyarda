@@ -1,5 +1,5 @@
 // Everything on the map is drawn here, with no image files.
-import { SIZE, NODES, BUILDINGS, ANIMALS, SQUARE, HP } from '../sim/data.js';
+import { SIZE, NODES, BUILDINGS, ANIMALS, SQUARE, HP, THEFT_TIME, baseOf } from '../sim/data.js';
 import { WATER, SAND, GRASS, FOREST, HILL, zoneAt } from '../sim/world.js';
 import { power, load, room, riding, treasure, level, market, cannotBuild, cannotPile, swingTime, craftTime, recycleTime } from '../sim/sim.js';
 
@@ -232,13 +232,13 @@ function drawPerson(g, w, s, me, t) {
   ell(g, 0, -0.72, 0.18, 0.18, SKIN[(h >> 5) % SKIN.length]);
   if (h & 1024) { ell(g, 0, -0.82, 0.26, 0.07, '#d9b65c'); ell(g, 0, -0.88, 0.14, 0.1, '#d9b65c'); } else { g.fillStyle = ['#3a2a20', '#7a4a26', '#1f1a1a', '#b9803f'][(h >> 8) % 4]; g.beginPath(); g.arc(0, -0.75, 0.19, 3.1, 6.4); g.fill(); }
   ell(g, 0.09, -0.71, 0.025, 0.035, INK);
-  if (s.eq.vanity) { g.save(); g.translate(0, -0.74); drawHat(g, s.eq.vanity); g.restore(); }
+  if (s.eq.vanity) { g.save(); g.translate(0, -0.74); drawHat(g, baseOf(s.eq.vanity)); g.restore(); }
   // the arm and whatever is in it
   g.translate(0.13, -0.46); g.rotate(work ? Math.sin(t * 7) * 0.8 - 0.3 : step * 0.3);
   const metal = (slot) => (s.eq[slot]?.startsWith('iron') ? '#cfd6de' : s.eq[slot] ? '#d98a45' : '#a09c92');
   if (angling) {   // the arm is at 0.13, -0.46, so the rod ends at TIP
     g.lineCap = 'round'; g.strokeStyle = '#7a4d31'; g.lineWidth = 0.055; g.beginPath(); g.moveTo(-0.04, 0.12); g.quadraticCurveTo(0.34, -0.26, TIP.x - 0.13, TIP.y + 0.46); g.stroke();
-    if (s.eq.rod !== 'rod') for (const [x, y] of [[0.2, -0.11], [0.42, -0.33]]) ell(g, x, y, 0.045, 0.045, metal('rod'));
+    if (baseOf(s.eq.rod) !== 'rod') for (const [x, y] of [[0.2, -0.11], [0.42, -0.33]]) ell(g, x, y, 0.045, 0.045, metal('rod'));
   }
   if (work) {
     box(g, '#7a4d31', 0.1, -0.42, 0.05, 0.5);
@@ -286,7 +286,7 @@ function drawGoblin(g, a, t) {
   poly(g, skin, -0.08, -0.62, -0.32, -0.74, -0.06, -0.52); poly(g, skin, 0.14, -0.64, 0.34, -0.78, 0.18, -0.54);
   g.fillStyle = hood; g.beginPath(); g.moveTo(-0.15, -0.58); g.quadraticCurveTo(-0.12, -0.84, 0.06, -0.8); g.quadraticCurveTo(0.2, -0.77, 0.2, -0.64); g.quadraticCurveTo(0.04, -0.72, -0.15, -0.58); g.fill();
   ell(g, 0.09, -0.59, 0.03, 0.035, '#ffd23f'); poly(g, skin, 0.18, -0.58, 0.29, -0.54, 0.18, -0.52);
-  if (a.hat) { g.save(); g.translate(0.04, -0.64); drawHat(g, a.hat); g.restore(); }
+  if (a.hat) { g.save(); g.translate(0.04, -0.64); drawHat(g, baseOf(a.hat)); g.restore(); }
   g.strokeStyle = '#cfd6de'; g.lineWidth = 0.06; g.lineCap = 'round'; g.beginPath(); g.moveTo(0.19, -0.33); g.lineTo(0.38, -0.5 + (a.foe ? step * 2 : 0)); g.stroke();
   g.restore();
 }
@@ -450,7 +450,7 @@ function drawLabels(V, w, me, ui, t, seen, piles) {
   for (const a of w.animals) if (!a.dead && a.hp < ANIMALS[a.k].hp && seen(a)) { const [x, y] = at(a.x, a.y - 1); bar(x, y, a.hp / ANIMALS[a.k].hp, '#d6402f'); }
   const T = me.task;
   if (T && T.t > 0 && !me.moving) {
-    const full = T.k === 'gather' ? swingTime(me, NODES[w.kind[T.i]]?.gives ?? 'wood') : T.k === 'skin' ? swingTime(me, 'hide') : T.k === 'craft' ? craftTime(me, T.id) : T.k === 'recycle' ? recycleTime(me, T.id) : T.k === 'build' ? BUILDINGS[T.b].time : T.k === 'open' ? 3 : 1;
+    const full = T.k === 'gather' ? swingTime(me, NODES[w.kind[T.i]]?.gives ?? 'wood') : T.k === 'skin' ? swingTime(me, 'hide') : T.k === 'craft' ? craftTime(me, T.id) : T.k === 'recycle' ? recycleTime(me, T.id) : T.k === 'build' ? BUILDINGS[T.b].time : T.k === 'open' ? 3 : T.k === 'steal' ? THEFT_TIME : 1;
     const [x, y] = at(me.x, me.y + 0.42); bar(x, y, T.t / full, '#ffd97a');
   }
 }

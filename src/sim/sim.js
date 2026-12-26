@@ -7,6 +7,7 @@ import { think, makeMind } from './bots.js';
 import { goblinSecond, stepGoblin, felled, struck, warm, bond, lairsFor } from './goblins.js';
 import { dailySecond, did } from './daily.js';
 
+const { baseOf, stolenId } = D;
 const { ITEMS, RAW, RECIPES, SUPPLIES, BUILDINGS, NODES, ANIMALS, SLOTS, DAY, SIZE } = D;
 const NAMES = ['Ada', 'Bram', 'Cato', 'Dilys', 'Emre', 'Fenna', 'Goran', 'Hanae', 'Ilse', 'Jory', 'Kofi', 'Lumi', 'Mirek', 'Nadia', 'Oswin', 'Petra', 'Quill', 'Rosa', 'Sunniva', 'Tomas', 'Uma', 'Viktor', 'Wren', 'Xanthe', 'Yusuf', 'Zelda'];
 const TOWNS = ['Landing', 'Millbrook', 'Harrowgate', 'Eastmere', 'Quarry Hill', 'Fernley', 'Saltmarsh', 'Oxford Bend', 'Highcairn', 'Longmeadow', 'Copperton', 'Wolfden', 'Ashby', 'Thornwick', 'Greywater', 'Foxhollow'];
@@ -18,7 +19,7 @@ const nameFor = (n) => { const k = n - 1 + NAMES.length, again = Math.floor(k / 
 export function createWorld(seed = 1, { settlers = D.SETTLERS, player = true } = {}) {
   const land = makeLand(seed);
   const w = {
-    v: 9, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
+    v: 10, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
     markets: [], buildings: [], settlers: [], animals: [], drops: [], quests: [], listings: [], bids: [], roads: [], camps: [], campAt: D.LAIR_FIRST,
     econ: { made: { sales: 0, cityQuests: 0, daily: 0 }, burned: { shop: 0, tax: 0, mounts: 0, chests: 0, left: 0 }, index: 1, traded: 0, days: [] },
     feed: [], deaths: 0, clock: 0,
@@ -82,7 +83,7 @@ function addMarket(w, x, y, founder) {
 }
 
 function addSettler(w, x, y, name, home) {
-  const s = { id: w.nextId++, name, x, y, hp: D.HP, coins: 0, inv: {}, eq: {}, chests: {}, upgrades: {}, piles: {}, skills: {}, home, task: null, hurtAt: -99, hitAt: 0, healAt: -99, kills: 0, deaths: 0, dir: 1, moving: false, mount: null, travel: 0, paving: false, shadow: 0, daily: null };
+  const s = { id: w.nextId++, name, x, y, hp: D.HP, coins: 0, inv: {}, eq: {}, chests: {}, upgrades: {}, piles: {}, skills: {}, home, task: null, hurtAt: -99, hitAt: 0, healAt: -99, kills: 0, deaths: 0, dir: 1, moving: false, mount: null, travel: 0, paving: false, shadow: 0, daily: null, thefts: 0, robbedAt: -9999 };
   for (const p of Object.keys(D.PROFESSIONS)) s.skills[p] = 1;
   w.settlers.push(s);
   return s;
@@ -101,6 +102,7 @@ export function saveWorld(w) {
   return JSON.stringify({ ...rest, left: chunks(left), spent });
 }
 export function loadWorld(text) {
+  D.recallStolen(text);
   const { left, spent, ...rest } = JSON.parse(text);
   if (rest.v === 1) {   // before roads and mounts, when each city had a steward
     rest.v = 2; rest.roads = []; rest.econ.burned.mounts = 0;
@@ -126,7 +128,8 @@ export function loadWorld(text) {
     takeDown(rest); thinOut(rest);
   }
   if (rest.v === 8) { rest.v = 9; for (const s of rest.settlers) s.skills.recycling = 1; }   // before anything could be taken apart
-  if (rest.v !== 9) throw new Error('A save from another version');
+  if (rest.v === 9) { rest.v = 10; for (const s of rest.settlers) { s.skills.stealing = 1; s.thefts = 0; s.robbedAt = -9999; } }   // before anyone stole
+  if (rest.v !== 10) throw new Error('A save from another version');
   attachLand(rest, makeLand(rest.seed));
   if (old) { tidySquares(rest); attachLand(rest, makeLand(rest.seed)); }
   rest.left = unpack(left).map((n, i) => (rest.kind[i] ? n : 0));
@@ -245,6 +248,27 @@ function moveItems(from, to, id, n) { const q = Math.min(n, count(from, id)); if
 // At a market you can spend from your pockets and your chest there alike.
 export const holding = (s, m, id) => count(s.inv, id) + (m ? count(s.chests[m.id], id) : 0);
 function spend(s, m, id, n) { const a = Math.min(n, count(s.inv, id)); put(s.inv, id, -a); if (n > a) put(chest(s, m), id, a - n); }
+// The same with stolen ones counted in, for whatever uses things up. Honest goods go first.
+// Returns whose goods were among them, if any: what is made of those is stolen as well.
+export const isHot = (id) => ITEMS[id]?.from !== undefined;
+const variants = (bag, id) => Object.keys(bag ?? {}).filter((k) => isHot(k) && ITEMS[k].base === id);
+export const stock = (s, m, id) => holding(s, m, id) + [s.inv, m && s.chests[m.id]].reduce((a, bag) => a + variants(bag, id).reduce((b, k) => b + bag[k], 0), 0);
+function useUp(s, m, id, n, whose = {}) {
+  const a = Math.min(n, holding(s, m, id));
+  spend(s, m, id, a); n -= a;
+  for (const bag of [s.inv, m && s.chests[m.id]]) for (const k of variants(bag, id)) { const q = Math.min(n, bag[k]); if (q > 0) { put(bag, k, -q); n -= q; whose[ITEMS[k].from] = (whose[ITEMS[k].from] ?? 0) + ITEMS[k].value * q; } }
+  return whose;
+}
+const madeOf = (id, whose) => { const [top] = Object.entries(whose).sort((a, b) => b[1] - a[1]); return top ? stolenId(id, +top[0]) : id; };
+// Your own things are yours again as soon as you hold them.
+export function reclaim(s) {
+  for (const bag of [s.inv, ...Object.values(s.chests)]) for (const k in bag) if (ITEMS[k].from === s.id) { const n = bag[k]; delete bag[k]; put(bag, ITEMS[k].base, n); }
+}
+export const corrupt = (s) => s.shadow >= D.CORRUPT;
+export const priceFor = (s, id) => ITEMS[id].value * (isHot(id) && ITEMS[id].from !== s.id && !corrupt(s) ? D.HOT_PRICE : 1);
+const outside = (s, id, price) => !(price >= priceFor(s, id) && price <= priceFor(s, id) * D.MARKUP);
+const band = (s, id) => `from ${priceFor(s, id)} to ${priceFor(s, id) * D.MARKUP}`;
+
 function receive(w, s, m, id, n) {   // pockets first, then the chest
   const a = Math.min(n, Math.max(0, room(s) - load(s)));
   if (a) put(s.inv, id, a);
@@ -270,18 +294,48 @@ const skilled = (s, prof) => 1 + (s.skills[prof] - 1) / 200;
 
 export function swingTime(s, id) { const r = RAW[id]; return r.swing / ((r.tool ? power(s, r.tool) : 1) * skilled(s, r.prof)); }
 export function craftTime(s, id) { return RECIPES[id].time / skilled(s, RECIPES[id].prof); }
-export function recycleTime(s, id) { return RECIPES[id].time / 2 / skilled(s, 'recycling'); }
+export function recycleTime(s, id) { return RECIPES[baseOf(id)].time / 2 / skilled(s, 'recycling'); }
 export const salvage = (s) => D.SALVAGE[0] + (D.SALVAGE[1] - D.SALVAGE[0]) * Math.min(1, s.skills.recycling / 100);
 
 // Why you cannot take one of these apart, or null if you can. What you wear has to come off first.
 export function cannotRecycle(w, s, id, m = cityAt(w, s)) {
-  const r = RECIPES[id];
+  const r = RECIPES[baseOf(id)];
   if (!r?.slot) return 'Only what you can wear or wield can be taken apart.';
   if (s.skills.recycling < r.req) return `Taking apart ${low(id)} needs Recycling ${r.req}. You have ${s.skills.recycling}.`;
   if (holding(s, m, id) < 1) return `You have no ${low(id)} to take apart.`;
   return !m && load(s) - 1 + Object.values(r.in).reduce((a, b) => a + b) > room(s) ? 'Your bag is too full for the parts.' : null;
 }
 const low = (id) => ITEMS[id].name.toLowerCase();
+
+// Stealing. The more it is worth, the harder it is to hide in your hand.
+const grasp = (s) => D.HANDFUL[0] + (D.HANDFUL[1] - D.HANDFUL[0]) * Math.min(1, s.skills.stealing / 100);
+export const handful = (s, id) => Math.max(1, Math.floor(grasp(s) / ITEMS[id].value));
+export const wary = (w, o) => Math.exp(-(w.t - o.robbedAt) / D.THEFT_WARY);
+export function stealChance(w, s, o, id, m) {
+  let p = (0.4 + s.skills.stealing * 0.005) * Math.min(1, grasp(s) / ITEMS[id].value) * (1 - 0.75 * wary(w, o));
+  if (!m) p *= 0.7; else if (dist(o, o.piles[m] ?? o) < 4) p *= 0.5;   // they are right there
+  return Math.max(0.01, Math.min(0.9, p));
+}
+function theft(w, s, o, { id, m }) {
+  const bag = (m ? o.chests[m] : o.inv) ?? {}, free = room(s) - load(s), where = m ? `treasure in ${market(w, m).name}` : 'bag';
+  if (!m) id = Object.keys(bag).length ? pick(w, Object.keys(bag)) : null;
+  if (!count(bag, id) || free < 1) { if (!s.mind) say(w, 'There is nothing in it.', s.id); return; }
+  const lucky = rand(w) < stealChance(w, s, o, id, m), back = ITEMS[id].from === s.id;
+  o.robbedAt = w.t;
+  if (!lucky) {
+    if (!s.mind) say(w, `You were seen, and got nothing from ${o.name}.`, s.id);
+    if (!o.mind) say(w, `${s.name} was seen with a hand in your ${where}.`, o.id); else if (!safe(w, o)) o.foe = { id: s.id, prey: false, t: w.t };
+    return;
+  }
+  const n = Math.min(count(bag, id), free, handful(s, id)), v = ITEMS[id].value * n, what = `${n} ${low(baseOf(id))}`;
+  put(bag, id, -n); put(s.inv, back ? baseOf(id) : stolenId(id, ITEMS[id].from ?? o.id), n);
+  s.got = { id: baseOf(id), t: w.t }; learn(w, s, 'stealing', Math.max(1, Math.min(100, (ITEMS[id].value - D.HANDFUL[0]) / 0.4)));
+  // Taking back what is yours is no theft.
+  if (!back) { s.thefts++; s.shadow = Math.min(1, s.shadow + v / D.THEFT_WEIGHT); did(w, s, 'rob', undefined, v); }
+  if (!s.mind) say(w, back ? `You took back your ${what} from ${o.name}.` : `You stole ${what} from ${o.name}.${s.thefts === 1 ? ' It feels heavier than it should.' : ''}`, s.id);
+  if (!o.mind) say(w, back ? `${s.name} took back ${what} from your ${where}.` : `Someone stole ${what} from your ${where}.`, o.id);
+  keepPiles(w, o);
+}
 
 // Why you cannot make this where you stand, or null if you can. Anything can be made anywhere,
 // from what you carry. Beside a market or your own treasure, what you keep there counts too.
@@ -290,7 +344,7 @@ export function cannotCraft(w, s, id, m = cityAt(w, s)) {
   if (!r) return 'There is no such recipe.';
   if (s.skills[r.prof] < r.req) return `${r.name} needs ${D.PROFESSIONS[r.prof]} ${r.req}. You have ${s.skills[r.prof]}.`;
   let used = 0;
-  for (const [k, q] of Object.entries(r.in)) { if (holding(s, m, k) < q) return `You need ${q} ${ITEMS[k].name.toLowerCase()}.`; used += q; }
+  for (const [k, q] of Object.entries(r.in)) { if (stock(s, m, k) < q) return `You need ${q} ${ITEMS[k].name.toLowerCase()}.`; used += q; }
   return !m && load(s) - used + (r.makes ?? 1) > room(s) ? 'Your bag is too full for that.' : null;
 }
 
@@ -302,10 +356,10 @@ export const circulating = (w) => w.settlers.reduce((a, s) => a + s.coins, 0) + 
   + w.camps.reduce((a, c) => a + c.coins, 0) + w.animals.reduce((a, o) => a + (o.coins ?? 0), 0);
 
 // What settlers pay each other, as a multiple of base, with big deals counting for more.
-function traded(w, id, price, cost) { w.econ.index += (price / ITEMS[id].value - w.econ.index) * Math.min(0.2, cost / 2000); w.econ.traded += cost; }
+function traded(w, id, price, cost) { if (!isHot(id)) w.econ.index += (price / ITEMS[id].value - w.econ.index) * Math.min(0.2, cost / 2000); w.econ.traded += cost; }
 
 function gift(w, s, m, id, n) {
-  const v = ITEMS[id].value * n;
+  const v = priceFor(s, id) * n;
   m.supplies[ITEMS[id].supply] += v;
   m.given[s.id] = (m.given[s.id] ?? 0) + v;
   did(w, s, 'give', undefined, v);
@@ -350,7 +404,7 @@ const ACTS = {
     if (s.skills[r.prof] < r.req) return `${n.name} needs ${D.PROFESSIONS[r.prof]} ${r.req}. You have ${s.skills[r.prof]}.`;
     if (load(s) >= room(s)) return s.mind ? 'You cannot carry any more.' : haul(w, s);
     if (r.tool && !power(s, r.tool)) return 'You need a fishing rod. Make one, or ask for one on the notice board.';
-    if (r.uses && !count(s.inv, r.uses)) return `${r.name} bite only on ${ITEMS[r.uses].name.toLowerCase()}. Carry some with you.`;
+    if (r.uses && !stock(s, null, r.uses)) return `${r.name} bite only on ${ITEMS[r.uses].name.toLowerCase()}. Carry some with you.`;
     if (n.water) {
       const p = castFrom(w, s, i);
       if (!p) return 'You cannot reach it from dry land.';
@@ -395,6 +449,18 @@ const ACTS = {
     if (why) return why;
     s.task = { k: 'recycle', id, n: Math.min(n, holding(s, m, id)), m: m?.id ?? null, t: 0, done: 0, got: {} };
   },
+  // Take something out of someone's treasure, standing beside it. Without a city, it is the
+  // bag of whoever it is that you go after, and you get whatever your hand finds.
+  steal(w, s, { from, id, m: city }) {
+    const o = settler(w, from);
+    if (!o || o === s) return 'There is nobody to steal from.';
+    if (load(s) >= room(s)) return 'You cannot carry any more.';
+    if (!city) { s.task = { k: 'steal', from, m: null, reach: 1.1, t: 0 }; return; }
+    const p = o.piles[city];
+    if (!p || dist(p, s) > D.TRADE_RANGE) return 'Stand beside the treasure.';
+    if (!count(o.chests[city], id)) return 'There is none left.';
+    s.task = { k: 'steal', from, id, m: city, x: p.x, y: p.y, reach: 1.5, t: 0 };
+  },
   build(w, s, { k, x, y }) {
     const why = cannotBuild(w, s, k, x, y);
     if (why) return why;
@@ -425,12 +491,13 @@ const ACTS = {
     const m = need(w, s);
     if (!m) return FAR;
     if (!whole(n) || holding(s, m, id) < n) return 'You do not have that many.';
-    spend(s, m, id, n); put(m.shelf, id, n); mint(w, s, 'sales', ITEMS[id].value * n);
+    spend(s, m, id, n); put(m.shelf, id, n); mint(w, s, 'sales', priceFor(s, id) * n);
   },
   buy(w, s, { id, n }) {
-    const m = need(w, s), cost = D.bandHigh(id) * n;
+    const m = need(w, s);
     if (!m) return FAR;
     if (!whole(n) || count(m.shelf, id) < n) return 'The market has none left.';
+    const cost = priceFor(s, id) * D.MARKUP * n;
     if (s.coins < cost) return 'You cannot afford that.';
     if (spaceFor(w, s, m) < n) return 'You have no room for that.';
     s.coins -= cost; burn(w, 'shop', cost); put(m.shelf, id, -n); receive(w, s, m, id, n);
@@ -447,7 +514,7 @@ const ACTS = {
     const m = need(w, s);
     if (!m) return FAR;
     if (!whole(n) || holding(s, m, id) < n) return 'You do not have that many.';
-    if (!(price >= D.bandLow(id) && price <= D.bandHigh(id))) return `The price must be from ${D.bandLow(id)} to ${D.bandHigh(id)}.`;
+    if (outside(s, id, price)) return `The price must be ${band(s, id)}.`;
     if (w.listings.filter((l) => l.by === s.id).length >= 12) return 'You already have 12 offers up.';
     spend(s, m, id, n);
     w.listings.push({ id: w.nextId++, m: m.id, by: s.id, item: id, n, price: Math.round(price * 10) / 10, ends: w.t + D.LISTING_LIFE });
@@ -476,8 +543,8 @@ const ACTS = {
   post(w, s, { id, n, each }) {
     const m = need(w, s);
     if (!m) return FAR;
-    if (!ITEMS[id] || !whole(n)) return 'Ask for at least one.';
-    if (!(each >= D.bandLow(id) && each <= D.bandHigh(id))) return `The reward must be from ${D.bandLow(id)} to ${D.bandHigh(id)} for each.`;
+    if (!ITEMS[id] || isHot(id) || !whole(n)) return 'Ask for at least one.';
+    if (outside(s, id, each)) return `The reward must be ${band(s, id)} for each.`;
     if (s.coins < each * n) return `That needs ${Math.ceil(each * n)} coins set aside.`;
     if (w.quests.filter((q) => q.by === s.id).length >= 5) return 'You already have five quests up.';
     s.coins -= each * n;
@@ -506,7 +573,7 @@ const ACTS = {
     const m = cityAt(w, s, o, city);
     if (!m) return AWAY;
     if (!ITEMS[id] || !whole(n) || count(o.chests[m.id], id) < n) return 'There are not that many in the chest.';
-    if (!(price >= D.bandLow(id) && price <= D.bandHigh(id))) return `Offer from ${D.bandLow(id)} to ${D.bandHigh(id)} for each.`;
+    if (outside(s, id, price)) return `Offer ${band(s, id)} for each.`;
     if (s.coins < price * n) return `That needs ${Math.ceil(price * n)} coins set aside.`;
     if (w.bids.filter((b) => b.by === s.id).length >= 10) return 'You already have ten offers waiting.';
     s.coins -= price * n;
@@ -559,7 +626,7 @@ const ACTS = {
     const why = cannotUpgrade(w, s, m);
     if (why) return why;
     const next = D.CHESTS[chestLevel(w, s, m) + 1];
-    for (const [id, n] of Object.entries(next.in)) spend(s, m, id, n);
+    for (const [id, n] of Object.entries(next.in)) useUp(s, m, id, n);
     s.coins -= next.coins; burn(w, 'chests', next.coins);
     s.upgrades[m.id] = (s.upgrades[m.id] ?? 0) + 1;
     say(w, `${s.name} now ${s.mind ? 'has' : 'have'} ${/^[aeiou]/i.test(next.name) ? 'an' : 'a'} ${next.name.toLowerCase()} in ${m.name}.`, s.id);
@@ -595,7 +662,7 @@ const ACTS = {
   },
   // While paving is on, every tile you walk over becomes road.
   pave(w, s, { on }) {
-    if (on && !count(s.inv, 'block') && !count(s.inv, 'plank')) return 'Carry stone blocks to lay a road, and planks to cross water.';
+    if (on && !stock(s, null, 'block') && !stock(s, null, 'plank')) return 'Carry stone blocks to lay a road, and planks to cross water.';
     s.paving = !!on;
   },
 };
@@ -604,7 +671,7 @@ export function act(w, id, name, args = {}) {
   const s = settler(w, id);
   if (!s || !Object.hasOwn(ACTS, name)) return 'You cannot do that.';
   const why = ACTS[name](w, s, args) ?? null;
-  if (!why) keepPiles(w, s);
+  if (!why) { reclaim(s); keepPiles(w, s); }
   return why;
 }
 
@@ -617,7 +684,7 @@ export function cannotUpgrade(w, s, m) {
   const level = chestLevel(w, s, m), next = D.CHESTS[level + 1];
   if (!level) return 'Build a house in this city first.';
   if (!next) return 'Your chest is the largest there is.';
-  for (const [id, n] of Object.entries(next.in)) if (holding(s, m, id) < n) return `You need ${n} ${ITEMS[id].name.toLowerCase()}.`;
+  for (const [id, n] of Object.entries(next.in)) if (stock(s, m, id) < n) return `You need ${n} ${ITEMS[id].name.toLowerCase()}.`;
   return s.coins < next.coins ? `You need ${next.coins} coins.` : null;
 }
 
@@ -644,7 +711,7 @@ export function cannotBuild(w, s, k, x, y) {
   if (w.road[at(x, y)]) return 'There is a road here.';
   if (w.buildings.some((o) => Math.abs(o.x - x) < 2 && Math.abs(o.y - y) < 2)) return 'Too close to another building.';
   // Materials come from your pockets, or from your chest in that city. A new market has only your pockets.
-  for (const [i, q] of Object.entries(b.in)) if (holding(s, k === 'market' ? null : m ?? here, i) < q) return `You need ${q} ${ITEMS[i].name.toLowerCase()}.`;
+  for (const [i, q] of Object.entries(b.in)) if (stock(s, k === 'market' ? null : m ?? here, i) < q) return `You need ${q} ${ITEMS[i].name.toLowerCase()}.`;
   return null;
 }
 
@@ -685,8 +752,8 @@ function stepSettler(w, s, dt) {
     if (!s.mind) say(w, 'Someone has built over what you were going to gather.', s.id);
     return;
   }
-  const mark = T.k === 'fight' ? byId(T.prey ? w.animals : w.settlers, T.id) : T.k === 'skin' ? byId(w.animals, T.id) : null;
-  if (T.k === 'fight' || T.k === 'skin') { if (!mark) { s.task = null; return; } T.x = mark.x; T.y = mark.y; }
+  const pocket = T.k === 'steal' && !T.m, mark = T.k === 'fight' ? byId(T.prey ? w.animals : w.settlers, T.id) : T.k === 'skin' ? byId(w.animals, T.id) : pocket ? settler(w, T.from) : null;
+  if (T.k === 'fight' || T.k === 'skin' || pocket) { if (!mark) { s.task = null; return; } T.x = mark.x; T.y = mark.y; }
   if (T.x !== undefined && Math.hypot(T.x - s.x, T.y - s.y) > (T.reach ?? 0.1)) {
     s.moving = true; s.travel += dt;
     if (s.paving) pave(w, s);
@@ -711,11 +778,11 @@ function stepSettler(w, s, dt) {
       const k = w.kind[T.i], id = NODES[k].gives, r = RAW[id];
       if (filled(w, s)) break;
       if (!w.left[T.i]) { nextNode(w, s, k); break; }
-      if ((r.tool && !power(s, r.tool)) || (r.uses && !count(s.inv, r.uses))) { s.task = null; if (!s.mind && r.uses && power(s, r.tool)) say(w, `You are out of ${ITEMS[r.uses].name.toLowerCase()}.`, s.id); break; }
+      if ((r.tool && !power(s, r.tool)) || (r.uses && !stock(s, null, r.uses))) { s.task = null; if (!s.mind && r.uses && power(s, r.tool)) say(w, `You are out of ${ITEMS[r.uses].name.toLowerCase()}.`, s.id); break; }
       if (NODES[k].water) s.dir = Math.sign((T.i % SIZE) + 0.5 - s.x) || 1;
       if ((T.t += dt) < swingTime(s, id)) break;
       T.t = 0;
-      if (rand(w) < r.drop) { if (r.uses) put(s.inv, r.uses, -1); put(s.inv, id, 1); did(w, s, 'gather', id); w.left[T.i]--; s.got = { id, t: w.t }; if (!w.left[T.i]) w.spentAt[T.i] = w.t; }
+      if (rand(w) < r.drop) { if (r.uses) useUp(s, null, r.uses, 1); put(s.inv, id, 1); did(w, s, 'gather', id); w.left[T.i]--; s.got = { id, t: w.t }; if (!w.left[T.i]) w.spentAt[T.i] = w.t; }
       learn(w, s, r.prof, r.req);
       break;
     }
@@ -764,13 +831,20 @@ function stepSettler(w, s, dt) {
       if (why) { s.task = null; if (!s.mind) say(w, `You stop. ${why}`, s.id); break; }
       if ((T.t += dt) < craftTime(s, T.id)) break;
       T.t = 0;
-      for (const [k, q] of Object.entries(r.in)) spend(s, m, k, q);
-      receive(w, s, m, T.id, r.makes ?? 1); did(w, s, 'craft', T.id, r.makes ?? 1); s.got = { id: T.id, t: w.t }; learn(w, s, r.prof, r.req);
+      const whose = {};
+      for (const [k, q] of Object.entries(r.in)) useUp(s, m, k, q, whose);
+      receive(w, s, m, madeOf(T.id, whose), r.makes ?? 1); did(w, s, 'craft', T.id, r.makes ?? 1); s.got = { id: T.id, t: w.t }; learn(w, s, r.prof, r.req);
       if (--T.n <= 0) s.task = null;
       break;
     }
+    case 'steal': {
+      if ((T.t += dt) < D.THEFT_TIME) break;
+      s.task = null;
+      theft(w, s, settler(w, T.from), T);
+      break;
+    }
     case 'recycle': {
-      const m = T.m ? cityAt(w, s, s, T.m) : null, why = cannotRecycle(w, s, T.id, m), r = RECIPES[T.id];
+      const m = T.m ? cityAt(w, s, s, T.m) : null, why = cannotRecycle(w, s, T.id, m), r = RECIPES[baseOf(T.id)], from = ITEMS[T.id].from;
       if (!why) {
         if ((T.t += dt) < recycleTime(s, T.id)) break;
         T.t = 0;
@@ -778,7 +852,7 @@ function stepSettler(w, s, dt) {
         for (const [k, q] of Object.entries(r.in)) {
           let n = 0;
           for (let i = 0; i < q; i++) if (rand(w) < salvage(s)) n++;
-          if (n) { receive(w, s, m, k, n); put(T.got, k, n); s.got = { id: k, t: w.t }; }
+          if (n) { receive(w, s, m, from === undefined ? k : stolenId(k, from), n); put(T.got, k, n); s.got = { id: k, t: w.t }; }
         }
         T.done++; learn(w, s, 'recycling', r.req);
         if (--T.n > 0) break;
@@ -803,17 +877,17 @@ function pave(w, s) {
   const i = at(s.x, s.y);
   if (!pavable(w, i) || pileAt(w, s.x, s.y, 0.7)) return;
   const wet = w.ground[i] === WATER, [[id, n]] = Object.entries(wet ? D.ROAD.water : D.ROAD.land);
-  if (count(s.inv, id) < n) {
+  if (stock(s, null, id) < n) {
     s.paving = false;
     if (!s.mind) { s.task = null; say(w, `The road stops here: you are out of ${ITEMS[id].name.toLowerCase()}s.`, s.id); }
     return;
   }
-  put(s.inv, id, -n); w.road[i] = 1; w.roads.push(i); w.kind[i] = 0; w.left[i] = 0;
+  useUp(s, null, id, n); w.road[i] = 1; w.roads.push(i); w.kind[i] = 0; w.left[i] = 0;
 }
 
 function finishBuilding(w, s, k, x, y) {
   const here = marketOf(w, x, y);
-  for (const [i, q] of Object.entries(BUILDINGS[k].in)) spend(s, k === 'market' ? null : marketNear(w, s) ?? here, i, q);
+  for (const [i, q] of Object.entries(BUILDINGS[k].in)) useUp(s, k === 'market' ? null : marketNear(w, s) ?? here, i, q);
   const i = at(x, y);
   w.kind[i] = 0;
   if (k === 'market') {

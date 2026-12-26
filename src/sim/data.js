@@ -78,12 +78,17 @@ export const PROFESSIONS = {
   woodcutting: 'Woodcutting', mining: 'Mining', herbalism: 'Herbalism', skinning: 'Skinning', fishing: 'Fishing',
   carpentry: 'Carpentry', masonry: 'Masonry', smithing: 'Blacksmithing',
   leatherworking: 'Leatherworking', cooking: 'Cooking', alchemy: 'Alchemy',
-  recycling: 'Recycling',
+  recycling: 'Recycling', stealing: 'Stealing',
 };
 // Recycling takes apart anything that can be worn or wielded, in half the time it took to make.
 // Each part comes back with this chance, from no skill at all to Recycling 100. It must stay
 // well below 1, or making things and taking them apart again would be free training.
 export const SALVAGE = [0.3, 0.7];
+// Stealing. One go takes this long, and gets away with a handful worth so many coins: more with
+// skill. Whoever was just stolen from keeps their eyes open for a while.
+export const THEFT_TIME = 4;
+export const HANDFUL = [8, 48];
+export const THEFT_WARY = 150;
 
 // Raw resources. value = swing / drop, the average seconds to get one, plus whatever each uses up.
 // There is a crude tool for everything but fish: for those you need a rod.
@@ -188,8 +193,18 @@ export const ANIMALS = {
 export const ANIMAL_CAP = 90;
 
 export const itemValue = (id) => ITEMS[id].value;
-export const bandLow = (id) => ITEMS[id].value;
-export const bandHigh = (id) => ITEMS[id].value * MARKUP;
+
+// Stolen goods carry a mark: what it is, and whose it was, as in "wood~3". The mark goes wherever
+// the thing goes. It is as good as any other, but honest hands get, and pay, only half its price.
+// These stand beside the plain items without showing up in lists of them.
+export const HOT_PRICE = 0.5;
+export const baseOf = (id) => ITEMS[id]?.base ?? id;
+export function stolenId(id, owner) {
+  const base = baseOf(id), key = `${base}~${owner}`;
+  if (!ITEMS[key]) Object.defineProperty(ITEMS, key, { value: { ...ITEMS[base], id: key, name: `Stolen ${ITEMS[base].name.toLowerCase()}`, base, from: owner } });
+  return key;
+}
+export function recallStolen(text) { for (const [, id, owner] of text.matchAll(/"([a-z_]+)~(\d+)"/g)) if (ITEMS[id]) stolenId(id, +owner); }
 
 // Goblins. They keep a chest in each lair, fill it slowly by themselves, and raid cities.
 export const LAIRS = 3;             // how many there are at a time, at most...
@@ -226,4 +241,7 @@ export const SHADOW_FROM = 2000;    // wealth, in coins, at which it begins...
 export const SHADOW_FULL = 40000;   // ...and at which it is complete
 export const SHADOW_RISE = DAY;     // seconds to close most of the gap
 export const SHADOW_FALL = 2 * DAY;
+export const CORRUPT = 0.25;       // from here on nobody asks them where they got it, and they get the full price
+export const THEFT_WEIGHT = 1500;  // stealing this many coins' worth would bring it all at once
+export const LOOT_HALF = 250;      // and keeping this much of other people's goods pulls halfway there
 export const DREAD = 40;            // levels it adds to what everyone sees over your head
