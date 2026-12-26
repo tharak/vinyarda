@@ -16,7 +16,7 @@ const TOWNS = ['Landing', 'Millbrook', 'Harrowgate', 'Eastmere', 'Quarry Hill', 
 export function createWorld(seed = 1, { settlers = D.SETTLERS, player = true } = {}) {
   const land = makeLand(seed);
   const w = {
-    v: 4, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
+    v: 5, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
     markets: [], buildings: [], settlers: [], animals: [], drops: [], quests: [], listings: [], bids: [], roads: [], camps: [], campAt: D.LAIR_FIRST,
     econ: { made: { sales: 0, cityQuests: 0, daily: 0 }, burned: { shop: 0, tax: 0, mounts: 0, chests: 0 }, index: 1, traded: 0, days: [] },
     feed: [], deaths: 0, clock: 0,
@@ -25,7 +25,7 @@ export function createWorld(seed = 1, { settlers = D.SETTLERS, player = true } =
   const first = addMarket(w, land.start.x, land.start.y, null);
   for (const k of Object.keys(SUPPLIES)) first.supplies[k] = 110;
   for (let n = 0; n < settlers; n++) {
-    const a = rand(w) * 6.28, r = between(w, 1.5, 4);
+    const a = rand(w) * 6.28, r = between(w, 1.5, 4) + (n > 3 ? 3.5 : 0);   // a few on the square, the rest around it
     const s = addSettler(w, first.x + Math.cos(a) * r, first.y + Math.sin(a) * r, player && n === 0 ? 'You' : NAMES[(n - 1 + NAMES.length) % NAMES.length], first.id);
     if (!player || n) s.mind = makeMind(w, n);
   }
@@ -42,14 +42,39 @@ function attachLand(w, land) {
   // What people built has cleared the tile for good.
   w.road = new Uint8Array(SIZE * SIZE);
   for (const i of w.roads) { w.road[i] = 1; w.kind[i] = 0; w.left[i] = 0; }
-  for (const o of [...w.buildings, ...w.markets]) { w.kind[at(o.x, o.y)] = 0; w.left[at(o.x, o.y)] = 0; }
+  for (const o of w.buildings) { w.kind[at(o.x, o.y)] = 0; w.left[at(o.x, o.y)] = 0; }
+  for (const m of w.markets) clearSquare(w, m);
+}
+
+// The tiles of a city's square, and with more room, those where nothing else may stand.
+const onSquare = (m, x, y, room = 1.4) => Object.values(D.SQUARE).some((o) => Math.hypot(m.x + o.x - x, m.y + o.y - y) < (o.x ? room : room + 1.2));
+function squareTiles(m) {
+  const list = [];
+  for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) { const x = Math.floor(m.x) + dx + 0.5, y = Math.floor(m.y) + dy + 0.5; if (inside(x, y) && onSquare(m, x, y)) list.push(at(x, y)); }
+  return list;
+}
+function clearSquare(w, m) { for (const i of squareTiles(m)) { w.kind[i] = 0; w.left[i] = 0; } }
+export const dryAround = (w, x, y) => x > 6 && y > 6 && x < SIZE - 6 && y < SIZE - 6 && squareTiles({ x, y }).every((i) => w.ground[i] !== WATER);
+
+// Cities from before the square had buildings on it: move what stands in the way.
+function tidySquares(w) {
+  for (const b of w.buildings) {
+    if (!w.markets.some((m) => onSquare(m, b.x, b.y, 1.8))) continue;
+    let best = null, top = 99;
+    for (let dy = -9; dy <= 9; dy++) for (let dx = -9; dx <= 9; dx++) {
+      const x = b.x + dx, y = b.y + dy, d = Math.hypot(dx, dy);
+      if (d >= top || !inside(x, y) || w.ground[at(x, y)] === WATER || w.road[at(x, y)] || w.markets.some((m) => onSquare(m, x, y, 1.8)) || w.buildings.some((o) => o !== b && Math.abs(o.x - x) < 2 && Math.abs(o.y - y) < 2)) continue;
+      top = d; best = { x, y };
+    }
+    if (best) Object.assign(b, best);
+  }
 }
 
 function addMarket(w, x, y, founder) {
   const m = { id: w.nextId++, name: TOWNS[w.markets.length % TOWNS.length], x, y, founder, born: w.t, supplies: {}, shelf: {}, given: {}, reach: D.REACH_BASE, look: 0.5, questAt: {}, tiles: 0 };
   for (const k of Object.keys(SUPPLIES)) m.supplies[k] = 0;
   w.markets.push(m);
-  w.kind[at(x, y)] = 0; w.left[at(x, y)] = 0;
+  clearSquare(w, m);
   return m;
 }
 
@@ -87,8 +112,11 @@ export function loadWorld(text) {
     rest.v = 4; rest.camps = []; rest.campAt = rest.t + D.DAY / 2; rest.econ.made.daily = 0;
     for (const s of rest.settlers) { s.shadow = 0; s.daily = null; }
   }
-  if (rest.v !== 4) throw new Error('A save from another version');
+  const old = rest.v === 4;   // before the square had buildings on it
+  if (old) rest.v = 5;
+  if (rest.v !== 5) throw new Error('A save from another version');
   attachLand(rest, makeLand(rest.seed));
+  if (old) { tidySquares(rest); attachLand(rest, makeLand(rest.seed)); }
   rest.left = unpack(left).map((n, i) => (rest.kind[i] ? n : 0));
   for (let i = 0; i < spent.length; i += 2) rest.spentAt[spent[i]] = spent[i + 1];
   refreshZones(rest);
@@ -111,6 +139,10 @@ export const chestLevel = (w, s, m) => (housesIn(w, s, m) ? 1 + (s.upgrades[m.id
 export const chestRoom = (w, s, m) => D.CHESTS[chestLevel(w, s, m)].room;
 export const chestLoad = (s, m) => Object.values(s.chests[m.id] ?? {}).reduce((a, b) => a + b, 0);
 export const carriedValue = (s) => Object.entries(s.inv).reduce((a, [k, n]) => a + ITEMS[k].value * n, 0) + Object.values(s.eq).reduce((a, k) => a + (k ? ITEMS[k].value : 0), 0);
+// What a settler keeps in a city. Coins lie in the city they call home.
+export const treasure = (s, m) => Object.entries(s.chests[m.id] ?? {}).reduce((a, [k, n]) => a + ITEMS[k].value * n, 0) + (s.home === m.id ? s.coins : 0);
+// The number over everyone's head: what their professions add up to, and one thing more.
+export const level = (s) => Math.floor(Object.values(s.skills).reduce((a, b) => a + b, 0) / 10) + Math.round(s.shadow * D.DREAD);
 export const safe = (w, o) => zoneAt(w, o.x, o.y) > 0;
 export const day = (w) => Math.floor(w.t / DAY) + 1;
 export const swimming = (w, s) => w.ground[at(s.x, s.y)] === WATER && !w.road[at(s.x, s.y)];
@@ -447,10 +479,11 @@ export function cannotBuild(w, s, k, x, y) {
     for (const o of w.markets) if (heightAt(o, x, y) > -D.FOUND_MARGIN) return `Too close to ${o.name}. Its reach, plus ${D.FOUND_MARGIN} tiles, blocks new markets.`;
     const c = w.camps.find((o) => dist(o, { x, y }) < 9);
     if (c) return `Too close to the goblins of ${c.name}.`;
+    if (!dryAround(w, x, y)) return 'A market needs dry land all around it.';
     if (w.markets.length >= 40) return 'The world has all the markets it can hold.';
   } else {
     if (!here) return `A ${b.name.toLowerCase()} must stand inside a city’s zone.`;
-    if (dist(here, { x, y }) < 2.6 || Math.hypot(here.x + D.CHEST_AT.x - x, here.y + D.CHEST_AT.y - y) < 1.5) return 'Leave the market square clear.';
+    if (onSquare(here, x, y, 1.8)) return 'Leave the market square clear.';
   }
   if (w.kind[at(x, y)] && w.left[at(x, y)]) return `Clear the ${NODES[w.kind[at(x, y)]].name.toLowerCase()} first.`;
   if (w.road[at(x, y)]) return 'There is a road here.';

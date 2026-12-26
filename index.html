@@ -11,22 +11,22 @@
 <body>
 <header>
   <h1>Vinyarda</h1>
-  <div class="stat"><span class="health" role="img" aria-label="Health"><i id="hp"></i></span></div>
+  <div class="stat"><span>Level</span><b id="level">1</b><span class="health" role="img" aria-label="Health"><i id="hp"></i></span></div>
   <div class="stat"><span>Coins</span><b id="coins">0</b></div>
-  <div class="stat"><span>Load</span><b id="load">0/30</b></div>
+  <button class="stat" id="bag-button" data-open="bag"><b>Bag <span id="load">0/30</span></b></button>
   <div class="stat day"><b id="day">Day 1</b><span class="hours"><i id="night"></i></span></div>
 </header>
 <main>
   <div id="stage">
     <canvas id="world" aria-label="The world. Tap to walk, gather, hunt or trade."></canvas>
-    <div id="status"><b id="where"></b><span id="doing"></span></div>
+    <div id="status"><b id="where"></b><span id="doing"></span><p id="hint" hidden></p></div>
     <div id="feed" aria-live="polite"></div>
     <div id="speed" role="group" aria-label="Speed"><button data-speed="0" aria-pressed="false">Pause</button><button data-speed="1" aria-pressed="true">1×</button><button data-speed="4" aria-pressed="false">4×</button><button data-speed="16" aria-pressed="false">16×</button><button id="help">Rules</button></div>
-    <canvas id="mini" width="240" height="240" aria-hidden="true"></canvas>
+    <button id="mini-button" data-open="world" aria-label="Open the map of the world"><canvas id="mini" width="240" height="240" aria-hidden="true"></canvas></button>
     <div id="card" hidden></div>
     <p id="toast" role="status" hidden></p>
   </div>
-  <aside id="panel"><nav id="tabs" aria-label="Panels"></nav><div id="page"></div></aside>
+  <aside id="panel" aria-labelledby="title" hidden><div id="bar"><h2 id="title"></h2><button id="shut">Close</button></div><div id="page"></div></aside>
 </main>
 <div id="intro" hidden>
   <div>
@@ -36,7 +36,7 @@
     <p>Land near a city runs out, so you must go further each time. Out there, wolves bite and settlers may rob you. Die, and you lose all you carry and wear.</p>
     <p>Goblins raid cities and carry what they steal to a chest in their lair. Catch them on the way, go and take it back, or win them over with gifts. They fear numbers.</p>
     <p>One coin is one second of work. The market buys at that price and sells at ten times it. Between the two, you haggle. Roads and mounts are worth saving for.</p>
-    <p class="keys">Tap to walk, gather, hunt or trade. With a keyboard, use WASD to walk and E for the nearest thing.</p>
+    <p class="keys">Tap to walk, gather or hunt. Tap a building on the square to use it, and yourself to open your bag. With a keyboard, use WASD to walk, E for the nearest thing, B for your bag and M for the map.</p>
     <p class="keys">This is a prototype played alone: the other 23 settlers are simulated, and follow the same rules as you.</p>
     <button id="begin">Begin</button>
   </div>

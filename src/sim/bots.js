@@ -24,6 +24,10 @@ export function think(w, s, act) {
 
   for (const b of w.bids.filter((o) => o.to === s.id)) go('answer', { bid: b.id, yes: worthSelling(s, b) });
   if (s.foe && w.t - s.foe.t < 4 && !safe) return danger(w, s, go);
+  if (!safe && !(w.t < M.wary)) {   // keep well away from anyone who has grown terrible
+    const o = w.settlers.find((p) => p !== s && p.shadow > 0.3 && dist(p, s) < 6 && !S.safe(w, p) && S.level(p) > 2 * S.level(s));
+    if (o) { M.wary = w.t + 90; M.trip = null; if (s.paving) go('pave', { on: false }); return walkTo(w, m, go); }
+  }
   if (s.hp < 65) for (const id of ['cooked_meat', 'stew', 'salve']) if (S.count(s.inv, id) && !go('use', { id })) break;
   if (safe && !s.paving) {   // goblins in the city: whoever is fit to fight goes for them
     if (s.task?.k === 'fight') { if (s.hp < 45) go('stop'); return; }
@@ -37,13 +41,20 @@ export function think(w, s, act) {
   atMarket(w, s, m, go);
 }
 
+// Settlers weigh each other up as goblins do: greed against fear. All they can go by is
+// what the other carries and the level they see, and it helps to come in numbers.
+export function dares(w, s, o) {
+  const gang = w.settlers.reduce((a, p) => a + (p === s || (p.mind?.trip?.k === 'raid' && dist(p, s) < 8) ? S.level(p) : 0), 0);
+  return 0.6 + S.carriedValue(o) / 250 + (s.mind?.trip?.mark === o.id ? 0.4 : 0) > S.level(o) / gang;
+}
+
 const walkTo = (w, m, go) => go('go', { x: m.x + between(w, -2, 2), y: m.y + between(w, 0.6, 2.2) });
 
 function danger(w, s, go) {
   const foe = s.foe.prey ? w.animals.find((a) => a.id === s.foe.id && !a.dead) : S.settler(w, s.foe.id);
   if (!foe) { s.foe = null; return; }
   if (s.hp < 55 && S.count(s.inv, 'salve')) go('use', { id: 'salve' });
-  const brave = s.foe.prey ? s.hp > 35 : s.hp > foe.hp * 0.8 && S.power(s, 'weapon') >= S.power(foe, 'weapon');
+  const brave = s.foe.prey ? s.hp > 35 : s.hp > foe.hp * 0.8 && S.power(s, 'weapon') >= S.power(foe, 'weapon') && S.level(foe) < 1.6 * S.level(s);
   if (brave) { if (s.task?.k !== 'fight') go(s.foe.prey ? 'hunt' : 'attack', { id: foe.id }); return; }
   if (s.paving) go('pave', { on: false });
   let m = null;
@@ -106,8 +117,8 @@ function onTrip(w, s, m, go) {
   if (T.k === 'raid') {
     // Whoever they were set against first, and otherwise whoever is close. Riches show.
     let best = S.settler(w, T.mark ?? 0), top = 30;
-    if (best && (S.safe(w, best) || dist(best, s) > 45)) best = null;
-    if (!best) for (const o of w.settlers) if (o !== s && !S.safe(w, o) && S.carriedValue(o) > 70 && dist(o, s) < 16 + 12 * o.shadow && dist(o, s) - 12 * o.shadow < top) { top = dist(o, s) - 12 * o.shadow; best = o; }
+    if (best && (S.safe(w, best) || dist(best, s) > 45 || !dares(w, s, best))) best = null;
+    if (!best) for (const o of w.settlers) if (o !== s && !S.safe(w, o) && S.carriedValue(o) > 70 && dares(w, s, o) && dist(o, s) < 16 + 12 * o.shadow && dist(o, s) - 12 * o.shadow < top) { top = dist(o, s) - 12 * o.shadow; best = o; }
     if (best && !go('attack', { id: best.id })) return;
     const a = rand(w) * 6.28, r = m.reach + between(w, 5, 16), x = m.x + Math.cos(a) * r, y = m.y + Math.sin(a) * r;
     if (inside(x, y)) go('go', { x, y });
@@ -375,7 +386,7 @@ function considerMoving(w, s, m, go) {
     let site = null, most = land + 0.9;
     for (let n = 0; n < 60; n++) {
       const a = rand(w) * 6.28, r = between(w, m.reach + 8, 48), x = Math.floor(m.x + Math.cos(a) * r) + 0.5, y = Math.floor(m.y + Math.sin(a) * r) + 0.5;
-      if (!inside(x, y) || w.ground[at(x, y)] < GRASS || w.ground[at(x, y)] > FOREST || w.left[at(x, y)]) continue;
+      if (!inside(x, y) || w.ground[at(x, y)] < GRASS || w.ground[at(x, y)] > FOREST || w.left[at(x, y)] || !S.dryAround(w, x, y)) continue;
       if (w.markets.some((o) => heightAt(o, x, y) > -FOUND_MARGIN - 3) || w.camps.some((c) => dist(c, { x, y }) < 16)) continue;
       const score = richness(w, x, y) - r / 80;
       if (score > most) { most = score; site = { x, y }; }

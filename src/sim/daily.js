@@ -58,10 +58,10 @@ function honestQuest(w, s, list) {
 
 const defeat = (w, s, o) => {
   if (!o.mind) S.say(w, 'You feel watched.', o.id);
-  return { k: 'defeat', id: o.id, want: 1, got: 0, dark: true, pay: Math.round(D.DARK_PAY * (1 + s.shadow)) };
+  return { k: 'defeat', id: o.id, want: 1, got: 0, dark: true, pay: D.DAILY_PAY };
 };
 function darkQuest(w, s, list) {
-  const pay = Math.round(D.DARK_PAY * (1 + s.shadow)), has = (k) => list.some((q) => q.k === k);
+  const pay = D.DAILY_PAY, has = (k) => list.some((q) => q.k === k);
   const others = w.settlers.filter((o) => o !== s && !list.some((q) => q.k === 'defeat' && q.id === o.id));
   const rivals = w.markets.filter((m) => m.id !== s.home && !ruined(m));
   const kinds = [others.length && 'defeat', !has('rob') && 'rob', rivals.length && !has('strip') && 'strip'].filter(Boolean);

@@ -37,7 +37,18 @@ export const CHESTS = [
   { name: 'Vault', room: 2600, coins: 35000, in: { plank: 120, block: 100, iron_bar: 30, leather: 40, pack: 1, stew: 35, salve: 40 } },
   { name: 'Treasury', room: 4000, coins: 80000, in: { plank: 180, block: 160, iron_bar: 60, leather: 60, pack: 2, mail_armor: 1, stew: 60, salve: 60 } },
 ];
-export const CHEST_AT = { x: -2.6, y: 0.7 };   // where it stands, from the market cross
+
+// What stands around the cross in every city, and where, from the cross. Each opens one
+// page. "at" is where you stand to use it, always near enough to trade.
+export const SQUARE = {
+  market: { name: 'Market', x: 0, y: 0, at: [0, 1.2] },
+  chest: { name: 'Treasure', x: -2.7, y: 1.5, at: [-2, 1.9] },
+  quests: { name: 'Notice board', x: 2.7, y: 1.5, at: [2, 1.9] },
+  craft: { name: 'Workshop', x: -4, y: -0.7, at: [-3, 0] },
+  build: { name: 'Builder’s yard', x: 4, y: -0.7, at: [3, 0] },
+  city: { name: 'Town hall', x: -2.6, y: -3, at: [-1.8, -1.9] },
+  world: { name: 'Lookout', x: 2.5, y: -3, at: [1.8, -1.9] },
+};
 
 export const SPEED = 4;            // tiles a second, empty-handed
 export const HP = 100;
@@ -184,8 +195,7 @@ export const FRIENDS = 0.6;         // ...and from here they leave your chest al
 // Daily quests, paid in new coins.
 export const DAILY = 3;
 export const DAILY_WORK = 60;       // seconds of work each one asks for
-export const DAILY_PAY = 20;
-export const DARK_PAY = 60;
+export const DAILY_PAY = 20;        // for every kind alike: nobody has to be paid to do wrong
 
 // Riches cast a shadow. Nothing in the game ever says so; players are meant to work it
 // out. It runs from 0 to 1, creeps up on whoever hoards and lifts slowly once they spend.
@@ -194,3 +204,4 @@ export const SHADOW_FROM = 2000;    // wealth, in coins, at which it begins...
 export const SHADOW_FULL = 40000;   // ...and at which it is complete
 export const SHADOW_RISE = DAY;     // seconds to close most of the gap
 export const SHADOW_FALL = 2 * DAY;
+export const DREAD = 40;            // levels it adds to what everyone sees over your head

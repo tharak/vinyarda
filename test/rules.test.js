@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as D from '../src/sim/data.js';
 import * as S from '../src/sim/sim.js';
+import { dares } from '../src/sim/bots.js';
+import { dailySecond } from '../src/sim/daily.js';
 import { zoneAt, inside, findRoute, ruined, at, WATER } from '../src/sim/world.js';
 
 const { ITEMS, DAY } = D;
@@ -435,4 +437,63 @@ test('riches cast a shadow that darkens the daily quests, and spending lifts it 
 test('nothing on the page says what riches do', async () => {
   const { readFileSync } = await import('node:fs');
   for (const f of ['../index.html', '../README.md']) assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), 'utf8'), /shadow|corrupt/i);
+});
+
+test('every daily quest pays the same, whatever it asks', () => {
+  const { w, a } = pair();
+  a.shadow = 1; a.coins = 50000;
+  const kinds = new Set();
+  for (let d = 1; d < 40; d++) { a.daily = null; w.t = d * DAY; dailySecond(w); for (const q of a.daily.list) { kinds.add(q.k); assert.equal(q.pay, D.DAILY_PAY, q.k); } }
+  assert.ok(['defeat', 'rob', 'strip'].some((k) => kinds.has(k)), [...kinds].join());
+});
+
+test('a level adds up professions and dread, and only the total can be seen', async () => {
+  const { a } = pair();
+  assert.equal(S.level(a), 1);
+  for (const k of Object.keys(a.skills)) a.skills[k] = 50;
+  assert.equal(S.level(a), 50);
+  a.shadow = 0.5; assert.equal(S.level(a), 50 + D.DREAD / 2);
+  const { describe } = await import('../src/ui/panels.js'), { w, b } = pair();
+  b.shadow = 1;
+  const card = describe(w, w.settlers[0], { k: 'settler', id: b.id });
+  assert.equal(card.title, `${b.name}, level ${1 + D.DREAD}`);
+});
+
+test('settlers dare to attack the weak and the laden, less so the dreaded, and more so together', () => {
+  const w = S.createWorld(3, { settlers: 4 }), [, s, o, p] = w.settlers, at = wild(w);
+  for (const x of [s, o, p]) { place(x, at.x, at.y); x.shadow = 0; x.inv = { wood: 40 }; for (const k of Object.keys(x.skills)) x.skills[k] = 50; }
+  s.mind.trip = { k: 'raid' };
+  assert.ok(dares(w, s, o));
+  o.shadow = 1; assert.ok(!dares(w, s, o));
+  p.mind.trip = { k: 'raid' };
+  assert.ok(dares(w, s, o));
+});
+
+test('a treasure is the goods kept in a city, with the coins in the city called home', () => {
+  const { w, a, m } = pair();
+  a.coins = 120; a.chests[m.id] = { wood: 10 };
+  assert.equal(S.treasure(a, m), 120 + 10 * ITEMS.wood.value);
+  assert.equal(S.treasure(a, { ...m, id: -1 }), 0);
+  assert.ok(w.markets.length);
+});
+
+test('the square stays clear, and every place on it is near enough to trade from', () => {
+  const { w, a, m } = pair();
+  for (const [k, o] of Object.entries(D.SQUARE)) {
+    assert.ok(Math.hypot(...o.at) <= D.TRADE_RANGE, k);
+    assert.equal(w.kind[at(m.x + o.x, m.y + o.y)], 0, k);
+    place(a, m.x, m.y + 1); a.inv = { plank: 99, block: 99, leather: 99 };
+    no(S.act(w, a.id, 'build', { k: 'house', x: Math.floor(m.x + o.x) + 0.5, y: Math.floor(m.y + o.y) + 0.5 }), /square/);
+  }
+});
+
+test('a save from before the square moves houses off it and loses none', () => {
+  const { w, a, m } = pair(), old = JSON.parse(S.saveWorld(w));
+  old.v = 4;
+  for (const [n, [x, y]] of [[-4, -1], [3, 1], [-3, -3], [7, 2]].entries()) old.buildings.push({ id: 9000 + n, k: 'house', x: m.x + x, y: m.y + y, owner: a.id, market: m.id, look: 1 });
+  const l = S.loadWorld(JSON.stringify(old)), far = l.buildings.find((b) => b.id === 9003);
+  assert.equal(l.v, 5); assert.equal(l.buildings.length, old.buildings.length);
+  assert.deepEqual([far.x, far.y], [m.x + 7, m.y + 2]);
+  for (const b of l.buildings) for (const o of Object.values(D.SQUARE)) assert.ok(Math.hypot(m.x + o.x - b.x, m.y + o.y - b.y) >= 1.8, b.id);
+  assert.equal(new Set(l.buildings.map((b) => `${b.x},${b.y}`)).size, l.buildings.length);
 });

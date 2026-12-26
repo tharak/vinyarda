@@ -40,13 +40,19 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 
 **Mounts.** Any living city sells a riding horse (60% faster, 3,000 coins) and a swift courser (100% faster, 50,000 coins). A mount is never lost. You ride once you are under way, and not while swimming, laying road or just after being hurt.
 
-**Chests.** Everyone has a chest beside the market in each city, starting as a borrowed box with room for 80. A house there makes it a wooden chest for 280. Six upgrades follow, up to 4,000, and each uses up goods from all six crafts and from 500 to 80,000 coins. Every city's chest is upgraded separately.
+**The square.** Every city has the same seven places around its cross, and each opens one page: market, treasure, notice board, workshop, builder's yard, town hall and lookout. You must be there to use them. Your bag and the map open from anywhere. Nothing else can be built on the square.
+
+**Treasure.** What you own in a city lies on its square as a pile of coins with its worth written under it: the goods you keep there and, in the city you call home, your coins. The pile grows with its worth.
+
+**Levels.** Everyone's level shows over their head. Professions raise it, a level for every 10 points in all. Other settlers judge by it whom to rob and whom to run from.
+
+**Chests.** Everyone's goods in each city go in a chest, starting as a borrowed box with room for 80. A house there makes it a wooden chest for 280. Six upgrades follow, up to 4,000, and each uses up goods from all six crafts and from 500 to 80,000 coins. Every city's chest is upgraded separately.
 
 **Chests are open to look into.** No settler can take from another chest, but anyone at that market can offer coins for what is inside. The coins are set aside, and the owner accepts or declines from anywhere.
 
 **Vanity.** Five pieces of headwear can be crafted. They do nothing but look good. Like everything worn, they fall where the wearer dies. Whoever finds them can wear them, and that includes goblins, who also find a settler in finery more tempting. Goblins and beasts never attack each other.
 
-**Daily quests.** Everyone gets a new set each game day, paid in new coins as soon as they are done.
+**Daily quests.** Everyone gets a new set each game day, paid in new coins as soon as they are done. All of them pay the same.
 
 **Goblins.** After two days of peace, lairs appear in the wild, up to three at a time. Goblins leave them to steal from cities: mostly from the market's shelves, though not every chest is safe from them. They carry it to the chest in their lair, which anyone can open. A goblin killed on the way drops its sack. Kill them all and empty the chest, and the lair is gone.
 
@@ -68,7 +74,7 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 | `src/sim/sim.js` | The rules. `act()` is the only way anyone does anything, `step()` moves time on. |
 | `src/sim/world.js` | Terrain, resources, zones and finding the way |
 | `src/sim/bots.js` | How the simulated settlers decide |
-| `src/ui/` | Drawing and the side panel |
+| `src/ui/` | Drawing, and the pages that open over the map |
 | `src/main.js` | Clock, controls and saving |
 
 `src/sim/` never touches the page and runs in Node, so a server could run it as it is, with players sending the same commands over the network.

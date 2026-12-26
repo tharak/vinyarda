@@ -1,7 +1,7 @@
 // Everything on the map is drawn here, with no image files.
-import { SIZE, NODES, BUILDINGS, ANIMALS, CHEST_AT, HP } from '../sim/data.js';
+import { SIZE, NODES, BUILDINGS, ANIMALS, SQUARE, HP } from '../sim/data.js';
 import { WATER, SAND, GRASS, FOREST, HILL, zoneAt } from '../sim/world.js';
-import { power, load, room, riding, chestLevel, cannotBuild, swingTime, craftTime } from '../sim/sim.js';
+import { power, load, room, riding, treasure, level, cannotBuild, swingTime, craftTime } from '../sim/sim.js';
 
 const GROUND = { [WATER]: [62, 150, 166], [SAND]: [232, 208, 148], [GRASS]: [158, 190, 98], [FOREST]: [112, 156, 78], [HILL]: [177, 167, 148] };
 const TUNICS = ['#2f6f8f', '#8a4f9e', '#c77d2b', '#3d7d57', '#a8475a', '#5a62a8', '#8b6a3e', '#2f8a84', '#b0563a', '#6a7a35'];
@@ -113,7 +113,65 @@ function drawMarket(g, m, t) {
   else ivy(g, [[-0.1, -1.1, 0.2], [0.08, -0.62, 0.22], [-1.6, -0.2, 0.2], [1.5, -0.6, 0.22]]);
 }
 
-// Your own chest in this city, as fine as you have made it.
+// The other buildings on a square. Each opens a page, so each has a shape of its own.
+function drawStation(g, k, m, t) {
+  const old = 1 - m.look, c = (fresh, grey = '#94907f') => mix(fresh, grey, old);
+  const post = (x, y, h, w = 0.08) => box(g, c('#7a4d31', '#7b7466'), x - w / 2, y - h, w, h);
+  if (k === 'city') {
+    ell(g, 0.12, 0.1, 1.25, 0.28, '#23302b33');
+    box(g, c('#f3e6c8'), -1, -1, 2, 1.1); box(g, '#23302b1a', 0.2, -1, 0.8, 1.1);
+    poly(g, c('#1d6f7c'), -1.18, -0.95, -0.8, -1.65, 0.8, -1.65, 1.18, -0.95); poly(g, '#ffffff22', -1.18, -0.95, -0.8, -1.65, -0.2, -1.65, -0.4, -0.95);
+    box(g, c('#f3e6c8'), -0.24, -2.25, 0.48, 0.75); poly(g, c('#1d6f7c'), -0.36, -2.2, 0, -2.75, 0.36, -2.2); ell(g, 0, -1.95, 0.13, 0.13, c('#ffd97a')); 
+    for (const x of [-0.78, -0.42, 0.24, 0.6]) box(g, old > 0.55 ? INK : '#ffd97a', x, -0.68, 0.18, 0.3);
+    box(g, old > 0.55 ? INK : '#7a4d31', -0.16, -0.5, 0.32, 0.6);
+  } else if (k === 'craft') {
+    ell(g, 0.05, 0.12, 1.05, 0.24, '#23302b33');
+    post(-0.8, 0, 1.15); post(0.8, 0, 1.15);
+    box(g, c('#8b6a4a'), -0.78, -0.85, 1.56, 0.5);
+    poly(g, c('#c77d2b'), -1.02, -0.98, -0.72, -1.55, 0.72, -1.55, 1.02, -0.98); for (const x of [-0.5, 0, 0.5]) box(g, '#23302b1f', x, -1.5, 0.05, 0.5);
+    box(g, c('#b98350'), -0.72, -0.34, 0.72, 0.1); post(-0.66, 0.08, 0.36, 0.07); post(-0.08, 0.08, 0.36, 0.07);
+    box(g, '#cfd6de', -0.6, -0.4, 0.34, 0.06); box(g, '#7a4d31', -0.28, -0.44, 0.1, 0.12);
+    box(g, '#7a4d31', 0.28, -0.12, 0.3, 0.22); poly(g, '#5b6068', 0.14, -0.3, 0.72, -0.3, 0.58, -0.18, 0.54, -0.1, 0.32, -0.1, 0.28, -0.18);
+  } else if (k === 'build') {
+    ell(g, 0.05, 0.14, 1.05, 0.24, '#23302b33');
+    for (const [y, n] of [[0.1, 3], [-0.1, 3], [-0.3, 2]]) for (let j = 0; j < n; j++) { box(g, c(j % 2 ? '#c6935c' : '#b98350'), -0.95 + (3 - n) * 0.13 + j * 0.3, y - 0.16, 0.27, 0.16); ell(g, -0.95 + (3 - n) * 0.13 + j * 0.3 + 0.135, y - 0.08, 0.05, 0.05, '#7a4d3188'); }
+    post(0.12, 0.08, 1.75); post(0.86, 0.08, 1.75); for (const y of [-0.45, -1.05, -1.6]) box(g, c('#b98350'), 0.02, y, 0.95, 0.09);
+    box(g, c('#d9d4c7'), 0.2, -0.36, 0.56, 0.4); for (const [x, y] of [[0.2, -0.22], [0.2, -0.09]]) box(g, '#23302b22', x, y, 0.56, 0.025);
+    g.strokeStyle = c('#7a4d31'); g.lineWidth = 0.05; g.beginPath(); g.moveTo(0.12, -0.45); g.lineTo(0.86, -1.05); g.moveTo(0.86, -1.05); g.lineTo(0.12, -1.6); g.stroke();
+    if (old < 0.6) { poly(g, '#d6402f', 0.86, -1.95, 1.26, -1.84, 0.86, -1.7); post(0.88, -1.6, 0.36, 0.05); }
+  } else if (k === 'quests') {
+    ell(g, 0.05, 0.08, 0.75, 0.16, '#23302b33');
+    post(-0.5, 0.06, 1.1, 0.1); post(0.5, 0.06, 1.1, 0.1);
+    box(g, c('#8a5a34'), -0.66, -1.08, 1.32, 0.72); box(g, c('#a56a3a'), -0.6, -1.02, 1.2, 0.6);
+    poly(g, c('#d6402f'), -0.8, -1.06, 0, -1.4, 0.8, -1.06);
+    if (old < 0.7) for (const [x, y, a, p] of [[-0.5, -0.96, 0.06, '#fff3d0'], [-0.12, -0.93, -0.05, '#ffffff'], [0.24, -0.97, 0.04, '#ffe9a8'], [-0.34, -0.68, -0.04, '#ffffff'], [0.1, -0.67, 0.05, '#fff3d0']]) { g.save(); g.translate(x, y); g.rotate(a); box(g, p, 0, 0, 0.26, 0.24); box(g, '#23302b66', 0.04, 0.07, 0.17, 0.02); box(g, '#23302b66', 0.04, 0.13, 0.12, 0.02); g.restore(); }
+  } else if (k === 'world') {
+    ell(g, 0.08, 0.1, 0.72, 0.2, '#23302b33');
+    for (const x of [-0.42, 0.42]) { g.strokeStyle = c('#7a4d31', '#7b7466'); g.lineWidth = 0.1; g.beginPath(); g.moveTo(x * 1.25, 0.08); g.lineTo(x * 0.8, -1.7); g.stroke(); }
+    g.lineWidth = 0.05; g.beginPath(); for (const [a, b] of [[-0.05, -0.85], [-0.85, -1.6]]) { g.moveTo(-0.48, a); g.lineTo(0.4, b); g.moveTo(0.48, a); g.lineTo(-0.4, b); } g.stroke();
+    box(g, c('#b98350'), -0.58, -1.78, 1.16, 0.14); post(-0.48, -1.75, 0.55, 0.06); post(0.48, -1.75, 0.55, 0.06); box(g, c('#a56a3a'), -0.54, -2.02, 1.08, 0.08);
+    poly(g, c('#3d7d57'), -0.74, -2.28, 0, -2.75, 0.74, -2.28);
+    if (old < 0.6) { const f = Math.sin(t * 2 + 1) * 0.05; box(g, '#7a4d31', -0.025, -3.1, 0.05, 0.4); poly(g, '#ffd97a', 0.025, -3.1, 0.5, -3 + f, 0.025, -2.88); }
+  }
+  if (old > 0.55) ivy(g, [[-0.45, -0.2, 0.2], [0.5, -0.5, 0.18], [0.1, 0, 0.14]]);
+}
+
+// Your treasure: the more it is worth, the bigger the pile.
+function drawPile(g, value) {
+  const size = value < 1 ? 0 : Math.min(1, Math.log10(1 + value) / 5), a = 0.24 + size * 0.75, h = size * size * 1.15;
+  ell(g, 0.04, 0.06, a + 0.22, 0.2 + size * 0.1, '#23302b33'); ell(g, 0, 0.03, a + 0.16, 0.17 + size * 0.1, '#8a4f2b'); ell(g, 0, 0.02, a + 0.08, 0.13 + size * 0.09, '#a5663a');
+  if (!size) return;
+  g.fillStyle = '#c9862b'; g.beginPath(); g.moveTo(-a, 0.05); g.quadraticCurveTo(-a * 0.55, -h * 0.55, -a * 0.14, -h); g.quadraticCurveTo(0, -h * 1.08, a * 0.14, -h); g.quadraticCurveTo(a * 0.55, -h * 0.55, a, 0.05); g.quadraticCurveTo(0, 0.05 + 0.16 + size * 0.12, -a, 0.05); g.fill();
+  const n = Math.round(6 + size * 70);
+  for (let k = 0; k < n; k++) {   // from the back and top down to the front
+    const q = hash(k * 131 + 7), up = 1 - (k + 0.5) / n, wide = a * (1 - up * 0.86), x = ((q % 1000) / 500 - 1) * wide * 0.92, y = 0.1 + size * 0.06 - up * h - (1 - Math.abs(x) / (wide + 0.01)) * 0.04;
+    ell(g, x, y + 0.022, 0.085, 0.045, '#a8691c'); ell(g, x, y, 0.085, 0.045, q & 2048 ? '#ffd23f' : '#f3b832'); ell(g, x - 0.02, y - 0.01, 0.03, 0.014, '#fff3d0');
+  }
+  if (value >= 5000) for (const [x, y, c] of [[-0.3, 0.45, '#d6402f'], [0.34, 0.3, '#1d9aa8'], [0.05, 0.7, '#8a4f9e']]) poly(g, c, x * a - 0.07, -y * h, x * a, -y * h - 0.1, x * a + 0.07, -y * h, x * a, -y * h + 0.08);
+  if (value >= 20000) { g.save(); g.translate(0, -h + 0.02); g.scale(0.9, 0.9); drawHat(g, 'copper_crown'); g.restore(); }
+}
+
+// The chest in a goblin lair.
 function drawChest(g, level) {
   const wood = ['#c9a574', '#a56a3a', '#a56a3a', '#8a4f2b', '#6d6f78', '#7a4326', '#5b6270', '#8f2f22'][level], band = [null, '#7a4d31', '#d98a45', '#d98a45', '#cfd6de', '#cfd6de', '#ffd97a', '#ffd97a'][level], a = 0.34 + level * 0.025, h = 0.3 + level * 0.02;
   ell(g, 0.08, 0.05, a + 0.12, 0.13, '#23302b33');
@@ -289,7 +347,10 @@ export function drawFrame(V, w, me, ui, t, dt) {
     if (!k && w.ground[i] === GRASS && h % 7 === 0) { g.strokeStyle = '#7fa650'; g.lineWidth = 0.04; g.beginPath(); g.moveTo(x + 0.3, y + 0.6); g.lineTo(x + 0.25, y + 0.42); g.moveTo(x + 0.38, y + 0.6); g.lineTo(x + 0.4, y + 0.38); g.moveTo(x + 0.46, y + 0.6); g.lineTo(x + 0.54, y + 0.44); g.stroke(); }
     if (k) all.push({ x: x + 0.5, y: y + 0.7, f: () => drawNode(g, k, w.left[i], i) });
   }
-  for (const m of w.markets) if (seen(m, 3)) all.push({ x: m.x, y: m.y, f: () => drawMarket(g, m, t) }, { x: m.x + CHEST_AT.x, y: m.y + CHEST_AT.y, f: () => drawChest(g, chestLevel(w, me, m)) });
+  for (const m of w.markets) if (seen(m, 6)) {
+    all.push({ x: m.x, y: m.y, f: () => drawMarket(g, m, t) });
+    for (const [k, o] of Object.entries(SQUARE)) if (k !== 'market') all.push({ x: m.x + o.x, y: m.y + o.y, f: () => (k === 'chest' ? drawPile(g, treasure(me, m)) : drawStation(g, k, m, t)) });
+  }
   for (const b of w.buildings) if (seen(b)) all.push({ x: b.x, y: b.y + 0.3, f: () => drawBuilding(g, b) });
   for (const d of w.drops) if (seen(d)) all.push({ x: d.x, y: d.y, f: () => { ell(g, 0.04, 0, 0.3, 0.1, '#23302b44'); ell(g, 0, -0.15, 0.26, 0.2, '#9b6b3a'); box(g, '#d6402f', -0.1, -0.37, 0.2, 0.08); } });
   for (const a of w.animals) if (seen(a)) { const p = smoothed(V, a, dt); all.push({ x: p.x, y: p.y, f: () => (a.camp ? drawGoblin(g, a, t) : drawAnimal(g, a, t)) }); }
@@ -316,10 +377,19 @@ function drawLabels(V, w, me, ui, t, seen) {
   const bar = (x, y, f, c) => { g.fillStyle = INK; g.fillRect(x - 19, y - 3, 38, 6); g.fillStyle = c; g.fillRect(x - 18, y - 2, 36 * Math.max(0, Math.min(1, f)), 4); };
   for (const m of w.markets) if (seen(m, 4)) { const [x, y] = at(m.x, m.y - 2.75); g.font = '20px Caprasimo, serif'; g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.strokeText(m.name, x, y); g.fillStyle = m.reach === 0 ? '#6d6a60' : '#b52f20'; g.fillText(m.name, x, y); }
   for (const c of w.camps) if (seen(c, 4)) { const [x, y] = at(c.x, c.y - 1.75); g.font = '17px Caprasimo, serif'; g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.strokeText(c.name, x, y); g.fillStyle = '#4b3a5c'; g.fillText(c.name, x, y); }
+  // What each building is, once you are near enough to use it, and what your treasure is worth.
+  for (const m of w.markets) if (Math.hypot(m.x - me.x, m.y - me.y) < 8) for (const [k, o] of Object.entries(SQUARE)) {
+    if (k === 'market') continue;
+    const [x, y] = at(m.x + o.x, m.y + o.y + 0.52);
+    if (k === 'chest') word(ui.num(treasure(me, m)), x, y + 4, 16, '#ffd97a'); else word(o.name, x, y, 13);
+  }
   for (const s of w.settlers) if (seen(s)) {
     const p = V.seen.get(s.id) ?? s, [x, y] = at(p.x, p.y - (s.moving && riding(w, s) ? 1.6 : 1.05));
-    if (s !== me) word(s.name, x, y, 13, ui.pick?.id === s.id ? '#ffd97a' : '#ffffff');
-    if (s.hp < HP - 1) bar(x, y - (s === me ? 0 : 18), s.hp / HP, '#d6402f');
+    // The level everyone can see, then the name.
+    const lv = String(level(s)), name = s === me ? '' : s.name; g.font = '600 13px Figtree, sans-serif';
+    const a = g.measureText(lv).width, b = name ? g.measureText(name).width + 5 : 0;
+    word(lv, x - b / 2, y - (s === me ? 6 : 0), 13, '#ffd97a'); if (name) word(name, x + (a + 5) / 2, y, 13, ui.pick?.id === s.id ? '#ffd97a' : '#ffffff');
+    if (s.hp < HP - 1) bar(x, y - (s === me ? 24 : 18), s.hp / HP, '#d6402f');
     if (s.got && w.t - s.got.t < 0.9 && s === me) word(`+1 ${ui.nameOf(s.got.id)}`, x, y - 14 - (w.t - s.got.t) * 22, 14, '#ffd97a');
   }
   for (const a of w.animals) if (!a.dead && a.hp < ANIMALS[a.k].hp && seen(a)) { const [x, y] = at(a.x, a.y - 1); bar(x, y, a.hp / ANIMALS[a.k].hp, '#d6402f'); }

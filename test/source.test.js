@@ -17,3 +17,8 @@ for (const f of files) test(`${f.slice(root.length + 1)} parses and its imports 
     assert.ok(existsSync(to), `${path} is missing`);
   }
 });
+
+test('every element the main script reaches for is on the page', () => {
+  const page = readFileSync(join(root, 'index.html'), 'utf8') + readFileSync(join(root, 'src/ui/panels.js'), 'utf8');
+  for (const [, id] of readFileSync(join(root, 'src/main.js'), 'utf8').matchAll(/(?:\$|set)\('([\w-]+)'/g)) assert.ok(page.includes(`id="${id}"`), id);
+});

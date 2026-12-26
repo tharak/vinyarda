@@ -126,7 +126,7 @@ function steal(w, a, m) {
     if (left < ITEMS[id].value) break;
     m.supplies[k] -= ITEMS[id].value; S.put(sack, id, 1);
   }
-  a.sack = sack; a.coins = s ? Math.floor(s.coins * 0.04 * s.shadow) : 0;
+  a.sack = sack; a.coins = s?.home === m.id ? Math.floor(s.coins * 0.04 * s.shadow) : 0;   // coins lie in the city you call home
   if (s) s.coins -= a.coins;
   c.raids = (c.raids ?? 0) + 1;
   for (const o of w.settlers) if (!o.mind && (o === s || o.home === m.id)) c.seen[o.id] = true;
@@ -184,7 +184,7 @@ export function stepGoblin(w, a, dt) {
     else { if (w.t - a.hitAt > 1.2) { a.hitAt = w.t; S.hurtSettler(w, s, KIND.dmg * between(w, 0.7, 1.3), a); } return; }
   }
   if (a.job === 'raid') {
-    const m = S.market(w, a.city), x = m.x + D.CHEST_AT.x - 0.6 + (a.id % 4) * 0.4, y = m.y + D.CHEST_AT.y + 0.5;
+    const m = S.market(w, a.city), x = m.x + D.SQUARE.chest.x - 0.6 + (a.id % 4) * 0.4, y = m.y + D.SQUARE.chest.y + 0.4;
     if (ruined(m)) { a.job = 'home'; a.via = null; return; }
     if (dist(a, { x, y }) > 0.4) {
       if (!a.t && S.safe(w, a)) {   // at the border they count heads once more
