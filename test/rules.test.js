@@ -216,7 +216,7 @@ test('roads speed everyone up, mounts more, and being hurt puts you back on foot
   place(a, m.x, m.y + 1);
   no(S.act(w, a.id, 'mount', { id: 'horse' }), /afford/); no(S.act(w, a.id, 'mount', { id: 'toString' }));
   a.coins = 60000;
-  ok(S.act(w, a.id, 'mount', { id: 'horse' })); assert.equal(a.coins, 55000); assert.equal(w.econ.burned.mounts, 5000);
+  ok(S.act(w, a.id, 'mount', { id: 'horse' })); assert.equal(a.coins, 57000); assert.equal(w.econ.burned.mounts, 3000);
   no(S.act(w, a.id, 'mount', { id: 'horse' }), /already/);
   ok(S.act(w, a.id, 'mount', { id: 'courser' })); no(S.act(w, a.id, 'mount', { id: 'horse' }), /already/);
   place(a, p.x, p.y); a.travel = 9;

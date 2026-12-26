@@ -51,7 +51,7 @@ export const PAVING_SPEED = 0.4;
 // Mounts are bought from a market for good, and those coins are destroyed. You ride
 // on your own after a moment's travel, and get down to work, fight or swim.
 export const MOUNTS = {
-  horse: { name: 'Riding horse', speed: 1.6, price: 5000 },
+  horse: { name: 'Riding horse', speed: 1.6, price: 3000 },
   courser: { name: 'Swift courser', speed: 2, price: 50000 },
 };
 export const MOUNT_UP = 1.5;       // seconds of steady travel before you are in the saddle

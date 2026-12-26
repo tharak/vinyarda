@@ -38,7 +38,7 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 
 **Roads.** Anyone can lay road by walking with paving on: 1 stone block a tile, or 2 planks a tile over water. Everyone travels 50% faster on it, and walking to a place follows roads when that is quicker. Roads cannot cover ore or anything still growing.
 
-**Mounts.** Any living city sells a riding horse (60% faster, 5,000 coins) and a swift courser (100% faster, 50,000 coins). A mount is never lost. You ride once you are under way, and not while swimming, laying road or just after being hurt.
+**Mounts.** Any living city sells a riding horse (60% faster, 3,000 coins) and a swift courser (100% faster, 50,000 coins). A mount is never lost. You ride once you are under way, and not while swimming, laying road or just after being hurt.
 
 **Chests.** Everyone has a chest beside the market in each city, starting as a borrowed box with room for 80. A house there makes it a wooden chest for 280. Six upgrades follow, up to 4,000, and each uses up goods from all six crafts and from 500 to 80,000 coins. Every city's chest is upgraded separately.
 
