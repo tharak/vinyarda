@@ -143,7 +143,8 @@ const PAGES = {
     <ul class="skills plain"><li><span>In settlers’ hands</span><b>${num(S.circulating(w))}</b></li><li><span>Made by market purchases</span><b>${num(e.made.sales)}</b></li><li><span>Made by city quests</span><b>${num(e.made.cityQuests)}</b></li><li><span>Made by daily quests</span><b>${num(e.made.daily)}</b></li><li><span>Spent at the ${D.MARKUP}× shelf, gone</span><b>${num(e.burned.shop)}</b></li><li><span>Spent on mounts, gone</span><b>${num(e.burned.mounts)}</b></li><li><span>Spent on chests, gone</span><b>${num(e.burned.chests)}</b></li><li><span>Tax on settler sales, gone</span><b>${num(e.burned.tax)}</b></li>${e.burned.left ? `<li><span>Taken along by those who left</span><b>${num(e.burned.left)}</b></li>` : ''}<li><span>Settlers now pay, times base</span><b>${e.index.toFixed(2)}×</b></li></ul>
     ${days.length > 1 ? `<table><thead><tr><th>Day</th><th>Coins</th><th>Prices</th><th>Living cities</th></tr></thead><tbody>${days.map((d, i) => `<tr><td>${e.days.length - days.length + i}</td><td>${num(d.coins)}</td><td>${d.index.toFixed(2)}×</td><td>${d.reach.filter((r) => r > 0).length} of ${d.markets}</td></tr>`).join('')}</tbody></table>` : ''}
     <h2>Start again</h2>
-    <div class="sheet"><label>World number <input id="seed" type="number" inputmode="numeric" min="1" value="${ui.seed ?? w.seed}"></label><div class="acts">${ui.sure ? '<button class="main" data-new="yes">Yes, leave this world</button><button data-new="no">Keep playing</button>' : '<button data-new="ask">New world</button>'}</div></div>`;
+    <div class="sheet"><label>World number <input id="seed" type="number" inputmode="numeric" min="1" value="${ui.seed ?? w.seed}"></label><div class="acts"><button data-reset="">Reset world</button></div></div>
+    <p class="note">The same number always gives the same land.</p>`;
   },
 };
 

@@ -9,11 +9,12 @@ const KEY = 'vinyarda/1', OLD_KEY = 'market-cross/1' /* the game's first name */
 const read = () => { try { return localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY); } catch { return null; } };
 const write = () => { try { localStorage.setItem(KEY, saveWorld(w)); } catch { /* private window */ } };
 
-let w, me;
+const fresh = () => 1 + Math.floor(Math.random() * 9999);   // a land nobody has seen
+let w, me, hurt = -99, full = false;
 const ui = { tab: null, visit: null, num, sel: null, qty: null, price: null, placing: null, pick: null, speed: 1, nameOf: (id) => ITEMS[id].name.toLowerCase() };
-function start(world) { w = world; me = w.settlers.find((s) => !s.mind); Object.assign(ui, { tab: null, visit: null, sel: null, placing: null, pick: null, sure: false, seed: null, told: w.feed.length ? w.feed.at(-1).t : -1 }); }
+function start(world) { w = world; me = w.settlers.find((s) => !s.mind); hurt = me.hurtAt; full = load(me) >= room(me); Object.assign(ui, { tab: null, visit: null, sel: null, qty: null, price: null, placing: null, pick: null, look: null, at: null, want: null, bidN: null, bidPrice: null, ask: undefined, item: null, seed: null, told: w.feed.length ? w.feed.at(-1).t : -1 }); }
 const saved = read();
-try { if (!saved) throw 0; start(loadWorld(saved)); } catch { start(createWorld(1 + Math.floor(Math.random() * 9999))); $('intro').hidden = false; }
+try { if (!saved) throw 0; start(loadWorld(saved)); } catch { start(createWorld(fresh())); $('intro').hidden = false; }
 
 const V = makeView($('world')), mini = $('mini');
 new ResizeObserver(() => fit(V)).observe($('world'));
@@ -42,6 +43,21 @@ function visitPile(s, m) {
   if (send('go', { x: Math.min(SIZE - 0.5, p.x + 1.1), y: p.y + 0.1 })) ui.visit = { near: () => beside(s, m, 1.5), then, task: me.task };
 }
 
+// Starting over. Time stands still while the question is open.
+const chosen = () => (ui.tab === 'world' && ui.seed >= 1 && Math.floor(ui.seed) !== w.seed ? Math.floor(ui.seed) : null);
+function askReset() {
+  const houses = w.buildings.filter((b) => b.owner === me.id).length;
+  set('reset-text', `You are on day ${day(w)}, at level ${level(me)}, with ${num(me.coins)} coins${houses ? ` and ${houses === 1 ? 'a house' : `${houses} houses`}` : ''}. All of it will be gone for good, and so will this world.`);
+  set('reset-new', chosen() ? `Start in world ${chosen()}` : 'Start in a new land');
+  $('reset').hidden = false; $('reset-no').focus();
+}
+function restart(seed) {
+  start(createWorld(seed)); write(); close();
+  keys.clear(); press = null; owed = 0; pace(1);
+  $('reset').hidden = true; refresh(true); toast('A new beginning.');
+}
+function pace(n) { ui.speed = n; for (const o of document.querySelectorAll('[data-speed]')) o.setAttribute('aria-pressed', +o.dataset.speed === n); }
+
 const field = (v) => (typeof v === 'string' && v[0] === '#' ? Number($(v.slice(1))?.value) : v);
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -61,11 +77,14 @@ document.addEventListener('click', (e) => {
     else if (d.place === 'pile') { ui.placing = { k: 'pile', m: ui.at, ...me.piles[ui.at] }; close(); }
     else { ui.placing = firstSpot(w, me, d.place); close(); toast('Tap the map to choose a spot.'); }
     refresh(true);
-  } else if (d.speed) { ui.speed = +d.speed; for (const o of document.querySelectorAll('[data-speed]')) o.setAttribute('aria-pressed', o === b); }
+  } else if (d.speed) pace(+d.speed);
   else if (d.item) { ui.item = d.item; refresh(true); }
   else if (d.want) { ui.want = d.want; ui.bidN = ui.bidPrice = null; refresh(true); }
   else if (d.ask) { ui.ask = { id: d.ask, n: +d.n, each: '' }; open('quests'); $('ask-each')?.scrollIntoView({ block: 'center' }); }
-  else if (d.new) { if (d.new === 'yes') { start(createWorld(Math.max(1, Math.floor(ui.seed ?? w.seed)))); write(); } ui.sure = d.new === 'ask'; refresh(true); }
+  else if (b.id === 'reset-button' || 'reset' in d) askReset();
+  else if (b.id === 'reset-new') { let n = chosen(); while (!n || n === w.seed) n = fresh(); restart(n); }
+  else if (b.id === 'reset-same') restart(w.seed);
+  else if (b.id === 'reset-no') $('reset').hidden = true;
   else if (b.id === 'help') $('intro').hidden = false;
   else if (b.id === 'begin') $('intro').hidden = true;
 });
@@ -133,6 +152,7 @@ const keys = new Set(), WAY = { w: [0, -1], a: [-1, 0], s: [0, 1], d: [1, 0], ar
 const typing = () => /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName ?? '');
 addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
+  if (!$('reset').hidden) { if (k === 'escape') $('reset').hidden = true; return; }
   if (typing() || e.ctrlKey || e.metaKey || e.altKey) return;
   if (WAY[k]) { keys.add(k); e.preventDefault(); steer(); }
   else if (k === 'e') useNearest();
@@ -207,12 +227,22 @@ function refresh(now = false) {
 
 // ---------------------------------------------------------------- the clock
 
+// Time slows down by itself when an attack on you begins, or when your bag has just filled up.
+// Speed up again during the same fight, and it stays that way.
+function alarm() {
+  const attack = me.hurtAt - hurt > 10, isFull = load(me) >= room(me), filled = isFull && !full;
+  hurt = me.hurtAt; full = isFull;
+  if (ui.speed <= 1 || !(attack || filled)) return false;
+  pace(1); toast(`${attack ? 'You are under attack' : 'Your bag is full'}. Speed is back to 1×.`);
+  return true;
+}
+
 let before = performance.now(), owed = 0, words = 0, saveAt = before;
 function frame(now) {
   const dt = Math.min(0.1, (now - before) / 1000);
   before = now;
-  if ($('intro').hidden) owed += dt * ui.speed;
-  for (let n = 0; owed >= 0.1 && n < 24; n++) { step(w, 0.1); owed -= 0.1; }
+  if ($('intro').hidden && $('reset').hidden) owed += dt * ui.speed;
+  for (let n = 0; owed >= 0.1 && n < 24; n++) { step(w, 0.1); owed -= 0.1; if (alarm()) owed = 0; }
   if (owed > 1) owed = 0;
   if (press && now - press.t > 280 && !ui.placing) { press.held = true; const p = V.toWorld(press.x, press.y), dx = p.x - me.x, dy = p.y - me.y; if (Math.hypot(dx, dy) > 0.5) act(w, me.id, 'walk', { dx, dy }); }
   if (keys.size && me.task?.k !== 'walk') steer();

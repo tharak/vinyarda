@@ -21,7 +21,7 @@
     <canvas id="world" aria-label="The world. Tap to walk, gather, hunt or trade."></canvas>
     <div id="status"><b id="where"></b><span id="doing"></span><p id="hint" hidden></p></div>
     <div id="feed" aria-live="polite"></div>
-    <div id="speed" role="group" aria-label="Speed"><button data-speed="0" aria-pressed="false">Pause</button><button data-speed="1" aria-pressed="true">1×</button><button data-speed="4" aria-pressed="false">4×</button><button data-speed="16" aria-pressed="false">16×</button><button id="help">Rules</button></div>
+    <div id="speed" role="group" aria-label="Speed"><button data-speed="0" aria-pressed="false">Pause</button><button data-speed="1" aria-pressed="true">1×</button><button data-speed="4" aria-pressed="false">4×</button><button data-speed="16" aria-pressed="false">16×</button><button id="help">Rules</button><button id="reset-button" aria-label="Reset world">Reset<span> world</span></button></div>
     <button id="craft-button" data-open="craft"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 21 14 9" fill="none" stroke="#7a4d31" stroke-width="3.4" stroke-linecap="round"/><path d="M9 6 14 2l8 7-4 5z" fill="#8d97a3"/><path d="M9 6 14 2l2 1.8-5 4z" fill="#cfd6de"/></svg>Craft</button>
     <button id="mini-button" data-open="world" aria-label="Open the map of the world"><canvas id="mini" width="240" height="240" aria-hidden="true"></canvas></button>
     <div id="card" hidden></div>
@@ -29,7 +29,14 @@
   </div>
   <aside id="panel" aria-labelledby="title" hidden><div id="bar"><h2 id="title"></h2><button id="shut">Close</button></div><div id="page"></div></aside>
 </main>
-<div id="intro" hidden>
+<div id="reset" class="over" role="dialog" aria-modal="true" aria-labelledby="reset-title" hidden>
+  <div>
+    <h2 id="reset-title">Start over?</h2>
+    <p id="reset-text"></p>
+    <div class="acts"><button id="reset-new"></button><button id="reset-same">Same land again</button><button id="reset-no">Keep playing</button></div>
+  </div>
+</div>
+<div id="intro" class="over" hidden>
   <div>
     <h2>There is nobody here but you and the other settlers</h2>
     <p>The market is the heart of the city. Give it resources and its zone grows. Inside the zone settlers cannot fight each other, and houses can be built.</p>

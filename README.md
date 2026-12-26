@@ -21,8 +21,11 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 | Trade, quests, build | Tap its building on the square | |
 | Craft, anywhere | The Craft button | C |
 | Bag, map | Tap yourself, tap the small map | B, M |
+| Start over | Reset world, beside Rules | |
 | Attack a settler | Tap them, then Attack | |
 | Zoom | Wheel | |
+
+At 4× or 16×, the speed goes back to 1× when an attack on you begins or your bag fills up.
 
 ## The rules
 
