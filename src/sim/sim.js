@@ -4,6 +4,8 @@
 import * as D from './data.js';
 import { rand, pick, between, at, inside, dist, makeLand, reachOf, ruined, heightAt, drawZones, zoneAt, marketOf, findNode, findRoute, groundSpeed, WATER, HILL, FOREST } from './world.js';
 import { think, makeMind } from './bots.js';
+import { goblinSecond, stepGoblin, felled, struck, warm, bond } from './goblins.js';
+import { dailySecond, did } from './daily.js';
 
 const { ITEMS, RAW, RECIPES, SUPPLIES, BUILDINGS, NODES, ANIMALS, SLOTS, DAY, SIZE } = D;
 const NAMES = ['Ada', 'Bram', 'Cato', 'Dilys', 'Emre', 'Fenna', 'Goran', 'Hanae', 'Ilse', 'Jory', 'Kofi', 'Lumi', 'Mirek', 'Nadia', 'Oswin', 'Petra', 'Quill', 'Rosa', 'Sunniva', 'Tomas', 'Uma', 'Viktor', 'Wren', 'Xanthe', 'Yusuf', 'Zelda'];
@@ -14,9 +16,9 @@ const TOWNS = ['Landing', 'Millbrook', 'Harrowgate', 'Eastmere', 'Quarry Hill', 
 export function createWorld(seed = 1, { settlers = D.SETTLERS, player = true } = {}) {
   const land = makeLand(seed);
   const w = {
-    v: 3, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
-    markets: [], buildings: [], settlers: [], animals: [], drops: [], quests: [], listings: [], bids: [], roads: [],
-    econ: { made: { sales: 0, cityQuests: 0 }, burned: { shop: 0, tax: 0, mounts: 0, chests: 0 }, index: 1, traded: 0, days: [] },
+    v: 4, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
+    markets: [], buildings: [], settlers: [], animals: [], drops: [], quests: [], listings: [], bids: [], roads: [], camps: [], campAt: D.LAIR_FIRST,
+    econ: { made: { sales: 0, cityQuests: 0, daily: 0 }, burned: { shop: 0, tax: 0, mounts: 0, chests: 0 }, index: 1, traded: 0, days: [] },
     feed: [], deaths: 0, clock: 0,
   };
   attachLand(w, land);
@@ -52,7 +54,7 @@ function addMarket(w, x, y, founder) {
 }
 
 function addSettler(w, x, y, name, home) {
-  const s = { id: w.nextId++, name, x, y, hp: D.HP, coins: 0, inv: {}, eq: {}, chests: {}, upgrades: {}, skills: {}, home, task: null, hurtAt: -99, hitAt: 0, healAt: -99, kills: 0, deaths: 0, dir: 1, moving: false, mount: null, travel: 0, paving: false };
+  const s = { id: w.nextId++, name, x, y, hp: D.HP, coins: 0, inv: {}, eq: {}, chests: {}, upgrades: {}, skills: {}, home, task: null, hurtAt: -99, hitAt: 0, healAt: -99, kills: 0, deaths: 0, dir: 1, moving: false, mount: null, travel: 0, paving: false, shadow: 0, daily: null };
   for (const p of Object.keys(D.PROFESSIONS)) s.skills[p] = 1;
   w.settlers.push(s);
   return s;
@@ -81,7 +83,11 @@ export function loadWorld(text) {
     rest.v = 3; rest.econ.burned.chests = 0; rest.bids = [];
     for (const s of rest.settlers) { s.chests = s.lockers; s.upgrades = {}; delete s.lockers; }
   }
-  if (rest.v !== 3) throw new Error('A save from another version');
+  if (rest.v === 3) {   // before goblins and daily quests
+    rest.v = 4; rest.camps = []; rest.campAt = rest.t + D.DAY / 2; rest.econ.made.daily = 0;
+    for (const s of rest.settlers) { s.shadow = 0; s.daily = null; }
+  }
+  if (rest.v !== 4) throw new Error('A save from another version');
   attachLand(rest, makeLand(rest.seed));
   rest.left = unpack(left).map((n, i) => (rest.kind[i] ? n : 0));
   for (let i = 0; i < spent.length; i += 2) rest.spentAt[spent[i]] = spent[i + 1];
@@ -111,7 +117,7 @@ export const swimming = (w, s) => w.ground[at(s.x, s.y)] === WATER && !w.road[at
 export const riding = (w, s) => !!s.mount && !s.paving && s.travel >= D.MOUNT_UP && w.t - s.hurtAt > D.MOUNT_CALM && !swimming(w, s);
 export const speedOf = (w, s) => D.SPEED * (1 - 0.25 * Math.min(1, load(s) / room(s))) * groundSpeed(w, at(s.x, s.y)) * (riding(w, s) ? D.MOUNTS[s.mount].speed : 1) * (s.paving ? D.PAVING_SPEED : 1);
 
-function put(bag, id, n) { bag[id] = (bag[id] ?? 0) + n; if (bag[id] <= 0) delete bag[id]; }
+export function put(bag, id, n) { bag[id] = (bag[id] ?? 0) + n; if (bag[id] <= 0) delete bag[id]; }
 function moveItems(from, to, id, n) { const q = Math.min(n, count(from, id)); if (q > 0) { put(from, id, -q); put(to, id, q); } return q; }
 
 // At a market you can spend from your pockets and your chest there alike.
@@ -147,9 +153,10 @@ export function hasStation(w, m, k) { return w.buildings.some((b) => b.k === k &
 
 export function say(w, text, who = null) { w.feed.push({ t: w.t, text, who }); if (w.feed.length > 60) w.feed.shift(); }
 
-const mint = (w, s, why, n) => { s.coins += n; w.econ.made[why] += n; };
+export const mint = (w, s, why, n) => { s.coins += n; w.econ.made[why] += n; };
 const burn = (w, why, n) => { w.econ.burned[why] += n; };
-export const circulating = (w) => w.settlers.reduce((a, s) => a + s.coins, 0) + w.quests.reduce((a, q) => a + (q.by ? q.each * (q.want - q.got) : 0), 0) + w.bids.reduce((a, b) => a + b.price * b.n, 0);
+export const circulating = (w) => w.settlers.reduce((a, s) => a + s.coins, 0) + w.quests.reduce((a, q) => a + (q.by ? q.each * (q.want - q.got) : 0), 0) + w.bids.reduce((a, b) => a + b.price * b.n, 0)
+  + w.camps.reduce((a, c) => a + c.coins, 0) + w.animals.reduce((a, o) => a + (o.coins ?? 0), 0);
 
 // What settlers pay each other, as a multiple of base, with big deals counting for more.
 function traded(w, id, price, cost) { w.econ.index += (price / ITEMS[id].value - w.econ.index) * Math.min(0.2, cost / 2000); w.econ.traded += cost; }
@@ -158,6 +165,7 @@ function gift(w, s, m, id, n) {
   const v = ITEMS[id].value * n;
   m.supplies[ITEMS[id].supply] += v;
   m.given[s.id] = (m.given[s.id] ?? 0) + v;
+  did(w, s, 'give', undefined, v);
 }
 
 function refreshZones(w) { for (const m of w.markets) m.reach = reachOf(m); drawZones(w); }
@@ -194,6 +202,20 @@ const ACTS = {
     s.task = { k: 'fight', id, prey: false, reach: 1.25 };
   },
   loot(w, s, { id }) { const b = byId(w.drops, id); if (!b) return 'It is gone.'; s.task = { k: 'loot', id, x: b.x, y: b.y, reach: 1 }; },
+  // The chest in a goblin lair. It is quicker to clear the lair first, but nobody has to.
+  open(w, s, { id }) { const c = byId(w.camps, id); if (!c) return 'It is gone.'; s.task = { k: 'open', id, x: c.x, y: c.y + 0.4, reach: 1.1, t: 0 }; },
+  // A gift for the goblins of a lair, at the lair or to one you meet.
+  offer(w, s, { camp, id, n }) {
+    const c = byId(w.camps, camp);
+    if (!c) return 'They are gone.';
+    if (dist(c, s) > D.GIFT_RANGE && !w.animals.some((a) => a.camp === c.id && dist(a, s) < 5)) return 'Go closer to them.';
+    if (!whole(n) || count(s.inv, id) < n) return 'You are not carrying that many.';
+    const before = bond(c, s);
+    put(s.inv, id, -n); put(c.hoard, id, n); warm(c, s, (ITEMS[id].value * n) / D.BOND_COST);
+    if (bond(c, s) >= D.AT_PEACE) for (const a of w.animals) if (a.camp === c.id && a.foe === s.id) { a.foe = null; a.hurtAt = -99; }
+    const said = [[D.FRIENDS, `${c.name} calls you a friend. Its goblins will leave your chests alone.`], [D.AT_PEACE, `The goblins of ${c.name} will start no fights with you.`]].find(([k]) => before < k && bond(c, s) >= k);
+    if (said && !s.mind) say(w, said[1], s.id);
+  },
   craft(w, s, { id, n = 1 }) {
     const r = RECIPES[id], m = need(w, s);
     if (!r) return 'There is no such recipe.';
@@ -423,6 +445,8 @@ export function cannotBuild(w, s, k, x, y) {
   const here = marketOf(w, x, y);
   if (k === 'market') {
     for (const o of w.markets) if (heightAt(o, x, y) > -D.FOUND_MARGIN) return `Too close to ${o.name}. Its reach, plus ${D.FOUND_MARGIN} tiles, blocks new markets.`;
+    const c = w.camps.find((o) => dist(o, { x, y }) < 9);
+    if (c) return `Too close to the goblins of ${c.name}.`;
     if (w.markets.length >= 40) return 'The world has all the markets it can hold.';
   } else {
     if (!here) return `A ${b.name.toLowerCase()} must stand inside a city’s zone.`;
@@ -444,14 +468,14 @@ export function step(w, dt = 0.1) {
     if (s.mind && w.t >= s.mind.next) { s.mind.next = w.t + 0.4 + rand(w) * 0.3; think(w, s, act); }
     stepSettler(w, s, dt);
   }
-  for (const a of w.animals) stepAnimal(w, a, dt);
+  for (const a of w.animals) if (a.camp) stepGoblin(w, a, dt); else stepAnimal(w, a, dt);
   w.animals = w.animals.filter((a) => !a.dead || (a.left > 0 && w.t < a.gone));
   w.drops = w.drops.filter((d) => w.t < d.gone && Object.keys(d.inv).length);
   w.clock += dt;
   if (w.clock >= 1) { w.clock -= 1; everySecond(w); }
 }
 
-function toward(w, o, x, y, d) {
+export function toward(w, o, x, y, d) {
   const dx = x - o.x, dy = y - o.y, l = Math.hypot(dx, dy);
   if (l < 1e-6) return;
   if (Math.abs(dx) > 0.05) o.dir = Math.sign(dx);
@@ -493,7 +517,7 @@ function stepSettler(w, s, dt) {
       if (load(s) >= room(s)) { s.task = null; break; }
       if ((T.t += dt) < swingTime(s, id)) break;
       T.t = 0;
-      if (rand(w) < r.drop) { put(s.inv, id, 1); w.left[T.i]--; s.got = { id, t: w.t }; if (!w.left[T.i]) w.spentAt[T.i] = w.t; }
+      if (rand(w) < r.drop) { put(s.inv, id, 1); did(w, s, 'gather', id); w.left[T.i]--; s.got = { id, t: w.t }; if (!w.left[T.i]) w.spentAt[T.i] = w.t; }
       learn(w, s, r.prof, r.req);
       break;
     }
@@ -502,7 +526,7 @@ function stepSettler(w, s, dt) {
       if ((T.t += dt) < swingTime(s, 'hide')) break;
       T.t = 0; mark.left--;
       const id = rand(w) < 0.5 ? 'hide' : 'meat';
-      put(s.inv, id, 1); s.got = { id, t: w.t }; learn(w, s, 'skinning', 1);
+      put(s.inv, id, 1); did(w, s, 'gather', id); s.got = { id, t: w.t }; learn(w, s, 'skinning', 1);
       if (mark.left <= 0) s.task = null;
       break;
     }
@@ -517,8 +541,23 @@ function stepSettler(w, s, dt) {
     }
     case 'loot': {
       const b = byId(w.drops, T.id);
-      if (b) for (const id of Object.keys(b.inv).sort((p, q) => ITEMS[q].value - ITEMS[p].value)) moveItems(b.inv, s.inv, id, room(s) - load(s));
+      if (b) for (const id of Object.keys(b.inv).sort((p, q) => ITEMS[q].value - ITEMS[p].value)) {
+        const n = moveItems(b.inv, s.inv, id, room(s) - load(s));
+        if (n && b.by && b.by !== s.id) did(w, s, 'rob', undefined, n * ITEMS[id].value);
+      }
       s.task = null;
+      break;
+    }
+    case 'open': {
+      const c = byId(w.camps, T.id);
+      if (!c) { s.task = null; break; }
+      if ((T.t += dt) < 3) break;
+      s.task = null;
+      const before = load(s), coins = c.coins;
+      for (const id of Object.keys(c.hoard).sort((p, q) => ITEMS[q].value - ITEMS[p].value)) moveItems(c.hoard, s.inv, id, room(s) - load(s));
+      s.coins += coins; c.coins = 0; c.cleared = !w.animals.some((a) => a.camp === c.id);
+      if (load(s) > before || coins) warm(c, s, -0.5);
+      if (!s.mind) say(w, `You took ${load(s) - before} items${coins ? ` and ${Math.round(coins)} coins` : ''} from the chest in ${c.name}.${Object.keys(c.hoard).length ? ' There is more, but you cannot carry it.' : ''}`, s.id);
       break;
     }
     case 'craft': {
@@ -527,7 +566,7 @@ function stepSettler(w, s, dt) {
       if ((T.t += dt) < craftTime(s, T.id)) break;
       T.t = 0;
       for (const [k, q] of Object.entries(r.in)) spend(s, m, k, q);
-      receive(w, s, m, T.id, 1); s.got = { id: T.id, t: w.t }; learn(w, s, r.prof, r.req);
+      receive(w, s, m, T.id, 1); did(w, s, 'craft', T.id); s.got = { id: T.id, t: w.t }; learn(w, s, r.prof, r.req);
       if (--T.n <= 0) s.task = null;
       break;
     }
@@ -578,8 +617,9 @@ function nextNode(w, s, k) {
   if (n) act(w, s.id, 'gather', { i: n.i });
 }
 
-function hurtSettler(w, s, dmg, from) {
-  if (safe(w, s)) return;
+// Settlers and beasts cannot hurt anyone in a zone. Goblins can, but only if struck first.
+export function hurtSettler(w, s, dmg, from) {
+  if (safe(w, s) && !from.camp) return;
   s.hp -= dmg * (1 - power(s, 'armor')); s.hurtAt = w.t; s.foe = { id: from.id, prey: !!from.k, t: w.t };
   if (!s.mind && !s.task) act(w, s.id, from.k ? 'hunt' : 'attack', { id: from.id });
   if (s.hp <= 0) die(w, s, from);
@@ -589,13 +629,13 @@ function hurtSettler(w, s, dmg, from) {
 function die(w, s, from) {
   const inv = { ...s.inv };
   for (const id of Object.values(s.eq)) if (id) put(inv, id, 1);
-  if (Object.keys(inv).length) w.drops.push({ id: w.nextId++, x: s.x, y: s.y, inv, of: s.name, gone: w.t + D.BAG_LIFE });
+  if (Object.keys(inv).length) w.drops.push({ id: w.nextId++, x: s.x, y: s.y, inv, of: s.name, by: s.id, gone: w.t + D.BAG_LIFE });
   // You wake at home or, if home is a ruin, in the nearest city that can still protect you.
   const alive = w.markets.filter((m) => !ruined(m)).sort((a, b) => dist(a, s) - dist(b, s));
   let h = market(w, s.home) ?? w.markets[0];
   if (ruined(h)) h = alive[0] ?? h;
   const by = from.k ? `a ${ANIMALS[from.k].name.toLowerCase()}` : from.name;
-  if (!from.k) { from.kills++; from.task = null; }
+  if (!from.k) { from.kills++; from.task = null; did(w, from, 'defeat', s.id); }
   if (!s.mind) say(w, `You were killed by ${by}. Everything you carried and wore is where you fell.`, s.id);
   else if (!from.k) say(w, `${from.name} robbed and killed ${s.name}.`);
   s.fell = { x: s.x, y: s.y, t: w.t };
@@ -607,7 +647,7 @@ function die(w, s, from) {
 // ---------------------------------------------------------------- wildlife
 
 function spawnAnimal(w, first = false) {
-  if (w.animals.length >= D.ANIMAL_CAP) return;
+  if (w.animals.filter((a) => !a.camp).length >= D.ANIMAL_CAP) return;
   const x = between(w, 2, SIZE - 2), y = between(w, 2, SIZE - 2), g = w.ground[at(x, y)];
   if (g < 2) return;
   // Wildlife keeps clear of cities and of people, and breeds where there is some left.
@@ -624,8 +664,11 @@ function spawnAnimal(w, first = false) {
 
 function hurtAnimal(w, a, dmg, s) {
   a.hp -= dmg; a.hurtAt = w.t;
-  if (ANIMALS[a.k].temper === 'flees') flee(w, a, s); else a.foe = s.id;
-  if (a.hp <= 0) { a.dead = true; a.left = ANIMALS[a.k].swings; a.gone = w.t + 150; }
+  if (a.camp) struck(w, a, s, a.hp <= 0); else if (ANIMALS[a.k].temper === 'flees') flee(w, a, s); else a.foe = s.id;
+  if (a.hp > 0 || a.dead) return;
+  a.dead = true; a.left = ANIMALS[a.k].swings ?? 0; a.gone = w.t + 150;
+  did(w, s, 'hunt', a.k);
+  if (a.camp) { s.task = null; felled(w, a, s); a.coins = 0; }
 }
 function flee(w, a, s) { const l = Math.hypot(a.x - s.x, a.y - s.y) || 1; a.tx = a.x + ((a.x - s.x) / l) * 6 + between(w, -2, 2); a.ty = a.y + ((a.y - s.y) / l) * 6 + between(w, -2, 2); a.until = w.t + 2; a.run = true; }
 
@@ -634,7 +677,7 @@ function stepAnimal(w, a, dt) {
   const K = ANIMALS[a.k];
   if (a.foe) {
     const s = settler(w, a.foe), d = s ? dist(a, s) : 99;
-    if (!s || d > 11 || safe(w, s)) a.foe = null;
+    if (!s || d > (a.leash ?? 11) || safe(w, s)) a.foe = null;
     else if (d > 1) return toward(w, a, s.x, s.y, K.speed * dt);
     else { if (w.t - a.hitAt > 1.2) { a.hitAt = w.t; hurtSettler(w, s, K.dmg * between(w, 0.7, 1.3), a); } return; }
   }
@@ -674,6 +717,8 @@ function everySecond(w) {
     if (w.kind[i] && !w.left[i] && !w.zone[i] && w.t - w.spentAt[i] > D.REGROW) w.left[i] = NODES[w.kind[i]].amount;
   }
   spawnAnimal(w);
+  goblinSecond(w);
+  dailySecond(w);
   if (Math.floor(w.t / DAY) >= w.econ.days.length) w.econ.days.push(summary(w));
 }
 
@@ -688,5 +733,5 @@ function cityQuests(w, m) {
 
 function summary(w) {
   const { made, burned, index, traded } = w.econ;
-  return { coins: Math.round(circulating(w)), made: Math.round(made.sales + made.cityQuests), burned: Math.round(burned.shop + burned.tax + burned.mounts + burned.chests), index: +index.toFixed(2), traded: Math.round(traded), markets: w.markets.length, reach: w.markets.map((m) => +m.reach.toFixed(1)), roads: w.roads.length, houses: w.buildings.filter((b) => b.k === 'house').length, deaths: w.deaths };
+  return { coins: Math.round(circulating(w)), made: Math.round(made.sales + made.cityQuests + made.daily), burned: Math.round(burned.shop + burned.tax + burned.mounts + burned.chests), index: +index.toFixed(2), traded: Math.round(traded), markets: w.markets.length, reach: w.markets.map((m) => +m.reach.toFixed(1)), roads: w.roads.length, houses: w.buildings.filter((b) => b.k === 'house').length, deaths: w.deaths };
 }

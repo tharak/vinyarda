@@ -126,6 +126,15 @@ function drawChest(g, level) {
   box(g, level > 5 ? '#fff3d0' : '#ffd97a', -0.06, -h - 0.05, 0.12, 0.14); box(g, INK, -0.015, -h, 0.03, 0.05);
 }
 
+// Finery, drawn around a head of radius 0.18 at the origin and facing right.
+function drawHat(g, id) {
+  if (id === 'flower_crown') { ell(g, 0, -0.1, 0.19, 0.05, '#4a7a3f'); for (const [x, c] of [[-0.16, '#f08bb4'], [-0.08, '#fff3d0'], [0.01, '#b86bd6'], [0.1, '#ffd23f'], [0.17, '#f08bb4']]) { ell(g, x, -0.12, 0.055, 0.055, c); ell(g, x, -0.12, 0.02, 0.02, '#c9862b'); } }
+  else if (id === 'feathered_cap') { ell(g, 0, -0.09, 0.24, 0.05, '#2f6b52'); g.fillStyle = '#3c8264'; g.beginPath(); g.moveTo(-0.19, -0.1); g.quadraticCurveTo(-0.14, -0.3, 0.02, -0.28); g.quadraticCurveTo(0.17, -0.25, 0.19, -0.1); g.fill(); g.strokeStyle = '#ffffff'; g.lineWidth = 0.05; g.lineCap = 'round'; g.beginPath(); g.moveTo(-0.06, -0.16); g.quadraticCurveTo(-0.16, -0.38, -0.34, -0.42); g.stroke(); g.strokeStyle = '#d6402f'; g.lineWidth = 0.025; g.stroke(); }
+  else if (id === 'carved_mask') { g.fillStyle = '#b57a45'; g.beginPath(); g.moveTo(-0.04, -0.2); g.lineTo(0.2, -0.18); g.quadraticCurveTo(0.26, 0.05, 0.12, 0.22); g.quadraticCurveTo(-0.04, 0.12, -0.04, -0.2); g.fill(); ell(g, 0.05, -0.04, 0.035, 0.05, INK); ell(g, 0.16, -0.04, 0.03, 0.05, INK); box(g, '#d6402f', 0.03, 0.08, 0.13, 0.035); box(g, '#fff3d0', 0.02, -0.15, 0.16, 0.03); }
+  else if (id === 'copper_crown') { poly(g, '#d98a45', -0.18, -0.08, -0.21, -0.32, -0.1, -0.2, 0, -0.36, 0.1, -0.2, 0.21, -0.32, 0.18, -0.08); box(g, '#f0b070', -0.18, -0.13, 0.36, 0.05); ell(g, 0, -0.19, 0.035, 0.04, '#3e96a6'); }
+  else { g.fillStyle = '#6a4b3a'; g.beginPath(); g.moveTo(-0.2, 0.12); g.quadraticCurveTo(-0.27, -0.26, 0.02, -0.25); g.quadraticCurveTo(0.2, -0.24, 0.17, -0.08); g.quadraticCurveTo(-0.02, -0.14, -0.06, 0.14); g.fill(); g.strokeStyle = '#e8d6b0'; g.lineWidth = 0.04; g.lineCap = 'round'; g.beginPath(); for (const k of [-1, 1]) { g.moveTo(k * 0.07 - 0.02, -0.23); g.lineTo(k * 0.17 - 0.02, -0.48); g.moveTo(k * 0.12 - 0.02, -0.35); g.lineTo(k * 0.25 - 0.02, -0.4); } g.stroke(); }
+}
+
 function drawPerson(g, w, s, me, t) {
   const h = hash(s.id * 97), step = s.moving ? Math.sin(t * 12 + s.id) : 0, T = s.task, work = T && !s.moving && ['gather', 'fight', 'skin', 'craft', 'build'].includes(T.k);
   ell(g, 0.03, 0.02, 0.26, 0.09, '#23302b44');
@@ -141,6 +150,7 @@ function drawPerson(g, w, s, me, t) {
   ell(g, 0, -0.72, 0.18, 0.18, SKIN[(h >> 5) % SKIN.length]);
   if (h & 1024) { ell(g, 0, -0.82, 0.26, 0.07, '#d9b65c'); ell(g, 0, -0.88, 0.14, 0.1, '#d9b65c'); } else { g.fillStyle = ['#3a2a20', '#7a4a26', '#1f1a1a', '#b9803f'][(h >> 8) % 4]; g.beginPath(); g.arc(0, -0.75, 0.19, 3.1, 6.4); g.fill(); }
   ell(g, 0.09, -0.71, 0.025, 0.035, INK);
+  if (s.eq.vanity) { g.save(); g.translate(0, -0.74); drawHat(g, s.eq.vanity); g.restore(); }
   // the arm and whatever is in it
   g.translate(0.13, -0.46); g.rotate(work ? Math.sin(t * 7) * 0.8 - 0.3 : step * 0.3);
   const metal = (slot) => (s.eq[slot]?.startsWith('iron') ? '#cfd6de' : s.eq[slot] ? '#d98a45' : '#a09c92');
@@ -175,6 +185,38 @@ function drawAnimal(g, a, t) {
   else { ell(g, 0.4, -tall - 0.18, 0.18, 0.14, c); poly(g, c, 0.3, -tall - 0.26, 0.34, -tall - 0.44, 0.42, -tall - 0.28); ell(g, 0.55, -tall - 0.14, 0.05, 0.04, INK); if (a.k === 'boar') poly(g, '#fff', 0.48, -tall - 0.1, 0.56, -tall - 0.24, 0.53, -tall - 0.08); else poly(g, c, -0.32, -tall - 0.2, -0.62, -tall - 0.02, -0.34, -tall - 0.08); }
   ell(g, a.k === 'deer' ? 0.46 : 0.42, -tall - (a.k === 'deer' ? 0.54 : 0.22), 0.025, 0.03, a.k === 'wolf' ? '#ffd23f' : INK);
   g.restore();
+}
+
+// Bent, big-eared and hooded. With something stolen on its back, it is running home.
+function drawGoblin(g, a, t) {
+  const run = a.foe || a.job !== 'guard', step = Math.sin(t * (run ? 14 : 5) + a.id) * 0.07, skin = '#6fa08a', hood = '#4b3a5c';
+  ell(g, 0, 0.02, 0.26, 0.09, '#23302b44');
+  g.save(); g.scale(a.dir < 0 ? -1 : 1, 1);
+  if (a.sack) { ell(g, -0.27, -0.42, 0.22, 0.25, '#9b6b3a'); ell(g, -0.31, -0.48, 0.1, 0.12, '#ffffff22'); box(g, '#5b3b22', -0.2, -0.68, 0.09, 0.07); }
+  box(g, '#33283f', -0.13, -0.2 + step, 0.09, 0.2 - step); box(g, '#33283f', 0.04, -0.2 - step, 0.09, 0.2 + step);
+  poly(g, hood, -0.2, -0.16, -0.13, -0.52, 0.13, -0.52, 0.2, -0.16);
+  ell(g, 0.04, -0.58, 0.17, 0.15, skin);
+  poly(g, skin, -0.08, -0.62, -0.32, -0.74, -0.06, -0.52); poly(g, skin, 0.14, -0.64, 0.34, -0.78, 0.18, -0.54);
+  g.fillStyle = hood; g.beginPath(); g.moveTo(-0.15, -0.58); g.quadraticCurveTo(-0.12, -0.84, 0.06, -0.8); g.quadraticCurveTo(0.2, -0.77, 0.2, -0.64); g.quadraticCurveTo(0.04, -0.72, -0.15, -0.58); g.fill();
+  ell(g, 0.09, -0.59, 0.03, 0.035, '#ffd23f'); poly(g, skin, 0.18, -0.58, 0.29, -0.54, 0.18, -0.52);
+  if (a.hat) { g.save(); g.translate(0.04, -0.64); drawHat(g, a.hat); g.restore(); }
+  g.strokeStyle = '#cfd6de'; g.lineWidth = 0.06; g.lineCap = 'round'; g.beginPath(); g.moveTo(0.19, -0.33); g.lineTo(0.38, -0.5 + (a.foe ? step * 2 : 0)); g.stroke();
+  g.restore();
+}
+
+// Hide tents round a fire, a fence of stakes, and the chest.
+function drawLair(g, c, t) {
+  ell(g, 0, 0.1, 2.5, 1.15, '#5a4a3d66');
+  for (const [x, y] of [[-2.35, -0.1], [-2.15, -0.5], [-1.75, -0.85], [1.75, -0.85], [2.15, -0.5], [2.35, -0.1]]) poly(g, '#6b4a2f', x - 0.07, y, x + 0.03, y - 0.75, x + 0.1, y);
+  for (const [x, y, k] of [[-1.25, -0.3, 1], [1.3, -0.35, 0.9]]) {
+    ell(g, x, y + 0.04, 0.8 * k, 0.16, '#23302b33');
+    poly(g, '#8a6748', x - 0.72 * k, y, x, y - 1.15 * k, x + 0.72 * k, y); poly(g, '#23302b2b', x, y - 1.15 * k, x + 0.72 * k, y, x + 0.2 * k, y);
+    poly(g, '#33283f', x - 0.2 * k, y, x, y - 0.6 * k, x + 0.2 * k, y);
+    g.strokeStyle = '#4b3322'; g.lineWidth = 0.05; g.beginPath(); g.moveTo(x - 0.1, y - 1.32 * k); g.lineTo(x + 0.06, y - 1.05 * k); g.moveTo(x + 0.1, y - 1.32 * k); g.lineTo(x - 0.06, y - 1.05 * k); g.stroke();
+  }
+  const f = Math.sin(t * 9 + c.id) * 0.05;
+  ell(g, 0.95, 0.42, 0.28, 0.1, '#23302b55'); poly(g, '#e8622c', 0.76, 0.42, 0.95 + f, -0.12 + f, 1.14, 0.42); poly(g, '#ffd23f', 0.85, 0.42, 0.95 - f, 0.12, 1.05, 0.42);
+  g.save(); g.translate(0, 0.12); drawChest(g, Object.keys(c.hoard).length || c.coins ? 4 : 1); g.restore();
 }
 
 // Each road tile reaches out to the road tiles beside it. Over water it is a plank bridge.
@@ -250,7 +292,8 @@ export function drawFrame(V, w, me, ui, t, dt) {
   for (const m of w.markets) if (seen(m, 3)) all.push({ x: m.x, y: m.y, f: () => drawMarket(g, m, t) }, { x: m.x + CHEST_AT.x, y: m.y + CHEST_AT.y, f: () => drawChest(g, chestLevel(w, me, m)) });
   for (const b of w.buildings) if (seen(b)) all.push({ x: b.x, y: b.y + 0.3, f: () => drawBuilding(g, b) });
   for (const d of w.drops) if (seen(d)) all.push({ x: d.x, y: d.y, f: () => { ell(g, 0.04, 0, 0.3, 0.1, '#23302b44'); ell(g, 0, -0.15, 0.26, 0.2, '#9b6b3a'); box(g, '#d6402f', -0.1, -0.37, 0.2, 0.08); } });
-  for (const a of w.animals) if (seen(a)) { const p = smoothed(V, a, dt); all.push({ x: p.x, y: p.y, f: () => drawAnimal(g, a, t) }); }
+  for (const a of w.animals) if (seen(a)) { const p = smoothed(V, a, dt); all.push({ x: p.x, y: p.y, f: () => (a.camp ? drawGoblin(g, a, t) : drawAnimal(g, a, t)) }); }
+  for (const c of w.camps) if (seen(c, 3)) all.push({ x: c.x, y: c.y, f: () => drawLair(g, c, t) });
   for (const s of w.settlers) if (seen(s)) { const p = s === me ? eye : smoothed(V, s, dt); all.push({ x: p.x, y: p.y, f: () => drawPerson(g, w, s, s === me, t) }); }
   all.sort((a, b) => a.y - b.y);
   for (const o of all) { g.save(); g.translate(o.x, o.y); o.f(); g.restore(); }
@@ -272,6 +315,7 @@ function drawLabels(V, w, me, ui, t, seen) {
   const word = (s, x, y, size, c = '#ffffff', edge = INK) => { g.font = `600 ${size}px Figtree, sans-serif`; g.strokeStyle = edge; g.lineWidth = 3.5; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); };
   const bar = (x, y, f, c) => { g.fillStyle = INK; g.fillRect(x - 19, y - 3, 38, 6); g.fillStyle = c; g.fillRect(x - 18, y - 2, 36 * Math.max(0, Math.min(1, f)), 4); };
   for (const m of w.markets) if (seen(m, 4)) { const [x, y] = at(m.x, m.y - 2.75); g.font = '20px Caprasimo, serif'; g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.strokeText(m.name, x, y); g.fillStyle = m.reach === 0 ? '#6d6a60' : '#b52f20'; g.fillText(m.name, x, y); }
+  for (const c of w.camps) if (seen(c, 4)) { const [x, y] = at(c.x, c.y - 1.75); g.font = '17px Caprasimo, serif'; g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.strokeText(c.name, x, y); g.fillStyle = '#4b3a5c'; g.fillText(c.name, x, y); }
   for (const s of w.settlers) if (seen(s)) {
     const p = V.seen.get(s.id) ?? s, [x, y] = at(p.x, p.y - (s.moving && riding(w, s) ? 1.6 : 1.05));
     if (s !== me) word(s.name, x, y, 13, ui.pick?.id === s.id ? '#ffd97a' : '#ffffff');
@@ -281,7 +325,7 @@ function drawLabels(V, w, me, ui, t, seen) {
   for (const a of w.animals) if (!a.dead && a.hp < ANIMALS[a.k].hp && seen(a)) { const [x, y] = at(a.x, a.y - 1); bar(x, y, a.hp / ANIMALS[a.k].hp, '#d6402f'); }
   const T = me.task;
   if (T && T.t > 0 && !me.moving) {
-    const full = T.k === 'gather' ? swingTime(me, NODES[w.kind[T.i]]?.gives ?? 'wood') : T.k === 'skin' ? swingTime(me, 'hide') : T.k === 'craft' ? craftTime(me, T.id) : T.k === 'build' ? BUILDINGS[T.b].time : 1;
+    const full = T.k === 'gather' ? swingTime(me, NODES[w.kind[T.i]]?.gives ?? 'wood') : T.k === 'skin' ? swingTime(me, 'hide') : T.k === 'craft' ? craftTime(me, T.id) : T.k === 'build' ? BUILDINGS[T.b].time : T.k === 'open' ? 3 : 1;
     const [x, y] = at(me.x, me.y + 0.42); bar(x, y, T.t / full, '#ffd97a');
   }
 }
@@ -293,6 +337,7 @@ export function drawMap(canvas, V, w, me, quests = true) {
   g.drawImage(V.land, 0, 0, n, n); g.drawImage(V.tint, 0, 0, n, n); g.drawImage(V.tint, 0, 0, n, n);
   g.fillStyle = '#3b6a3c'; w.kind.forEach((q, i) => { if (q === 1 && w.left[i]) g.fillRect((i % SIZE) * k, Math.floor(i / SIZE) * k, k * 0.8, k * 0.8); });
   g.fillStyle = '#fff3d0'; for (const i of w.roads) g.fillRect((i % SIZE) * k, Math.floor(i / SIZE) * k, Math.max(1.5, k), Math.max(1.5, k));
+  for (const c of w.camps) if (c.seen[me.id]) { const x = c.x * k, y = c.y * k, r = Math.max(5, n / 42); poly(g, '#ffffff', x - r - 2, y + r, x, y - r - 2, x + r + 2, y + r); poly(g, '#4b3a5c', x - r + 1, y + r - 1.5, x, y - r + 1, x + r - 1, y + r - 1.5); }
   for (const s of w.settlers) { g.fillStyle = INK; g.fillRect(s.x * k - 1, s.y * k - 1, Math.max(2, n / 130), Math.max(2, n / 130)); }
   for (const m of w.markets) { const r = Math.max(3, n / 60); g.fillStyle = '#fff'; g.beginPath(); g.arc(m.x * k, m.y * k, r + 1.5, 0, 7); g.fill(); g.fillStyle = m.reach === 0 ? '#8f8d80' : '#d6402f'; g.beginPath(); g.arc(m.x * k, m.y * k, r, 0, 7); g.fill(); }
   g.strokeStyle = '#fff'; g.lineWidth = Math.max(2, n / 110); g.beginPath(); g.arc(me.x * k, me.y * k, Math.max(5, n / 36), 0, 7); g.stroke();

@@ -1,7 +1,8 @@
 // Stand-ins for other players. They decide with simple rules of thumb and then act
 // through the same commands as you, so what they can do is what a player can do.
-import { ITEMS, RAW, RECIPES, BUILDINGS, NODES, SUPPLIES, MOUNTS, CHESTS, LISTING_LIFE, FOUND_MARGIN, SIZE } from './data.js';
+import { ITEMS, RAW, RECIPES, BUILDINGS, NODES, SUPPLIES, MOUNTS, CHESTS, VANITY, LISTING_LIFE, FOUND_MARGIN, SIZE } from './data.js';
 import { rand, pick, between, dist, findNode, findRoute, heightAt, ruined, inside, at, WATER, GRASS, FOREST } from './world.js';
+import { hoardValue, bond } from './goblins.js';
 import * as S from './sim.js';
 
 const LIKES = ['woodcutting', 'mining', 'skinning', 'mining', 'herbalism', 'woodcutting', 'skinning'];
@@ -24,6 +25,11 @@ export function think(w, s, act) {
   for (const b of w.bids.filter((o) => o.to === s.id)) go('answer', { bid: b.id, yes: worthSelling(s, b) });
   if (s.foe && w.t - s.foe.t < 4 && !safe) return danger(w, s, go);
   if (s.hp < 65) for (const id of ['cooked_meat', 'stew', 'salve']) if (S.count(s.inv, id) && !go('use', { id })) break;
+  if (safe && !s.paving) {   // goblins in the city: whoever is fit to fight goes for them
+    if (s.task?.k === 'fight') { if (s.hp < 45) go('stop'); return; }
+    const thief = s.hp > 80 && w.animals.find((a) => a.camp && a.job !== 'guard' && dist(a, s) < 12);
+    if (thief) return go('hunt', { id: thief.id });
+  }
   if (s.task) return;
   if (s.hp < 45 && !safe) { M.trip = null; return walkTo(w, m, go); }
   if (M.trip) return onTrip(w, s, m, go);
@@ -81,18 +87,42 @@ function onTrip(w, s, m, go) {
     return;
   }
   if (free <= 0) return end();
+  if (T.k === 'lair') {
+    const c = w.camps.find((o) => o.id === T.id);
+    if (!c) return end();
+    if (dist(c, s) > 9) return go('go', { x: c.x + Math.sign(s.x - c.x) * 5, y: c.y + Math.sign(s.y - c.y) * 5 });
+    const a = w.animals.filter((o) => o.camp === c.id && dist(o, c) < 9).sort((p, q) => dist(p, s) - dist(q, s))[0];
+    if (a) return go('hunt', { id: a.id });
+    if (!T.tried) { T.tried = 1; return go('open', { id: c.id }); }
+    return end();
+  }
+  if (T.k === 'gift') {
+    const c = w.camps.find((o) => o.id === T.id);
+    if (!c) return end();
+    if (dist(c, s) > 7.5) return go('go', { x: c.x + ((s.x - c.x) / dist(c, s)) * 7, y: c.y + ((s.y - c.y) / dist(c, s)) * 7 });
+    for (const [id, n] of Object.entries(s.inv)) if (!ITEMS[id].heal) go('offer', { camp: c.id, id, n });
+    return end();
+  }
   if (T.k === 'raid') {
-    let best = null, top = 16;
-    for (const o of w.settlers) if (o !== s && !S.safe(w, o) && S.carriedValue(o) > 70 && dist(o, s) < top) { top = dist(o, s); best = o; }
+    // Whoever they were set against first, and otherwise whoever is close. Riches show.
+    let best = S.settler(w, T.mark ?? 0), top = 30;
+    if (best && (S.safe(w, best) || dist(best, s) > 45)) best = null;
+    if (!best) for (const o of w.settlers) if (o !== s && !S.safe(w, o) && S.carriedValue(o) > 70 && dist(o, s) < 16 + 12 * o.shadow && dist(o, s) - 12 * o.shadow < top) { top = dist(o, s) - 12 * o.shadow; best = o; }
     if (best && !go('attack', { id: best.id })) return;
     const a = rand(w) * 6.28, r = m.reach + between(w, 5, 16), x = m.x + Math.cos(a) * r, y = m.y + Math.sin(a) * r;
     if (inside(x, y)) go('go', { x, y });
     return;
   }
   if (S.count(s.inv, T.id) >= T.n) return end();
+  if (T.land) {   // first to the edge of that other city
+    const o = S.market(w, T.land), d = dist(o, s);
+    if (d > o.reach + 7) return go('go', { x: o.x + ((s.x - o.x) / d) * (o.reach + 4), y: o.y + ((s.y - o.y) / d) * (o.reach + 4) });
+    T.land = null;
+  }
   if (RAW[T.id].prof === 'skinning') {
     let best = null, top = 45;
     for (const a of w.animals) {
+      if (a.camp) continue;
       if (a.k === 'wolf' && !a.dead && !s.eq.weapon) continue;
       const d = dist(a, s) - (a.dead ? 8 : 0);
       if (d < top) { top = d; best = a; }
@@ -111,7 +141,7 @@ function atMarket(w, s, m, go) {
   for (const [id, n] of Object.entries(s.inv)) if (go('stow', { id, n }) || S.count(s.inv, id)) { if (S.count(s.inv, id)) go('sell', { id, n: S.count(s.inv, id) }); }
   for (const id of Object.keys(s.chests[m.id] ?? {})) {
     const { slot, power } = ITEMS[id];
-    if (slot && power > S.power(s, slot)) go('equip', { id });
+    if (slot && (power > S.power(s, slot) || (slot === 'vanity' && !s.eq.vanity && !s.mind.goal))) go('equip', { id });
   }
   for (const [id, b] of Object.entries(MOUNTS)) if (s.coins > b.price * 1.4 && (!s.mount || MOUNTS[s.mount].speed < b.speed)) go('mount', { id });
   if (w.t > M.lookAt) { M.lookAt = w.t + 150; if (considerMoving(w, s, m, go)) return; }
@@ -151,6 +181,7 @@ function chooseGoal(w, s, m) {
   if (S.hasStation(w, m, 'forge')) { if (tool && s.eq[tool[0]] === tool[1]) make(tool[2]); if (s.eq.weapon === 'copper_sword' && rand(w) < 0.4) make('iron_sword'); }
   if (S.hasStation(w, m, 'tannery') && s.eq.bag === 'bag') make('pack');
   if (rand(w) < (M.builder ? 0.35 : s.coins > 3000 ? 0.12 : 0)) { const road = planRoad(w, s, m); if (road) return road; }
+  if (!s.eq.vanity && s.coins > 900 && rand(w) < 0.3) return { k: 'item', id: VANITY[s.id % VANITY.length] };
   if (!wants.length || rand(w) < 0.2) return { k: 'work' };
   return rand(w) < 0.75 ? wants[0] : pick(w, wants);
 }
@@ -283,7 +314,21 @@ function tradeSurplus(w, s, m, go, keep) {
 
 function leave(w, s, m, go, needs) {
   const M = s.mind, free = S.room(s) - S.load(s), until = w.t + 260;
-  if (M.raider && s.hp > 90 && rand(w) < 0.3) { M.trip = { k: 'raid', until: w.t + 150 }; return; }
+  const open = s.daily?.list.filter((q) => q.got < q.want) ?? [], dark = open.find((q) => q.dark);
+  if ((M.raider || dark) && s.hp > 90 && rand(w) < 0.3) {
+    M.trip = dark?.k === 'strip' ? { k: 'gather', id: dark.id, n: Math.min(free, dark.want), land: dark.m, until: w.t + 320 } : { k: 'raid', mark: dark?.k === 'defeat' ? dark.id : null, until: w.t + 150 };
+    return;
+  }
+  if (s.eq.weapon && s.eq.armor && s.hp > 95 && rand(w) < 0.05) {
+    const c = w.camps.filter((o) => bond(o, s) < 0.1 && dist(o, m) < 65 && hoardValue(o) > 90).sort((a, b) => hoardValue(b) - hoardValue(a))[0];
+    if (c) { for (const id of ['salve', 'cooked_meat']) go('fetch', { id, n: 4 }); M.trip = { k: 'lair', id: c.id, until: w.t + 280 }; return; }
+  }
+  // Some with much to lose would rather pay the goblins than fight them.
+  if (s.shadow > 0.15 && s.id % 3 === 0 && !M.raider && rand(w) < 0.08) {
+    const c = w.camps.filter((o) => dist(o, m) < 50 && bond(o, s) > -0.3 && bond(o, s) < 0.5).sort((a, b) => dist(a, m) - dist(b, m))[0];
+    const [id, n] = Object.entries(s.chests[m.id] ?? {}).filter(([k]) => RAW[k]).sort((a, b) => b[1] - a[1])[0] ?? [];
+    if (c && n > 5) { go('fetch', { id, n: Math.min(n, 15) }); M.trip = { k: 'gift', id: c.id, until: w.t + 240 }; return; }
+  }
   const score = {};
   for (const id of Object.keys(RAW)) {
     if (s.skills[RAW[id].prof] < RAW[id].req || w.t - (M.none?.[id] ?? -999) < 200) continue;
@@ -292,6 +337,7 @@ function leave(w, s, m, go, needs) {
   const [low] = Object.entries(m.supplies).sort((a, b) => a[1] - b[1])[0];
   for (const id of SUPPLIES[low].raw) if (score[id] !== undefined) score[id] += 0.55;
   for (const q of w.quests) if (q.m === m.id && q.by !== s.id && score[q.item] !== undefined) score[q.item] += 0.5 * (q.each / ITEMS[q.item].value);
+  for (const q of open) if (q.k === 'gather' && score[q.id] !== undefined) score[q.id] += 0.4;
   const id = Object.keys(score).sort((a, b) => score[b] - score[a])[0];
   if (!id) { go('go', { x: m.x + between(w, -2, 2), y: m.y + 1.5 }); return; }
   M.trip = { k: 'gather', id, n: Math.max(6, Math.min(free, needs[id] ? Math.max(needs[id], free * 0.6) : free)), until };
@@ -330,7 +376,7 @@ function considerMoving(w, s, m, go) {
     for (let n = 0; n < 60; n++) {
       const a = rand(w) * 6.28, r = between(w, m.reach + 8, 48), x = Math.floor(m.x + Math.cos(a) * r) + 0.5, y = Math.floor(m.y + Math.sin(a) * r) + 0.5;
       if (!inside(x, y) || w.ground[at(x, y)] < GRASS || w.ground[at(x, y)] > FOREST || w.left[at(x, y)]) continue;
-      if (w.markets.some((o) => heightAt(o, x, y) > -FOUND_MARGIN - 3)) continue;
+      if (w.markets.some((o) => heightAt(o, x, y) > -FOUND_MARGIN - 3) || w.camps.some((c) => dist(c, { x, y }) < 16)) continue;
       const score = richness(w, x, y) - r / 80;
       if (score > most) { most = score; site = { x, y }; }
     }

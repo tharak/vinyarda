@@ -296,3 +296,143 @@ test('every recipe can be made and every building raised from raw materials', ()
   for (const r of Object.values(D.RECIPES)) if (r.station) assert.ok(D.BUILDINGS[r.station]);
   assert.ok(Object.values(D.BUILDINGS.market.in).reduce((a, b) => a + b) <= D.CARRY + ITEMS.bag.power, 'a founder can carry a market');
 });
+
+// ---------------------------------------------------------------- goblins, daily quests and the shadow
+
+function lairFor(w, m, away = 14) {
+  const c = { id: 900, name: 'Grubhole', x: m.x + away, y: m.y, hoard: {}, coins: 0, seen: {}, bond: {}, paid: {}, breedAt: 1e9, raidAt: 1e9 };
+  w.camps.push(c); w.campAt = 1e9;
+  const goblin = (more = {}) => { const g = { id: w.nextId++, k: 'goblin', camp: 900, job: 'guard', x: c.x, y: c.y + 1, hp: 30, dir: 1, until: 1e9, tx: c.x, ty: c.y + 1, foe: null, hitAt: 0, hurtAt: -99, runs: 0, t: 0, test: true, ...more }; w.animals.push(g); return g; };
+  return { c, goblin };
+}
+
+test('goblins empty the shelves of a city, and the chest only of someone with too much', () => {
+  for (const shadow of [0, 1]) {
+    const { w, a, b, m, run } = pair(), { c, goblin } = lairFor(w, m);
+    S.chest(a, m).plank = 50; a.coins = 1e5; m.shelf = { wood: 50 };
+    const g = goblin({ job: 'raid', city: m.id }), all = S.circulating(w);
+    place(a, m.x - 40, m.y); place(b, m.x - 40, m.y);   // nobody is home
+    for (let n = 0; n < 1200 && g.job !== 'guard'; n++) { a.shadow = shadow; run(0.1); }
+    assert.equal(g.job, 'guard', 'it got home');
+    assert.equal(S.chest(a, m).plank, shadow ? 40 : 50); assert.equal(m.shelf.wood, shadow ? 50 : 40);
+    assert.deepEqual(c.hoard, shadow ? { plank: 10 } : { wood: 10 });
+    assert.equal(c.coins, shadow ? 4000 : 0); assert.ok(Math.abs(S.circulating(w) - all) < 1e-6, 'its coins are still counted');
+    assert.ok(c.seen[a.id], 'the city knows where it came from');
+    place(a, c.x, c.y + 0.5); w.animals = []; ok(S.act(w, a.id, 'open', { id: 900 })); run(3.5);
+    assert.equal(a.inv[shadow ? 'plank' : 'wood'], 10); assert.equal(a.coins, 1e5);
+    run(1.2); assert.equal(w.camps.length, 0, 'an empty lair with nobody in it is gone');
+  }
+});
+
+test('a goblin killed on its way home drops its sack', () => {
+  const { w, a, m, run } = pair(), { c, goblin } = lairFor(w, m, 25);
+  const thief = goblin({ job: 'home', sack: { leather: 3 }, coins: 70, hp: 1, x: m.x + 17, y: m.y + 1 });
+  place(a, thief.x, thief.y);
+  ok(S.act(w, a.id, 'hunt', { id: thief.id })); run(1.5);
+  assert.equal(a.coins, 70); assert.deepEqual(w.drops[0].inv, { leather: 3 }); assert.ok(c.bond[a.id] < 0, 'and the lair resents it');
+});
+
+test('in a zone a goblin hurts only whoever strikes it first, and only if greed beats fear', () => {
+  const { w, a, b, m, run } = pair(), { goblin } = lairFor(w, m), g = goblin({ job: 'raid', city: m.id, x: m.x - 2, y: m.y + 1, until: 0, hp: 500 });
+  a.inv = { iron_sword: 1 }; place(a, m.x - 2, m.y + 1.6); place(b, m.x - 2, m.y + 1.6);
+  run(3); assert.equal(a.hp, 100);
+  g.job = 'guard';
+  ok(S.act(w, a.id, 'hunt', { id: g.id })); run(4);
+  assert.ok(a.hp < 100); assert.equal(b.hp, 100);
+});
+
+test('goblins attack when greed beats fear, and numbers on either side tip the scales', () => {
+  const meet = (goblins, settlers, carried, gear = {}) => {
+    const { w, a, b, m, run } = pair(), { c, goblin } = lairFor(w, m, 30);
+    c.hoard = { wood: 20 };
+    for (let n = 0; n < goblins; n++) goblin({ x: c.x + n * 0.3, until: 0 });
+    for (const s of [a, b].slice(0, settlers)) { place(s, c.x, c.y + 4); s.inv = { ...carried }; s.eq = { ...gear }; }
+    run(0.3);
+    return { foes: w.animals.filter((o) => o.foe).length, run, w, a, c };
+  };
+  assert.equal(meet(1, 1, {}).foes, 0, 'nothing to gain');
+  assert.equal(meet(1, 1, { copper_pick: 1 }).foes, 1, 'something worth having');
+  const iron = { weapon: 'iron_sword', armor: 'mail_armor' };
+  assert.equal(meet(1, 1, {}, iron).foes, 0, 'one does not dare');
+  assert.equal(meet(5, 1, {}, iron).foes, 5, 'five do');
+  assert.equal(meet(3, 2, {}, iron).foes, 0, 'three against two do not');
+  const { w, c } = meet(1, 2, {}, iron);
+  assert.equal(w.drops.length, 1, 'terrified, they pay'); assert.equal(Object.values(w.drops[0].inv)[0] + c.hoard.wood, 20);
+});
+
+test('gifts win a lair over: first peace, then a chest they leave alone', () => {
+  const { w, a, b, m, run } = pair(), { c, goblin } = lairFor(w, m, 30), g = goblin({ until: 0 });
+  a.inv = { copper_pick: 2, wood: 20 }; place(a, c.x, c.y + 20);
+  no(S.act(w, a.id, 'offer', { camp: c.id, id: 'wood', n: 1 }), /closer/);
+  place(a, c.x, c.y + 4); run(0.3); assert.equal(g.foe, a.id);
+  no(S.act(w, a.id, 'offer', { camp: c.id, id: 'wood', n: 21 })); no(S.act(w, a.id, 'offer', { camp: 1, id: 'wood', n: 1 }));
+  ok(S.act(w, a.id, 'offer', { camp: c.id, id: 'wood', n: 20 })); assert.equal(c.hoard.wood, 20); assert.ok(c.bond[a.id] >= D.AT_PEACE);
+  assert.equal(g.foe, null); a.hp = 100; run(4); assert.equal(a.hp, 100, 'peace holds, though it still wants the picks');
+  ok(S.act(w, a.id, 'offer', { camp: c.id, id: 'copper_pick', n: 1 })); assert.ok(c.bond[a.id] >= D.FRIENDS);
+  S.chest(a, m).plank = 50; a.coins = 1e5; m.shelf = { wood: 50 }; place(a, m.x - 40, m.y); place(b, m.x - 40, m.y); Object.assign(g, { job: 'raid', city: m.id, via: null });
+  for (let n = 0; n < 1200 && g.job !== 'guard'; n++) { a.shadow = 1; run(0.1); }
+  assert.equal(S.chest(a, m).plank, 50); assert.equal(m.shelf.wood, 40, 'the city still pays');
+  const before = c.bond[a.id]; place(a, c.x, c.y + 1); w.animals = []; ok(S.act(w, a.id, 'open', { id: c.id })); run(3.5); assert.ok(c.bond[a.id] < before - 0.4, 'stealing from friends');
+});
+
+test('finery falls with its wearer, and goblins pick it up, wear it and lose it the same way', () => {
+  const { w, a, b, m, run } = pair(), { c, goblin } = lairFor(w, m, 30);
+  place(a, c.x, c.y + 4); place(b, c.x, c.y + 12); a.eq = { vanity: 'copper_crown' }; a.hp = 1;
+  const g = goblin({ x: c.x, y: c.y + 3, until: 0 });
+  run(3); assert.equal(a.deaths, 1, 'the crown was worth killing for'); run(4);
+  assert.equal(g.hat, 'copper_crown'); assert.equal(w.drops.length, 0);
+  b.eq = { weapon: 'iron_sword', armor: 'mail_armor' }; ok(S.act(w, b.id, 'hunt', { id: g.id })); run(14);
+  const d = w.drops.find((o) => o.inv.copper_crown); assert.ok(d, 'it falls again');
+  ok(S.act(w, b.id, 'loot', { id: d.id })); run(12); assert.equal(b.inv.copper_crown, 1);
+  goblin(); place(b, c.x, c.y + 7); ok(S.act(w, b.id, 'offer', { camp: c.id, id: 'copper_crown', n: 1 })); place(b, m.x, m.y); run(1.5);
+  assert.ok(w.animals.some((o) => o.hat === 'copper_crown'), 'a gift is worn too');
+});
+
+test('monsters never attack each other, whatever they are wearing or carrying', () => {
+  const { w, a, b, m, run } = pair(), { c, goblin } = lairFor(w, m, 30);
+  w.camps.push({ ...c, id: 901, name: 'Mudmaw', hoard: {}, seen: {}, bond: {}, paid: {} });
+  place(a, m.x, m.y); place(b, m.x, m.y);
+  const all = [goblin({ until: 0, hat: 'copper_crown' }), goblin({ camp: 901, until: 0, sack: { iron_bar: 9 }, coins: 500 })];
+  for (const k of ['wolf', 'boar', 'deer']) { const o = { id: w.nextId++, k, x: c.x, y: c.y, hp: D.ANIMALS[k].hp, dir: 1, until: 0, tx: c.x, ty: c.y, foe: null, hitAt: 0, test: true }; w.animals.push(o); all.push(o); }
+  run(60);
+  for (const o of all) { assert.equal(o.hp, D.ANIMALS[o.k].hp); assert.ok(!o.foe); }
+});
+
+test('a lone thief facing someone far stronger drops its sack and runs', () => {
+  const { w, a, m, run } = pair(), { goblin } = lairFor(w, m, 25), g = goblin({ job: 'home', sack: { leather: 3 }, coins: 40, hp: 90, x: m.x + 15, y: m.y });
+  a.eq = { weapon: 'iron_sword', armor: 'mail_armor' }; place(a, g.x, g.y);
+  ok(S.act(w, a.id, 'hunt', { id: g.id })); run(1.6);
+  assert.ok(g.hp > 0 && !g.sack); assert.equal(a.coins, 40); assert.deepEqual(w.drops[0].inv, { leather: 3 });
+});
+
+test('raiders turn back at the border of a city they dare not enter', () => {
+  const { w, a, b, m, run } = pair(), { goblin } = lairFor(w, m, 25), g = goblin({ job: 'raid', city: m.id, x: m.x + m.reach + 1, y: m.y });
+  for (const s of [a, b]) { place(s, m.x, m.y + 1); s.eq = { weapon: 'iron_sword', armor: 'mail_armor' }; }
+  run(3); assert.equal(g.job, 'home'); assert.match(w.feed.at(-1).text, /did not dare/);
+});
+
+test('daily quests pay once, in new coins, and start afresh each day', () => {
+  const { w, a, m, run } = pair(); run(1.2);
+  assert.equal(a.daily.list.length, D.DAILY); assert.ok(a.daily.list.every((q) => !q.dark), 'nobody is rich yet');
+  a.daily.list = [{ k: 'give', want: 8, got: 0, pay: 20 }];
+  place(a, m.x, m.y + 1); a.inv = { wood: 9 };
+  ok(S.act(w, a.id, 'give', { id: 'wood', n: 1 })); assert.equal(a.coins, 0);
+  ok(S.act(w, a.id, 'give', { id: 'wood', n: 4 })); assert.equal(a.coins, 20); assert.equal(w.econ.made.daily, 20);
+  ok(S.act(w, a.id, 'give', { id: 'wood', n: 4 })); assert.equal(a.coins, 20);
+  const old = a.daily; run(D.DAY); assert.notEqual(a.daily, old); assert.equal(a.daily.day, 2);
+});
+
+test('riches cast a shadow that darkens the daily quests, and spending lifts it slowly', () => {
+  const { w, a, b, run } = pair();
+  a.coins = 1e5; run(D.DAY * 3);
+  assert.ok(a.shadow > 0.9); assert.ok(b.shadow < 0.01);
+  assert.ok(a.daily.list.filter((q) => q.dark).length >= 2, 'all that a world of two people and one city can offer');
+  assert.ok(!b.daily.list.some((q) => q.dark && q.id !== a.id), 'the poor are set only against the rich');
+  a.coins = 0; const before = a.shadow; run(D.DAY); assert.ok(a.shadow > before * 0.5 && a.shadow < before * 0.7);
+  run(D.DAY * 8); assert.ok(a.shadow < 0.05);
+});
+
+test('nothing on the page says what riches do', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const f of ['../index.html', '../README.md']) assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), 'utf8'), /shadow|corrupt/i);
+});

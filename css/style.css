@@ -102,9 +102,11 @@ th, td { padding: 6px 4px; text-align: right; border-bottom: 1px solid var(--lin
   #tabs { padding: 0 3px; } #tabs button { font-size: clamp(12.5px, 3.5vw, 14px); padding: 0 1px; }
   #speed button { padding: 0 9px; min-height: 36px; font-size: 14px; }
   #status { left: 12px; top: 68px; } #speed { right: 12px; }
+  #card { bottom: 10px; padding: 10px 12px; gap: 4px; width: calc(100% - 20px); font-size: 14px; } #card .acts { flex-wrap: nowrap; overflow-x: auto; } #card .acts button { flex: none; }
   #mini { width: 88px; height: 88px; right: 12px; bottom: 12px; border-width: 3px; }
   #feed { left: 12px; bottom: 12px; max-width: calc(100% - 124px); }
   #toast { top: 100px; }
   #intro > div { padding: 24px 22px; } #intro h2 { font-size: 26px; }
 }
 @media (prefers-reduced-motion: no-preference) { .meter i, .health i { transition: width 0.25s; } }
+.rows .done { opacity: 0.6; }

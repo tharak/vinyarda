@@ -105,7 +105,15 @@ export const RECIPES = {
   iron_sword: { name: 'Iron sword', prof: 'smithing', req: 45, time: 16, in: { iron_bar: 3, leather: 1 }, supply: 'goods', slot: 'weapon', power: 16, station: 'forge' },
   mail_armor: { name: 'Mail armour', prof: 'smithing', req: 55, time: 22, in: { iron_bar: 4, leather: 3 }, supply: 'goods', slot: 'armor', power: 0.38, station: 'forge' },
   pack: { name: 'Hauler’s pack', prof: 'leatherworking', req: 35, time: 14, in: { leather: 6, copper_bar: 1 }, supply: 'goods', slot: 'bag', power: 50, station: 'tannery' },
+
+  // Vanity: worth a good deal, good for nothing. It shows, to settlers and goblins alike.
+  flower_crown: { name: 'Flower crown', prof: 'alchemy', req: 5, time: 12, in: { herb: 10 }, supply: 'food', slot: 'vanity', power: 0 },
+  feathered_cap: { name: 'Feathered cap', prof: 'leatherworking', req: 12, time: 15, in: { leather: 4, herb: 2 }, supply: 'goods', slot: 'vanity', power: 0 },
+  carved_mask: { name: 'Carved mask', prof: 'carpentry', req: 20, time: 25, in: { plank: 10, herb: 3 }, supply: 'timber', slot: 'vanity', power: 0 },
+  copper_crown: { name: 'Copper crown', prof: 'smithing', req: 25, time: 30, in: { copper_bar: 12 }, supply: 'goods', slot: 'vanity', power: 0 },
+  antlered_hood: { name: 'Antlered hood', prof: 'leatherworking', req: 40, time: 40, in: { leather: 12, hide: 8 }, supply: 'goods', slot: 'vanity', power: 0 },
 };
+export const VANITY = Object.keys(RECIPES).filter((id) => RECIPES[id].slot === 'vanity');
 
 export const ITEMS = {};
 for (const [id, r] of Object.entries(RAW)) ITEMS[id] = { id, name: r.name, supply: r.supply, value: r.swing / r.drop };
@@ -118,7 +126,7 @@ for (const [id, s] of Object.entries(SUPPLIES)) s.id = id;
 
 export const SLOTS = {
   axe: { name: 'Axe', crude: 1 }, pick: { name: 'Pickaxe', crude: 1 }, knife: { name: 'Knife', crude: 1 },
-  weapon: { name: 'Weapon', crude: 6 }, armor: { name: 'Armour', crude: 0 }, bag: { name: 'Bag', crude: 0 },
+  weapon: { name: 'Weapon', crude: 6 }, armor: { name: 'Armour', crude: 0 }, bag: { name: 'Bag', crude: 0 }, vanity: { name: 'Vanity', crude: 0 },
 };
 
 export const BUILDINGS = {
@@ -142,9 +150,47 @@ export const ANIMALS = {
   deer: { name: 'Deer', hp: 18, speed: 3.5, dmg: 0, sight: 4.5, temper: 'flees', swings: 5 },
   boar: { name: 'Boar', hp: 32, speed: 3.2, dmg: 5, sight: 0, temper: 'fights back', swings: 7 },
   wolf: { name: 'Wolf', hp: 34, speed: 3.9, dmg: 7, sight: 5, temper: 'attacks', swings: 5 },
+  // Beasts and goblins go for settlers, never for each other.
+  goblin: { name: 'Goblin', hp: 30, speed: 3.2, dmg: 5, sight: 5, temper: 'raids' },   // moved by goblins.js
 };
 export const ANIMAL_CAP = 90;
 
 export const itemValue = (id) => ITEMS[id].value;
 export const bandLow = (id) => ITEMS[id].value;
 export const bandHigh = (id) => ITEMS[id].value * MARKUP;
+
+// Goblins. They keep a chest in each lair, fill it slowly by themselves, and raid cities.
+export const LAIRS = 3;             // how many there are at a time
+export const LAIR_FIRST = 2 * DAY;  // settlers get this long in peace
+export const LAIR_EVERY = 0.7 * DAY;
+export const LAIR_CLEAR = 13;       // tiles beyond every zone
+export const LAIR_BAND = 5;         // goblins in a lair...
+export const LAIR_BREED = 60;       // ...and seconds before a fallen one is replaced
+export const LAIR_WORK = 0.01;      // things each brings home a second, while...
+export const LAIR_ENOUGH = 300;     // ...the chest is worth less than this
+export const SACK = 10;             // items a goblin can carry off
+// They attack only when greed outweighs fear. Fear is the strength they face, shared out
+// among the goblins there: an unarmed settler counts 1, one in iron and mail about 4.
+export const GREED = 1;             // what every goblin has...
+export const GREED_PER = 150;       // ...and 1 more for each so many coins' worth you carry
+export const CITY_GREED_PER = 400;  // the same, for the shelves and the hoards in a city
+export const TERROR = 1.5;          // with fear this many times greed, they pay you to leave
+export const GIFT_RANGE = 8;        // further than they can see, so you can leave it and go
+export const BOND_COST = 200;       // coins' worth of gifts to win a lair over completely
+export const BOND_DAYS = 5;         // friendship and grudges fade over this long
+export const AT_PEACE = 0.3;        // from here they start no fights with you...
+export const FRIENDS = 0.6;         // ...and from here they leave your chest alone
+
+// Daily quests, paid in new coins.
+export const DAILY = 3;
+export const DAILY_WORK = 60;       // seconds of work each one asks for
+export const DAILY_PAY = 20;
+export const DARK_PAY = 60;
+
+// Riches cast a shadow. Nothing in the game ever says so; players are meant to work it
+// out. It runs from 0 to 1, creeps up on whoever hoards and lifts slowly once they spend.
+// See daily.js and goblins.js for what it does.
+export const SHADOW_FROM = 2000;    // wealth, in coins, at which it begins...
+export const SHADOW_FULL = 40000;   // ...and at which it is complete
+export const SHADOW_RISE = DAY;     // seconds to close most of the gap
+export const SHADOW_FALL = 2 * DAY;

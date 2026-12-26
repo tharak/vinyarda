@@ -33,7 +33,7 @@ document.addEventListener('click', (e) => {
   if (d.tab) { const again = ui.tab === d.tab && !$('panel').classList.contains('shut'); ui.tab = d.tab; $('panel').classList.toggle('shut', again && innerWidth < 760); $('page').scrollTop = 0; refresh(true); }
   else if (d.do) {
     const args = Object.fromEntries(Object.entries(JSON.parse(d.args)).map(([k, v]) => [k, field(v)]));
-    if (send(d.do, args)) { if (['give', 'sell', 'list', 'stow', 'fetch'].includes(d.do)) { ui.qty = null; ui.price = null; } if (d.do === 'attack') ui.pick = null; }
+    if (send(d.do, args)) { if (['give', 'sell', 'list', 'stow', 'fetch'].includes(d.do)) { ui.qty = null; ui.price = null; } if (['attack', 'hunt', 'open'].includes(d.do)) ui.pick = null; }
     refresh(true);
   } else if (d.sel) { ui.sel = ui.sel === d.sel ? null : d.sel; ui.qty = ui.price = null; refresh(true); }
   else if (d.place) {
@@ -72,8 +72,11 @@ function tap(px, py) {
   ui.pick = null;
   const near = (list, r, up = 0.4) => { let best = null, top = r; for (const o of list) { const d = Math.hypot(o.x - p.x, o.y - up - p.y); if (d < top) { top = d; best = o; } } return best; };
   const other = near(w.settlers.filter((s) => s !== me), 0.6), drop = near(w.drops, 0.7, 0.1), beast = near(w.animals, 0.8, 0.2);
+  if (beast?.camp) { ui.pick = { k: 'goblin', id: beast.id }; return refresh(true); }
   if (beast) return send('hunt', { id: beast.id });
   if (drop) return send('loot', { id: drop.id });
+  const lair = near(w.camps, 1.3, 0.3);
+  if (lair) { ui.pick = { k: 'lair', id: lair.id }; return refresh(true); }
   if (other) { ui.pick = { k: 'settler', id: other.id }; return; }
   const box = w.markets.find((o) => Math.hypot(o.x + CHEST_AT.x - p.x, o.y + CHEST_AT.y - 0.25 - p.y) < 0.6);
   if (box) { send('go', { x: box.x + CHEST_AT.x + 0.7, y: box.y + CHEST_AT.y + 0.3 }); ui.tab = 'chest'; return refresh(true); }
@@ -114,6 +117,8 @@ function useNearest() {
   const drop = w.drops.find((d) => dist(d, me) < 3), beast = w.animals.filter((a) => dist(a, me) < 4).sort((a, b) => dist(a, me) - dist(b, me))[0];
   if (drop) return send('loot', { id: drop.id });
   if (beast) return send('hunt', { id: beast.id });
+  const lair = w.camps.find((c) => dist(c, me) < 3);
+  if (lair) { ui.pick = { k: 'lair', id: lair.id }; return refresh(true); }
   const n = [1, 2, 3, 4, 5].map((k) => findNode(w, me.x, me.y, k, 4)).filter(Boolean).sort((a, b) => a.d - b.d)[0];
   if (n) send('gather', { i: n.i }); else toast('Nothing to gather within reach.');
 }
@@ -121,7 +126,7 @@ function useNearest() {
 // ---------------------------------------------------------------- the words around the map
 
 const DOING = {
-  gather: (T) => `Gathering from the ${NODES[w.kind[T.i]]?.name.toLowerCase() ?? 'ground'}`, skin: () => 'Skinning', fight: (T) => (T.prey ? `Hunting a ${ANIMALS[w.animals.find((a) => a.id === T.id)?.k ?? 'deer'].name.toLowerCase()}` : `Fighting ${settler(w, T.id).name}`),
+  gather: (T) => `Gathering from the ${NODES[w.kind[T.i]]?.name.toLowerCase() ?? 'ground'}`, skin: () => 'Skinning', open: () => 'Opening the chest', fight: (T) => (T.prey ? `Hunting a ${ANIMALS[w.animals.find((a) => a.id === T.id)?.k ?? 'deer'].name.toLowerCase()}` : `Fighting ${settler(w, T.id).name}`),
   craft: (T) => `Making ${ITEMS[T.id].name.toLowerCase()}, ${T.n} to go`, build: (T) => `Building a ${BUILDINGS[T.b].name.toLowerCase()}`, loot: () => 'Fetching a dropped bag',
 };
 const set = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; };
