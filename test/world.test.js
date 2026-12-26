@@ -5,12 +5,18 @@ import { SIZE, DAY, ITEMS, MARKUP } from '../src/sim/data.js';
 import { makeLand, drawZones, heightAt } from '../src/sim/world.js';
 import * as S from '../src/sim/sim.js';
 
+test('no city square starts out in a lake', () => {
+  for (const seed of [44, 82, 196, 235]) { const w = S.createWorld(seed); assert.ok(S.dryAround(w, w.markets[0].x, w.markets[0].y), `seed ${seed}`); }
+});
+
 test('every world starts settlers on grass with timber, stone and copper in reach', () => {
   for (let seed = 1; seed <= 25; seed++) {
-    const { ground, kind, start } = makeLand(seed), n = [0, 0, 0, 0, 0, 0];
+    const { ground, kind, start } = makeLand(seed), n = Array(8).fill(0);
     kind.forEach((k, i) => { if (Math.hypot((i % SIZE) - start.x, Math.floor(i / SIZE) - start.y) < 24) n[k]++; });
     assert.equal(ground[Math.floor(start.y) * SIZE + Math.floor(start.x)], 2);
     assert.ok(n[1] > 40 && n[2] > 8 && n[3] > 4, `seed ${seed}: ${n}`);
+    assert.ok(kind.filter((k) => k === 6).length > 30 && kind.filter((k) => k === 7).length > 10, `seed ${seed} has fish`);
+    kind.forEach((k, i) => assert.equal(k > 5, k > 5 && ground[i] === 0));
   }
 });
 
@@ -45,6 +51,7 @@ test('a world runs by itself for eight days without breaking its own rules', () 
   assert.ok(w.econ.traded > 500, 'they trade');
   assert.ok(w.markets.length > 1, 'they found new markets');
   assert.ok(w.settlers.some((s) => Object.keys(s.upgrades).length), 'they upgrade chests');
+  assert.ok(w.settlers.filter((s) => s.skills.fishing > 5).length >= 2, 'some of them fish');
 });
 
 test('a saved world loads and carries on exactly as it would have', () => {
@@ -68,5 +75,5 @@ test('a save from the first version, with stewards, still loads', () => {
   const w = S.loadWorld(JSON.stringify(old));
   assert.equal(S.chest(w.settlers[0], w.markets[0]).wood, 9, 'what was in the locker is in the chest');
   for (let n = 0; n < 1500; n++) S.step(w);
-  assert.equal(w.v, 6); assert.ok(w.settlers.every((s) => Number.isFinite(s.x) && Number.isFinite(s.coins)));
+  assert.equal(w.v, 7); assert.ok(w.settlers.every((s) => Number.isFinite(s.x) && Number.isFinite(s.coins)));
 });

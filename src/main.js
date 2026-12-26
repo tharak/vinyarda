@@ -155,14 +155,14 @@ function useNearest() {
   if (mine) return visitPile(me, +mine);
   const m = marketNear(w, me);
   if (m) return visit(m, Object.keys(SQUARE).sort((a, b) => Math.hypot(m.x + SQUARE[a].at[0] - me.x, m.y + SQUARE[a].at[1] - me.y) - Math.hypot(m.x + SQUARE[b].at[0] - me.x, m.y + SQUARE[b].at[1] - me.y))[0]);
-  const n = [1, 2, 3, 4, 5].map((k) => findNode(w, me.x, me.y, k, 4)).filter(Boolean).sort((a, b) => a.d - b.d)[0];
+  const n = [1, 2, 3, 4, 5, ...(me.eq.rod ? [6, 7] : [])].map((k) => findNode(w, me.x, me.y, k, 4)).filter(Boolean).sort((a, b) => a.d - b.d)[0];
   if (n) send('gather', { i: n.i }); else toast('Nothing to gather within reach.');
 }
 
 // ---------------------------------------------------------------- the words around the map
 
 const DOING = {
-  gather: (T) => `Gathering from the ${NODES[w.kind[T.i]]?.name.toLowerCase() ?? 'ground'}`, skin: () => 'Skinning', open: () => 'Opening the chest', fight: (T) => (T.prey ? `Hunting a ${ANIMALS[w.animals.find((a) => a.id === T.id)?.k ?? 'deer'].name.toLowerCase()}` : `Fighting ${settler(w, T.id).name}`),
+  gather: (T) => (NODES[w.kind[T.i]]?.water ? `Fishing for ${NODES[w.kind[T.i]].gives}${NODES[w.kind[T.i]].gives === 'pike' ? `, ${count(me.inv, 'bait')} bait left` : ''}` : `Gathering from the ${NODES[w.kind[T.i]]?.name.toLowerCase() ?? 'ground'}`), skin: () => 'Skinning', open: () => 'Opening the chest', fight: (T) => (T.prey ? `Hunting a ${ANIMALS[w.animals.find((a) => a.id === T.id)?.k ?? 'deer'].name.toLowerCase()}` : `Fighting ${settler(w, T.id).name}`),
   craft: (T) => `Making ${ITEMS[T.id].name.toLowerCase()}, ${T.n} to go`, build: (T) => `Building a ${BUILDINGS[T.b].name.toLowerCase()}`, loot: () => 'Fetching a dropped bag',
 };
 const set = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; };

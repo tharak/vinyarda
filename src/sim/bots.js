@@ -5,8 +5,8 @@ import { rand, pick, between, dist, findNode, findRoute, heightAt, ruined, insid
 import { hoardValue, bond } from './goblins.js';
 import * as S from './sim.js';
 
-const LIKES = ['woodcutting', 'mining', 'skinning', 'mining', 'herbalism', 'woodcutting', 'skinning'];
-const TOOL = { woodcutting: ['axe', 'copper_axe', 'iron_axe'], mining: ['pick', 'copper_pick', 'iron_pick'], skinning: ['knife', 'copper_knife', 'iron_knife'] };
+const LIKES = ['woodcutting', 'mining', 'skinning', 'mining', 'herbalism', 'fishing', 'woodcutting', 'skinning'];
+const TOOL = { woodcutting: ['axe', 'copper_axe', 'iron_axe'], mining: ['pick', 'copper_pick', 'iron_pick'], skinning: ['knife', 'copper_knife', 'iron_knife'], fishing: ['rod', 'rod', 'copper_rod', 'iron_rod'] };
 const PRACTICE = { smithing: 'copper_bar', leatherworking: 'leather', carpentry: 'plank', masonry: 'block', cooking: 'cooked_meat', alchemy: 'salve' };
 const NODE_OF = {};
 NODES.forEach((n, k) => { if (n) NODE_OF[n.gives] = k; });
@@ -28,7 +28,7 @@ export function think(w, s, act) {
     const o = w.settlers.find((p) => p !== s && p.shadow > 0.3 && dist(p, s) < 6 && !S.safe(w, p) && S.level(p) > 2 * S.level(s));
     if (o) { M.wary = w.t + 90; M.trip = null; if (s.paving) go('pave', { on: false }); return walkTo(w, m, go); }
   }
-  if (s.hp < 65) for (const id of ['cooked_meat', 'stew', 'salve']) if (S.count(s.inv, id) && !go('use', { id })) break;
+  if (s.hp < 65) for (const id of ['cooked_meat', 'cooked_trout', 'stew', 'smoked_pike', 'salve']) if (S.count(s.inv, id) && !go('use', { id })) break;
   if (safe && !s.paving) {   // goblins in the city: whoever is fit to fight goes for them
     if (s.task?.k === 'fight') { if (s.hp < 45) go('stop'); return; }
     const thief = s.hp > 80 && w.animals.find((a) => a.camp && a.job !== 'guard' && dist(a, s) < 12);
@@ -173,10 +173,15 @@ function atMarket(w, s, m, go) {
   if (state === 'busy') return;
   if (state === 'done') { M.goal = null; return; }
   if (plan.train && practise(w, s, m, go, plan) === 'busy') return;
-  if (S.holding(s, m, 'cooked_meat') < 2 && !go('craft', { id: 'cooked_meat', n: 2 })) return;
+  const meal = S.holding(s, m, 'trout') > 2 ? 'cooked_trout' : 'cooked_meat';
+  if (S.holding(s, m, 'cooked_meat') + S.holding(s, m, 'cooked_trout') < 2 && !go('craft', { id: meal, n: 2 })) return;
+  if (M.likes === 'fishing' && s.skills.fishing >= RAW.pike.req) {   // the big ones want bait
+    keep.bait = 24;
+    if (S.holding(s, m, 'bait') < 8) { if (!go('craft', { id: 'bait', n: 3 })) return; ask(w, s, m, go, 'meat', 3, 1.5); }
+  }
 
   tradeSurplus(w, s, m, go, keep);
-  for (const id of ['cooked_meat', 'salve']) go('fetch', { id, n: 2 });
+  for (const id of ['cooked_meat', 'cooked_trout', 'salve']) go('fetch', { id, n: 2 });
   leave(w, s, m, go, plan.needs);
 }
 
@@ -192,7 +197,9 @@ function chooseGoal(w, s, m) {
   if (next?.in && s.coins > next.coins * 1.2) wants.push({ k: 'chest', in: next.in });
   if (!s.eq.weapon) make('copper_sword');
   if (!s.eq.armor) make('leather_armor');
-  if (S.hasStation(w, m, 'forge')) { if (tool && s.eq[tool[0]] === tool[1]) make(tool[2]); if (s.eq.weapon === 'copper_sword' && rand(w) < 0.4) make('iron_sword'); }
+  const better = tool && s.eq[tool[0]] && tool[tool.lastIndexOf(s.eq[tool[0]]) + 1];
+  if (better && (!RECIPES[better].station || S.hasStation(w, m, RECIPES[better].station))) make(better);
+  if (S.hasStation(w, m, 'forge')) { if (s.eq.weapon === 'copper_sword' && rand(w) < 0.4) make('iron_sword'); }
   if (S.hasStation(w, m, 'tannery') && s.eq.bag === 'bag') make('pack');
   if (rand(w) < (M.builder ? 0.35 : s.coins > 3000 ? 0.12 : 0)) { const road = planRoad(w, s, m); if (road) return road; }
   if (!s.eq.vanity && s.coins > 900 && rand(w) < 0.3) return { k: 'item', id: VANITY[s.id % VANITY.length] };
@@ -280,6 +287,7 @@ function acquire(w, s, m, go, id, n, plan) {
   if (s.skills[r.prof] < r.req) { ask(w, s, m, go, id, short, 1.7); plan.train = r.prof; return false; }
   if (r.station && !S.hasStation(w, m, r.station)) return false;
   let ready = true;
+  short = Math.ceil(short / (r.makes ?? 1));
   for (const [k, q] of Object.entries(r.in)) {
     const got = acquire(w, s, m, go, k, q * short, plan);
     if (got === 'busy') return got;
@@ -345,6 +353,7 @@ function leave(w, s, m, go, needs) {
   }
   const score = {};
   for (const id of Object.keys(RAW)) {
+    if ((RAW[id].tool && !S.power(s, RAW[id].tool)) || (RAW[id].uses && S.holding(s, m, RAW[id].uses) < 4)) continue;
     if (s.skills[RAW[id].prof] < RAW[id].req || w.t - (M.none?.[id] ?? -999) < 200) continue;
     score[id] = rand(w) * 0.5 + (RAW[id].prof === M.likes ? 0.9 : 0) + (needs[id] ? 2.2 : 0);
   }
@@ -354,6 +363,7 @@ function leave(w, s, m, go, needs) {
   for (const q of open) if (q.k === 'gather' && score[q.id] !== undefined) score[q.id] += 0.4;
   const id = Object.keys(score).sort((a, b) => score[b] - score[a])[0];
   if (!id) { go('go', { x: m.x + between(w, -2, 2), y: m.y + 1.5 }); return; }
+  if (RAW[id].uses) go('fetch', { id: RAW[id].uses, n: 12 });
   M.trip = { k: 'gather', id, n: Math.max(6, Math.min(free, needs[id] ? Math.max(needs[id], free * 0.6) : free)), until };
 }
 
@@ -361,7 +371,7 @@ function leave(w, s, m, go, needs) {
 
 const RICH = [0, [24, 1.2], [6, 1], [5, 0.9], [4, 0.6], [5, 0.4]];
 export function richness(w, x, y) {
-  const sum = [0, 0, 0, 0, 0, 0], R = 26;
+  const sum = Array(8).fill(0), R = 26;
   for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
     const tx = Math.floor(x) + dx, ty = Math.floor(y) + dy, d = Math.hypot(dx, dy);
     if (d < R && inside(tx, ty) && w.left[ty * SIZE + tx]) sum[w.kind[ty * SIZE + tx]] += 1 - d / R;

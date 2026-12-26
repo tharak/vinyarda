@@ -64,7 +64,9 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 
 **Land runs out.** Nodes are used up and grow back after 3 days, but never inside a zone. Wildlife keeps away from zones and people.
 
-**Ten professions, all open to everyone.** Each goes to 100 and takes time. Copper and iron occur in different regions.
+**Fishing.** Shoals lie in the water close to shore. Unlike other work it cannot be done with crude tools: you need a rod, made from planks and a fishing line of hide. Then you cast from dry land, or from a bridge. Trout bite for anyone. Pike need Fishing 30 and bait, one for each fish; a piece of meat makes four. Better rods of copper and iron catch faster. Fish count as food for the city and make good meals. A shoal is spent and comes back like everything else, and a bridge laid over one drives it away for good.
+
+**Eleven professions, all open to everyone.** Each goes to 100 and takes time. Copper and iron occur in different regions.
 
 ## Code
 

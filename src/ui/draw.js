@@ -51,7 +51,27 @@ const mix = (a, b, t) => { const p = (s) => [1, 3, 5].map((i) => parseInt(s.slic
 
 // ---------------------------------------------------------------- things that stand on the land (1 unit = 1 tile, origin at the foot)
 
-function drawNode(g, k, left, i) {
+// Fish circle under the surface: more of them while there are more to catch, pike long and dark.
+function drawShoal(g, k, left, i, t) {
+  if (!left) return;
+  const r = hash(i), big = k === 7, n = Math.min(3, Math.ceil(left / (big ? 2 : 3))), ring = (t * 0.5 + (r % 100) / 100) % 1;
+  g.strokeStyle = `rgba(255,255,255,${0.5 * (1 - ring)})`; g.lineWidth = 0.035; g.beginPath(); g.ellipse(0, -0.2, 0.12 + ring * 0.36, 0.06 + ring * 0.18, 0, 0, 7); g.stroke();
+  for (let j = 0; j < n; j++) {
+    const a = (r & 1 ? 1 : -1) * t * (big ? 0.5 : 0.9) + (j * 6.28) / n + r, l = big ? 0.2 : 0.12, x = Math.cos(a) * 0.27, y = -0.2 + Math.sin(a) * 0.15, d = (r & 1 ? 1 : -1) * -Math.sign(Math.sin(a)) || 1, c = big ? '#173f4c' : '#2b6877';
+    ell(g, x, y, l, l * 0.36, c); poly(g, c, x - d * l * 0.7, y, x - d * l * 1.5, y - l * 0.45, x - d * l * 1.5, y + l * 0.45);
+  }
+}
+// From the tip of the rod to a float on the water. It dips just before a catch, and splashes after.
+const TIP = { x: 0.8, y: -1.06 };
+function drawCast(g, s, dx, dy, near, w, t) {
+  const got = s.got && w.t - s.got.t < 0.5, bob = Math.sin(t * 3 + s.id) * 0.025 + (near > 0.88 ? 0.07 : 0), x0 = (s.dir < 0 ? -1 : 1) * TIP.x, y1 = dy + bob;
+  g.strokeStyle = '#ffffffcc'; g.lineWidth = 0.022; g.beginPath(); g.moveTo(x0, TIP.y); g.quadraticCurveTo((x0 + dx) / 2, (TIP.y + y1) / 2 + 0.28, dx, y1 - 0.06); g.stroke();
+  if (near <= 0.94) { ell(g, dx, y1, 0.065, 0.06, '#ffffff'); ell(g, dx, y1 - 0.03, 0.065, 0.045, '#d6402f'); }
+  if (got) for (const [x, y] of [[-0.16, -0.12], [0, -0.22], [0.16, -0.12]]) ell(g, dx + x, dy + y, 0.045, 0.06, '#ffffffcc');
+}
+
+function drawNode(g, k, left, i, t) {
+  if (k > 5) return drawShoal(g, k, left, i, t);
   const r = hash(i), s = 0.85 + (r & 15) / 50;
   if (k === 1) {
     ell(g, 0.12, 0.02, 0.42 * s, 0.14, '#23302b33');
@@ -205,9 +225,10 @@ function drawHat(g, id) {
   else { g.fillStyle = '#6a4b3a'; g.beginPath(); g.moveTo(-0.2, 0.12); g.quadraticCurveTo(-0.27, -0.26, 0.02, -0.25); g.quadraticCurveTo(0.2, -0.24, 0.17, -0.08); g.quadraticCurveTo(-0.02, -0.14, -0.06, 0.14); g.fill(); g.strokeStyle = '#e8d6b0'; g.lineWidth = 0.04; g.lineCap = 'round'; g.beginPath(); for (const k of [-1, 1]) { g.moveTo(k * 0.07 - 0.02, -0.23); g.lineTo(k * 0.17 - 0.02, -0.48); g.moveTo(k * 0.12 - 0.02, -0.35); g.lineTo(k * 0.25 - 0.02, -0.4); } g.stroke(); }
 }
 
+const fishing = (w, s) => s.task?.k === 'gather' && !s.moving && w.kind[s.task.i] > 5 && !!s.eq.rod;
 const tunicOf = (s, me) => (me ? '#d6402f' : TUNICS[hash(s.id * 97) % TUNICS.length]);
 function drawPerson(g, w, s, me, t) {
-  const h = hash(s.id * 97), step = s.moving ? Math.sin(t * 12 + s.id) : 0, T = s.task, work = T && !s.moving && ['gather', 'fight', 'skin', 'craft', 'build'].includes(T.k);
+  const h = hash(s.id * 97), step = s.moving ? Math.sin(t * 12 + s.id) : 0, T = s.task, angling = fishing(w, s), work = T && !s.moving && !angling && ['gather', 'fight', 'skin', 'craft', 'build'].includes(T.k);
   ell(g, 0.03, 0.02, 0.26, 0.09, '#23302b44');
   if (me) { g.strokeStyle = '#ffffff'; g.lineWidth = 0.06; g.beginPath(); g.ellipse(0, 0.02, 0.38, 0.15, 0, 0, 7); g.stroke(); }
   g.save(); g.scale(s.dir < 0 ? -1 : 1, 1); g.translate(0, -Math.abs(step) * 0.05);
@@ -225,6 +246,10 @@ function drawPerson(g, w, s, me, t) {
   // the arm and whatever is in it
   g.translate(0.13, -0.46); g.rotate(work ? Math.sin(t * 7) * 0.8 - 0.3 : step * 0.3);
   const metal = (slot) => (s.eq[slot]?.startsWith('iron') ? '#cfd6de' : s.eq[slot] ? '#d98a45' : '#a09c92');
+  if (angling) {   // the arm is at 0.13, -0.46, so the rod ends at TIP
+    g.lineCap = 'round'; g.strokeStyle = '#7a4d31'; g.lineWidth = 0.055; g.beginPath(); g.moveTo(-0.04, 0.12); g.quadraticCurveTo(0.34, -0.26, TIP.x - 0.13, TIP.y + 0.46); g.stroke();
+    if (s.eq.rod !== 'rod') for (const [x, y] of [[0.2, -0.11], [0.42, -0.33]]) ell(g, x, y, 0.045, 0.045, metal('rod'));
+  }
   if (work) {
     box(g, '#7a4d31', 0.1, -0.42, 0.05, 0.5);
     if (T.k === 'fight') box(g, metal('weapon'), 0.09, -0.62, 0.07, 0.46);
@@ -358,7 +383,7 @@ export function drawFrame(V, w, me, ui, t, dt) {
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = y * SIZE + x, k = w.kind[i], h = hash(i + 5);
     if (!k && w.ground[i] === GRASS && h % 7 === 0) { g.strokeStyle = '#7fa650'; g.lineWidth = 0.04; g.beginPath(); g.moveTo(x + 0.3, y + 0.6); g.lineTo(x + 0.25, y + 0.42); g.moveTo(x + 0.38, y + 0.6); g.lineTo(x + 0.4, y + 0.38); g.moveTo(x + 0.46, y + 0.6); g.lineTo(x + 0.54, y + 0.44); g.stroke(); }
-    if (k) all.push({ x: x + 0.5, y: y + 0.7, f: () => drawNode(g, k, w.left[i], i) });
+    if (k) all.push({ x: x + 0.5, y: y + 0.7, f: () => drawNode(g, k, w.left[i], i, t) });
   }
   for (const m of w.markets) if (seen(m, 6)) {
     all.push({ x: m.x, y: m.y, f: () => drawMarket(g, m, t) });
@@ -373,6 +398,7 @@ export function drawFrame(V, w, me, ui, t, dt) {
   for (const a of w.animals) if (seen(a)) { const p = smoothed(V, a, dt); all.push({ x: p.x, y: p.y, f: () => (a.camp ? drawGoblin(g, a, t) : drawAnimal(g, a, t)) }); }
   for (const c of w.camps) if (seen(c, 3)) all.push({ x: c.x, y: c.y, f: () => drawLair(g, c, t) });
   for (const s of w.settlers) if (seen(s)) { const p = s === me ? eye : smoothed(V, s, dt); all.push({ x: p.x, y: p.y, f: () => drawPerson(g, w, s, s === me, t) }); }
+  for (const s of w.settlers) if (seen(s) && fishing(w, s)) { const p = V.seen.get(s.id) ?? s, i = s.task.i, near = s.task.t / swingTime(s, NODES[w.kind[i]].gives); all.push({ x: p.x, y: p.y + 0.01, f: () => drawCast(g, s, (i % SIZE) + 0.5 - p.x, Math.floor(i / SIZE) + 0.5 - p.y, near, w, t) }); }
   all.sort((a, b) => a.y - b.y);
   for (const o of all) { g.save(); g.translate(o.x, o.y); o.f(); g.restore(); }
 
@@ -444,6 +470,7 @@ export function drawMap(canvas, V, w, me, quests = true) {
   g.imageSmoothingEnabled = true;
   g.drawImage(V.land, 0, 0, n, n); g.drawImage(V.tint, 0, 0, n, n); g.drawImage(V.tint, 0, 0, n, n);
   g.fillStyle = '#3b6a3c'; w.kind.forEach((q, i) => { if (q === 1 && w.left[i]) g.fillRect((i % SIZE) * k, Math.floor(i / SIZE) * k, k * 0.8, k * 0.8); });
+  g.fillStyle = '#a5d8e2'; w.kind.forEach((q, i) => { if (q > 5 && w.left[i]) g.fillRect((i % SIZE) * k, Math.floor(i / SIZE) * k, k * 0.7, k * 0.7); });
   g.fillStyle = '#fff3d0'; for (const i of w.roads) g.fillRect((i % SIZE) * k, Math.floor(i / SIZE) * k, Math.max(1.5, k), Math.max(1.5, k));
   for (const c of w.camps) if (c.seen[me.id]) { const x = c.x * k, y = c.y * k, r = Math.max(5, n / 42); poly(g, '#ffffff', x - r - 2, y + r, x, y - r - 2, x + r + 2, y + r); poly(g, '#4b3a5c', x - r + 1, y + r - 1.5, x, y - r + 1, x + r - 1, y + r - 1.5); }
   for (const s of w.settlers) { g.fillStyle = INK; g.fillRect(s.x * k - 1, s.y * k - 1, Math.max(2, n / 130), Math.max(2, n / 130)); }

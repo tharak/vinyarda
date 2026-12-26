@@ -24,7 +24,7 @@ const STEPS = [
   ['Gather 10 wood', 'Tap a tree. You keep chopping until you stop or it is spent.', (w, s) => s.skills.woodcutting > 4 || S.count(s.inv, 'wood') >= 10],
   ['Give something to the city', 'Tap the market stalls, pick an item and give it. The zone grows.', (w, s) => w.markets.some((m) => m.given[s.id])],
   ['Earn your first coins', 'Sell at the market, or fill a quest from the notice board.', (w, s) => s.coins > 0 || w.buildings.some((b) => b.owner === s.id)],
-  ['Wear a better tool', 'Make one at the workshop, buy one, or ask for it on the notice board.', (w, s) => ['axe', 'pick', 'knife'].some((k) => s.eq[k])],
+  ['Wear a better tool', 'Make one at the workshop, buy one, or ask for it on the notice board.', (w, s) => ['axe', 'pick', 'knife', 'rod'].some((k) => s.eq[k])],
   ['Build a house', 'Start at the builder’s yard. It needs planks, stone blocks and leather.', (w, s) => w.buildings.some((b) => b.owner === s.id && b.k === 'house')],
 ];
 
@@ -55,7 +55,7 @@ const PAGES = {
     ${Object.entries(groups).map(([p, list]) => `<h2>${PROFESSIONS[p]} <span class="dim">${me.skills[p]}</span></h2><ul class="rows tall">${list.map(([id, r]) => {
       const skill = me.skills[p], locked = skill < r.req, c = S.gainChance(skill, r.req), hue = locked ? 'locked' : c > 0.75 ? 'orange' : c > 0.4 ? 'yellow' : c > 0.05 ? 'green' : 'grey';
       const max = Math.min(...Object.entries(r.in).map(([k, n]) => Math.floor(have(k) / n))), st = r.station && !(m && S.hasStation(w, m, r.station));
-      return `<li><div class="grow"><b class="${hue}">${r.name}</b> <span class="dim">worth ${num(ITEMS[id].value)}</span><div class="parts">${parts(r.in, have)}</div>${locked ? `<small>Needs ${PROFESSIONS[p]} ${r.req}</small>` : st ? `<small>Needs a working ${BUILDINGS[r.station].name.toLowerCase()} in the city</small>` : ''}</div>${btn('Make', 'craft', { id, n: 1 }, '', !m || locked || st || max < 1)}${max > 1 && !locked && !st && m ? btn(`All ${max}`, 'craft', { id, n: max }) : ''}</li>`;
+      return `<li><div class="grow"><b class="${hue}">${r.name}</b> <span class="dim">${r.makes ? `makes ${r.makes}, each ` : ''}worth ${num(ITEMS[id].value)}</span><div class="parts">${parts(r.in, have)}</div>${locked ? `<small>Needs ${PROFESSIONS[p]} ${r.req}</small>` : st ? `<small>Needs a working ${BUILDINGS[r.station].name.toLowerCase()} in the city</small>` : ''}</div>${btn('Make', 'craft', { id, n: 1 }, '', !m || locked || st || max < 1)}${max > 1 && !locked && !st && m ? btn(`All ${max}`, 'craft', { id, n: max }) : ''}</li>`;
     }).join('')}</ul>`).join('')}
     <p class="note">A name in orange nearly always teaches you something, then yellow, green and grey as it gets easy.</p>`;
   },

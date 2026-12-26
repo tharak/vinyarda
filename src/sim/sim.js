@@ -2,7 +2,7 @@
 // anyone, player or simulated settler, does anything in it. Nothing here knows
 // about the screen, so the same file could run on a server.
 import * as D from './data.js';
-import { rand, pick, between, at, inside, dist, makeLand, reachOf, ruined, heightAt, drawZones, zoneAt, marketOf, findNode, findRoute, groundSpeed, WATER, HILL, FOREST } from './world.js';
+import { rand, pick, between, at, inside, dist, makeLand, reachOf, ruined, heightAt, drawZones, zoneAt, marketOf, findNode, findRoute, castFrom, groundSpeed, WATER, HILL, FOREST } from './world.js';
 import { think, makeMind } from './bots.js';
 import { goblinSecond, stepGoblin, felled, struck, warm, bond } from './goblins.js';
 import { dailySecond, did } from './daily.js';
@@ -16,7 +16,7 @@ const TOWNS = ['Landing', 'Millbrook', 'Harrowgate', 'Eastmere', 'Quarry Hill', 
 export function createWorld(seed = 1, { settlers = D.SETTLERS, player = true } = {}) {
   const land = makeLand(seed);
   const w = {
-    v: 6, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
+    v: 7, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
     markets: [], buildings: [], settlers: [], animals: [], drops: [], quests: [], listings: [], bids: [], roads: [], camps: [], campAt: D.LAIR_FIRST,
     econ: { made: { sales: 0, cityQuests: 0, daily: 0 }, burned: { shop: 0, tax: 0, mounts: 0, chests: 0 }, index: 1, traded: 0, days: [] },
     feed: [], deaths: 0, clock: 0,
@@ -117,10 +117,16 @@ export function loadWorld(text) {
   if (old) rest.v = 5;
   const bare = rest.v === 5;   // before everyone's treasure had a place of its own
   if (bare) { rest.v = 6; for (const s of rest.settlers) s.piles = {}; }
-  if (rest.v !== 6) throw new Error('A save from another version');
+  const dull = rest.v === 6;   // before there were fish
+  if (dull) {
+    rest.v = 7;
+    rest.settlers.forEach((s, n) => { s.skills.fishing = 1; if (s.mind && n % 8 === 5) Object.assign(s.mind, { likes: 'fishing', goal: null }); });
+  }
+  if (rest.v !== 7) throw new Error('A save from another version');
   attachLand(rest, makeLand(rest.seed));
   if (old) { tidySquares(rest); attachLand(rest, makeLand(rest.seed)); }
   rest.left = unpack(left).map((n, i) => (rest.kind[i] ? n : 0));
+  if (dull) rest.kind.forEach((k, i) => { if (NODES[k]?.water) rest.left[i] = NODES[k].amount; });
   for (let i = 0; i < spent.length; i += 2) rest.spentAt[spent[i]] = spent[i + 1];
   refreshZones(rest);
   if (bare) for (const s of rest.settlers) keepPiles(rest, s);
@@ -261,11 +267,17 @@ const ACTS = {
   gather(w, s, { i }) {
     const n = NODES[w.kind[i]];
     if (!n) return 'There is nothing to gather there.';
-    if (!w.left[i]) return `This ${n.name.toLowerCase()} is spent. It grows back in ${D.REGROW / DAY} days if it lies outside a city.`;
+    if (!w.left[i]) return `This ${n.name.toLowerCase()} is spent. It ${n.water ? 'comes' : 'grows'} back in ${D.REGROW / DAY} days if it lies outside a city.`;
     const r = RAW[n.gives];
     if (s.skills[r.prof] < r.req) return `${n.name} needs ${D.PROFESSIONS[r.prof]} ${r.req}. You have ${s.skills[r.prof]}.`;
     if (load(s) >= room(s)) return 'You cannot carry any more.';
-    s.task = { k: 'gather', i, x: (i % SIZE) + 0.5, y: Math.floor(i / SIZE) + 0.5, reach: 0.9, t: 0 };
+    if (r.tool && !power(s, r.tool)) return 'You need a fishing rod. Make one at the workshop, or ask for one on the notice board.';
+    if (r.uses && !count(s.inv, r.uses)) return `${r.name} bite only on ${ITEMS[r.uses].name.toLowerCase()}. Carry some with you.`;
+    if (n.water) {
+      const p = castFrom(w, s, i);
+      if (!p) return 'You cannot reach it from dry land.';
+      s.task = { k: 'gather', i, ...p, reach: 0.3, t: 0 };
+    } else s.task = { k: 'gather', i, x: (i % SIZE) + 0.5, y: Math.floor(i / SIZE) + 0.5, reach: 0.9, t: 0 };
   },
   hunt(w, s, { id }) {
     const a = byId(w.animals, id);
@@ -610,9 +622,11 @@ function stepSettler(w, s, dt) {
       const k = w.kind[T.i], id = NODES[k].gives, r = RAW[id];
       if (!w.left[T.i]) { nextNode(w, s, k); break; }
       if (load(s) >= room(s)) { s.task = null; break; }
+      if ((r.tool && !power(s, r.tool)) || (r.uses && !count(s.inv, r.uses))) { s.task = null; if (!s.mind && r.uses && power(s, r.tool)) say(w, `You are out of ${ITEMS[r.uses].name.toLowerCase()}.`, s.id); break; }
+      if (NODES[k].water) s.dir = Math.sign((T.i % SIZE) + 0.5 - s.x) || 1;
       if ((T.t += dt) < swingTime(s, id)) break;
       T.t = 0;
-      if (rand(w) < r.drop) { put(s.inv, id, 1); did(w, s, 'gather', id); w.left[T.i]--; s.got = { id, t: w.t }; if (!w.left[T.i]) w.spentAt[T.i] = w.t; }
+      if (rand(w) < r.drop) { if (r.uses) put(s.inv, r.uses, -1); put(s.inv, id, 1); did(w, s, 'gather', id); w.left[T.i]--; s.got = { id, t: w.t }; if (!w.left[T.i]) w.spentAt[T.i] = w.t; }
       learn(w, s, r.prof, r.req);
       break;
     }
@@ -661,7 +675,7 @@ function stepSettler(w, s, dt) {
       if ((T.t += dt) < craftTime(s, T.id)) break;
       T.t = 0;
       for (const [k, q] of Object.entries(r.in)) spend(s, m, k, q);
-      receive(w, s, m, T.id, 1); did(w, s, 'craft', T.id); s.got = { id: T.id, t: w.t }; learn(w, s, r.prof, r.req);
+      receive(w, s, m, T.id, r.makes ?? 1); did(w, s, 'craft', T.id, r.makes ?? 1); s.got = { id: T.id, t: w.t }; learn(w, s, r.prof, r.req);
       if (--T.n <= 0) s.task = null;
       break;
     }
@@ -675,8 +689,8 @@ function stepSettler(w, s, dt) {
 }
 
 // Lay the tile underfoot, if there is something to lay it with. Roads go around rocks,
-// veins and living plants, so nobody can pave over a resource.
-export const pavable = (w, i) => !w.road[i] && !w.left[i] && (!w.kind[i] || w.kind[i] === 1 || w.kind[i] === 5);
+// veins and living plants, so nobody can pave over a resource. Fish make way for a bridge.
+export const pavable = (w, i) => !w.road[i] && (w.ground[i] === WATER || (!w.left[i] && (!w.kind[i] || w.kind[i] === 1 || w.kind[i] === 5)));
 function pave(w, s) {
   const i = at(s.x, s.y);
   if (!pavable(w, i) || pileAt(w, s.x, s.y, 0.7)) return;
@@ -686,7 +700,7 @@ function pave(w, s) {
     if (!s.mind) { s.task = null; say(w, `The road stops here: you are out of ${ITEMS[id].name.toLowerCase()}s.`, s.id); }
     return;
   }
-  put(s.inv, id, -n); w.road[i] = 1; w.roads.push(i); w.kind[i] = 0;
+  put(s.inv, id, -n); w.road[i] = 1; w.roads.push(i); w.kind[i] = 0; w.left[i] = 0;
 }
 
 function finishBuilding(w, s, k, x, y) {
@@ -825,7 +839,8 @@ function cityQuests(w, m) {
   if (w.quests.filter((q) => q.m === m.id && !q.by).length >= 2) return;
   const [k] = Object.entries(m.supplies).filter(([k]) => w.t > (m.questAt[k] ?? 0) && !w.quests.some((q) => q.m === m.id && !q.by && ITEMS[q.item].supply === k)).sort((a, b) => a[1] - b[1])[0] ?? [];
   if (!k) return;
-  const item = pick(w, SUPPLIES[k].raw);
+  // A city far from any water does not ask for fish.
+  const item = pick(w, SUPPLIES[k].raw.filter((id) => RAW[id].tool !== 'rod' || findNode(w, m.x, m.y, 6, 35)));
   w.quests.push({ id: w.nextId++, m: m.id, by: 0, item, want: Math.ceil(100 / ITEMS[item].value), got: 0, each: ITEMS[item].value, ends: w.t + D.QUEST_LIFE });
 }
 

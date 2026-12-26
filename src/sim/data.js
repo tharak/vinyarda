@@ -70,17 +70,18 @@ export const MOUNT_CALM = 6;       // seconds since you were last hurt
 export const SUPPLIES = {
   timber: { name: 'Timber', raw: ['wood'] },
   stone: { name: 'Stone', raw: ['stone'] },
-  food: { name: 'Food', raw: ['meat', 'herb'] },
+  food: { name: 'Food', raw: ['meat', 'herb', 'trout'] },
   goods: { name: 'Metal and hides', raw: ['copper_ore', 'hide'] },
 };
 
 export const PROFESSIONS = {
-  woodcutting: 'Woodcutting', mining: 'Mining', herbalism: 'Herbalism', skinning: 'Skinning',
+  woodcutting: 'Woodcutting', mining: 'Mining', herbalism: 'Herbalism', skinning: 'Skinning', fishing: 'Fishing',
   carpentry: 'Carpentry', masonry: 'Masonry', smithing: 'Blacksmithing',
   leatherworking: 'Leatherworking', cooking: 'Cooking', alchemy: 'Alchemy',
 };
 
-// Raw resources. value = swing / drop, the average seconds to get one.
+// Raw resources. value = swing / drop, the average seconds to get one, plus whatever each uses up.
+// There is a crude tool for everything but fish: for those you need a rod.
 export const RAW = {
   wood: { name: 'Wood', swing: 4, drop: 1, prof: 'woodcutting', req: 1, tool: 'axe', supply: 'timber' },
   stone: { name: 'Stone', swing: 5, drop: 1, prof: 'mining', req: 1, tool: 'pick', supply: 'stone' },
@@ -89,9 +90,12 @@ export const RAW = {
   herb: { name: 'Herbs', swing: 3, drop: 0.5, prof: 'herbalism', req: 1, tool: null, supply: 'food' },
   hide: { name: 'Hide', swing: 4, drop: 0.5, prof: 'skinning', req: 1, tool: 'knife', supply: 'goods' },
   meat: { name: 'Meat', swing: 4, drop: 0.5, prof: 'skinning', req: 1, tool: 'knife', supply: 'food' },
+  trout: { name: 'Trout', swing: 6, drop: 0.5, prof: 'fishing', req: 1, tool: 'rod', supply: 'food' },
+  pike: { name: 'Pike', swing: 8, drop: 0.4, prof: 'fishing', req: 30, tool: 'rod', uses: 'bait', supply: 'food' },
 };
+export const CAST = 3.4;           // tiles from where you stand to the fish
 
-// Crafted items. value = what goes in + the seconds it takes.
+// Crafted items. value = what goes in + the seconds it takes, shared out if it makes several.
 export const RECIPES = {
   plank: { name: 'Plank', prof: 'carpentry', req: 1, time: 2, in: { wood: 2 }, supply: 'timber' },
   block: { name: 'Stone block', prof: 'masonry', req: 1, time: 3, in: { stone: 2 }, supply: 'stone' },
@@ -100,6 +104,14 @@ export const RECIPES = {
   cooked_meat: { name: 'Cooked meat', prof: 'cooking', req: 1, time: 3, in: { meat: 1, wood: 1 }, supply: 'food', heal: 35 },
   stew: { name: 'Stew', prof: 'cooking', req: 25, time: 5, in: { meat: 2, herb: 2 }, supply: 'food', heal: 75 },
   salve: { name: 'Healing salve', prof: 'alchemy', req: 1, time: 3, in: { herb: 3 }, supply: 'food', heal: 45, combat: true },
+
+  cooked_trout: { name: 'Grilled trout', prof: 'cooking', req: 1, time: 3, in: { trout: 1, wood: 1 }, supply: 'food', heal: 40 },
+  smoked_pike: { name: 'Smoked pike', prof: 'cooking', req: 40, time: 6, in: { pike: 1, herb: 2, wood: 1 }, supply: 'food', heal: 100 },
+
+  line: { name: 'Fishing line', prof: 'leatherworking', req: 1, time: 2, in: { hide: 1 }, supply: 'goods' },
+  bait: { name: 'Bait', prof: 'cooking', req: 1, time: 2, in: { meat: 1 }, makes: 4, supply: 'food' },
+  rod: { name: 'Fishing rod', prof: 'carpentry', req: 1, time: 6, in: { plank: 2, line: 1 }, supply: 'timber', slot: 'rod', power: 1 },
+  copper_rod: { name: 'Copper-ringed rod', prof: 'smithing', req: 10, time: 10, in: { copper_bar: 1, plank: 2, line: 2 }, supply: 'goods', slot: 'rod', power: 1.5 },
 
   copper_axe: { name: 'Copper axe', prof: 'smithing', req: 5, time: 8, in: { copper_bar: 2, plank: 1 }, supply: 'goods', slot: 'axe', power: 1.5 },
   copper_pick: { name: 'Copper pickaxe', prof: 'smithing', req: 5, time: 10, in: { copper_bar: 3, leather: 1 }, supply: 'goods', slot: 'pick', power: 1.5 },
@@ -114,6 +126,7 @@ export const RECIPES = {
   iron_knife: { name: 'Iron knife', prof: 'smithing', req: 38, time: 10, in: { iron_bar: 1, leather: 1 }, supply: 'goods', slot: 'knife', power: 2.2, station: 'forge' },
   iron_sword: { name: 'Iron sword', prof: 'smithing', req: 45, time: 16, in: { iron_bar: 3, leather: 1 }, supply: 'goods', slot: 'weapon', power: 16, station: 'forge' },
   mail_armor: { name: 'Mail armour', prof: 'smithing', req: 55, time: 22, in: { iron_bar: 4, leather: 3 }, supply: 'goods', slot: 'armor', power: 0.38, station: 'forge' },
+  iron_rod: { name: 'Iron-reeled rod', prof: 'smithing', req: 42, time: 14, in: { iron_bar: 2, plank: 2, line: 3 }, supply: 'goods', slot: 'rod', power: 2.2, station: 'forge' },
   pack: { name: 'Hauler’s pack', prof: 'leatherworking', req: 35, time: 14, in: { leather: 6, copper_bar: 1 }, supply: 'goods', slot: 'bag', power: 50, station: 'tannery' },
 
   // Vanity: worth a good deal, good for nothing. It shows, to settlers and goblins alike.
@@ -126,16 +139,20 @@ export const RECIPES = {
 export const VANITY = Object.keys(RECIPES).filter((id) => RECIPES[id].slot === 'vanity');
 
 export const ITEMS = {};
-for (const [id, r] of Object.entries(RAW)) ITEMS[id] = { id, name: r.name, supply: r.supply, value: r.swing / r.drop };
+const worth = (id) => {
+  const r = RAW[id], c = RECIPES[id];
+  if (r) return r.swing / r.drop + (r.uses ? worth(r.uses) : 0);
+  return (c.time + Object.entries(c.in).reduce((sum, [k, n]) => sum + worth(k) * n, 0)) / (c.makes ?? 1);
+};
+for (const [id, r] of Object.entries(RAW)) ITEMS[id] = { id, name: r.name, supply: r.supply, value: worth(id) };
 for (const [id, r] of Object.entries(RECIPES)) {
-  // Recipes are listed after everything they use, so one pass is enough.
-  const value = r.time + Object.entries(r.in).reduce((sum, [k, n]) => sum + ITEMS[k].value * n, 0);
+  const value = worth(id);
   ITEMS[id] = { id, name: r.name, supply: r.supply, value, slot: r.slot, power: r.power, heal: r.heal, combat: r.combat };
 }
 for (const [id, s] of Object.entries(SUPPLIES)) s.id = id;
 
 export const SLOTS = {
-  axe: { name: 'Axe', crude: 1 }, pick: { name: 'Pickaxe', crude: 1 }, knife: { name: 'Knife', crude: 1 },
+  axe: { name: 'Axe', crude: 1 }, pick: { name: 'Pickaxe', crude: 1 }, knife: { name: 'Knife', crude: 1 }, rod: { name: 'Rod', crude: 0 },
   weapon: { name: 'Weapon', crude: 6 }, armor: { name: 'Armour', crude: 0 }, bag: { name: 'Bag', crude: 0 }, vanity: { name: 'Vanity', crude: 0 },
 };
 
@@ -154,6 +171,8 @@ export const NODES = [
   { id: 'copper', name: 'Copper vein', gives: 'copper_ore', amount: 9 },
   { id: 'iron', name: 'Iron vein', gives: 'iron_ore', amount: 8 },
   { id: 'herbs', name: 'Herb patch', gives: 'herb', amount: 4 },
+  { id: 'trout', name: 'Shoal of trout', gives: 'trout', amount: 8, water: true },
+  { id: 'pike', name: 'Shoal of pike', gives: 'pike', amount: 5, water: true },
 ];
 
 export const ANIMALS = {

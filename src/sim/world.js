@@ -1,5 +1,5 @@
 // The land: terrain from a seed, what grows on it, and which market holds which tile.
-import { SIZE, REACH_BASE, REACH_BASE_AT, RUIN_BELOW, REACH_PER_ROOT, ROAD_SPEED, WATER_SPEED } from './data.js';
+import { SIZE, REACH_BASE, REACH_BASE_AT, RUIN_BELOW, REACH_PER_ROOT, ROAD_SPEED, WATER_SPEED, CAST } from './data.js';
 
 export const WATER = 0, SAND = 1, GRASS = 2, FOREST = 3, HILL = 4;
 
@@ -46,6 +46,14 @@ export function makeLand(seed) {
     else if (g === GRASS) kind[i] = r < 0.035 ? 1 : r < 0.065 ? 5 : r < 0.075 ? 2 : 0;
     else if (g === HILL) kind[i] = r < 0.16 ? 2 : r < 0.27 ? (copper > 0.45 ? 3 : 0) : r < 0.36 ? (iron > 0.56 ? 4 : 0) : r < 0.385 ? 1 : 0;
   }
+  // Fish keep to where someone on dry land can reach them, the big ones a little further out.
+  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (ground[y * SIZE + x] === WATER) {
+    const r = hash(x, y, seed + 11);
+    if (r > 0.16) continue;
+    let shore = 9;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (inside(x + dx, y + dy) && ground[(y + dy) * SIZE + x + dx] !== WATER) shore = Math.min(shore, Math.hypot(dx, dy));
+    if (r < 0.1 ? shore <= 2.9 : shore >= 2 && shore < CAST - 0.2) kind[y * SIZE + x] = r < 0.1 ? 6 : 7;
+  }
   return { ground, kind, start: findStart(ground, kind) };
 }
 
@@ -54,13 +62,15 @@ function findStart(ground, kind) {
   let best = null, top = -1;
   for (let y = 16; y < SIZE - 16; y += 2) for (let x = 16; x < SIZE - 16; x += 2) {
     if (ground[y * SIZE + x] !== GRASS) continue;
-    const n = [0, 0, 0, 0, 0, 0];
-    let open = 0;
+    const n = Array(8).fill(0);
+    let open = 0, wet = false;
     for (let dy = -15; dy <= 15; dy++) for (let dx = -15; dx <= 15; dx++) {
       const i = (y + dy) * SIZE + x + dx;
       n[kind[i]]++;
       if (Math.abs(dx) < 5 && Math.abs(dy) < 5 && ground[i] === GRASS) open++;
+      if (Math.abs(dx) < 6 && dy > -6 && dy < 4 && ground[i] === WATER) wet = true;   // the square has to stand on something
     }
+    if (wet) continue;
     const score = Math.min(n[1], 90) / 90 + Math.min(n[2], 25) / 25 + Math.min(n[3], 12) / 8 + Math.min(n[5], 14) / 28 + open / 60 - Math.hypot(x - SIZE / 2, y - SIZE / 2) / 40;
     if (score > top) { top = score; best = { x: x + 0.5, y: y + 0.5 }; }
   }
@@ -116,6 +126,19 @@ export function findNode(w, x, y, k, max = 45, skip = null) {
     for (let d = -r + 1; d < r; d++) { look(cx - r, cy + d); look(cx + r, cy + d); }
   }
   return best < 0 ? null : { i: best, x: (best % SIZE) + 0.5, y: Math.floor(best / SIZE) + 0.5, d: top };
+}
+
+// Where to stand to cast at a shoal: where you are, if that will do, or the nearest dry spot.
+const dry = (w, i) => w.ground[i] !== WATER || w.road[i];
+export function castFrom(w, s, i) {
+  const fx = (i % SIZE) + 0.5, fy = Math.floor(i / SIZE) + 0.5, R = Math.ceil(CAST);
+  if (Math.hypot(s.x - fx, s.y - fy) <= CAST && dry(w, at(s.x, s.y))) return { x: s.x, y: s.y };
+  let best = null, top = Infinity;
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+    const x = fx + dx, y = fy + dy, d = Math.hypot(s.x - x, s.y - y);
+    if (Math.hypot(dx, dy) <= CAST - 0.2 && inside(x, y) && dry(w, at(x, y)) && d < top) { top = d; best = { x, y }; }
+  }
+  return best;
 }
 
 // ---------------------------------------------------------------- finding the way

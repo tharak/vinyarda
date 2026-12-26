@@ -5,7 +5,7 @@ import * as D from '../src/sim/data.js';
 import * as S from '../src/sim/sim.js';
 import { dares } from '../src/sim/bots.js';
 import { dailySecond } from '../src/sim/daily.js';
-import { zoneAt, inside, findRoute, ruined, at, WATER } from '../src/sim/world.js';
+import { zoneAt, inside, findRoute, findNode, ruined, at, WATER } from '../src/sim/world.js';
 
 const { ITEMS, DAY } = D;
 // Two settlers with no mind of their own, so that nothing happens unasked.
@@ -229,7 +229,7 @@ test('roads speed everyone up, mounts more, and being hurt puts you back on foot
 
 test('nobody can pave over a living tree or any ore', () => {
   const { w } = pair();
-  w.kind.forEach((k, i) => { if (k && w.left[i]) assert.ok(!S.pavable(w, i)); if (k > 1 && k < 5) { const n = w.left[i]; w.left[i] = 0; assert.ok(!S.pavable(w, i)); w.left[i] = n; } });
+  w.kind.forEach((k, i) => { if (k && k < 6 && w.left[i]) assert.ok(!S.pavable(w, i)); if (k > 1 && k < 5) { const n = w.left[i]; w.left[i] = 0; assert.ok(!S.pavable(w, i)); w.left[i] = n; } });
 });
 
 test('the way round a lake is found, and a road is followed when it is quicker', () => {
@@ -451,8 +451,8 @@ test('a level adds up professions and dread, and only the total can be seen', as
   const { a } = pair();
   assert.equal(S.level(a), 1);
   for (const k of Object.keys(a.skills)) a.skills[k] = 50;
-  assert.equal(S.level(a), 50);
-  a.shadow = 0.5; assert.equal(S.level(a), 50 + D.DREAD / 2);
+  assert.equal(S.level(a), 55);
+  a.shadow = 0.5; assert.equal(S.level(a), 55 + D.DREAD / 2);
   const { describe } = await import('../src/ui/panels.js'), { w, b } = pair();
   b.shadow = 1;
   const card = describe(w, w.settlers[0], { k: 'settler', id: b.id });
@@ -492,7 +492,7 @@ test('a save from before the square moves houses off it and loses none', () => {
   old.v = 4;
   for (const [n, [x, y]] of [[-4, -1], [3, 1], [-3, -3], [7, 2]].entries()) old.buildings.push({ id: 9000 + n, k: 'house', x: m.x + x, y: m.y + y, owner: a.id, market: m.id, look: 1 });
   const l = S.loadWorld(JSON.stringify(old)), far = l.buildings.find((b) => b.id === 9003);
-  assert.equal(l.v, 6); assert.equal(l.buildings.length, old.buildings.length);
+  assert.equal(l.v, 7); assert.equal(l.buildings.length, old.buildings.length);
   assert.deepEqual([far.x, far.y], [m.x + 7, m.y + 2]);
   for (const b of l.buildings) for (const o of Object.values(D.SQUARE)) assert.ok(Math.hypot(m.x + o.x - b.x, m.y + o.y - b.y) >= 1.8, b.id);
   assert.equal(new Set(l.buildings.map((b) => `${b.x},${b.y}`)).size, l.buildings.length);
@@ -568,7 +568,57 @@ test('a save from before piles gives everyone one, and keeps all they own', () =
   const w = S.createWorld(4), old = JSON.parse(S.saveWorld(w));
   old.v = 5; for (const s of old.settlers) { delete s.piles; s.chests = { [old.markets[0].id]: { wood: 3 } }; }
   const l = S.loadWorld(JSON.stringify(old));
-  assert.equal(l.v, 6); assert.equal(spots(l).length, l.settlers.length);
+  assert.equal(l.v, 7); assert.equal(spots(l).length, l.settlers.length);
   assert.ok(l.settlers.every((s) => S.chest(s, l.markets[0]).wood === 3));
   assert.deepEqual(JSON.parse(S.saveWorld(S.loadWorld(S.saveWorld(l)))).settlers.map((s) => s.piles), l.settlers.map((s) => s.piles));
+});
+
+// ---------------------------------------------------------------- fishing
+
+function shoal(w, k) { const n = findNode(w, w.markets[0].x, w.markets[0].y, k, 100); return n.i; }
+const fish = (w, s, i) => S.act(w, s.id, 'gather', { i });
+test('fishing takes a rod, and is done from dry land', () => {
+  const { w, a, run } = pair(), i = shoal(w, 6), before = w.left[i];
+  place(a, (i % D.SIZE) + 8, Math.floor(i / D.SIZE) + 0.5); w.zone.fill(0);
+  no(fish(w, a, i), /rod/);
+  a.eq.rod = 'rod'; ok(fish(w, a, i));
+  for (let n = 0; n < 900 && w.left[i] === before; n++) { a.hp = 100; run(0.1); }
+  assert.ok(a.inv.trout >= 1, 'it caught one'); assert.ok(!S.swimming(w, a), 'without getting wet');
+  assert.ok(Math.hypot((i % D.SIZE) + 0.5 - a.x, Math.floor(i / D.SIZE) + 0.5 - a.y) <= D.CAST + 0.4);
+  for (let n = 0; n < 4000 && w.left[i]; n++) { a.hp = 100; run(0.1); }
+  assert.equal(w.left[i], 0); assert.ok(a.skills.fishing > 1); no(fish(w, a, i), /comes back/);
+  delete a.eq.rod; assert.ok(!a.task || (run(0.2), !a.task), 'and no rod, no fishing');
+});
+
+test('pike need skill and bait, one for each fish', () => {
+  const { w, a, run } = pair(), i = shoal(w, 7); w.zone.fill(0);
+  place(a, (i % D.SIZE) + 6, Math.floor(i / D.SIZE) + 0.5); a.eq.rod = 'iron_rod';
+  no(fish(w, a, i), /Fishing 30/); a.skills.fishing = 60; no(fish(w, a, i), /bait/);
+  a.inv = { bait: 3 }; ok(fish(w, a, i));
+  for (let n = 0; n < 3000 && a.task; n++) { a.hp = 100; run(0.1); }
+  assert.deepEqual(a.inv, { pike: 3 }); assert.match(w.feed.at(-1).text, /out of bait/);
+});
+
+test('a piece of meat makes four bait, and every rod can be made and beats the last', () => {
+  const { w, a, m, run } = pair(); place(a, m.x, m.y + 1);
+  a.inv = { meat: 2 }; ok(S.act(w, a.id, 'craft', { id: 'bait', n: 2 })); run(6); assert.deepEqual(a.inv, { bait: 8 });
+  assert.equal(ITEMS.bait.value * 4, ITEMS.meat.value + 2); assert.equal(ITEMS.pike.value, 8 / 0.4 + ITEMS.bait.value);
+  a.inv = { plank: 2, hide: 1 }; ok(S.act(w, a.id, 'craft', { id: 'line' })); run(3); ok(S.act(w, a.id, 'craft', { id: 'rod' })); run(8);
+  ok(S.act(w, a.id, 'equip', { id: 'rod' })); assert.equal(S.swingTime(a, 'trout'), 6);
+  assert.ok(ITEMS.rod.power < ITEMS.copper_rod.power && ITEMS.copper_rod.power < ITEMS.iron_rod.power);
+});
+
+test('a bridge can be laid over a shoal, and drives the fish away', () => {
+  const { w, a, run } = pair(), i = shoal(w, 6); w.zone.fill(0);
+  place(a, (i % D.SIZE) + 0.5, Math.floor(i / D.SIZE) + 0.5); a.inv = { plank: 4 }; a.paving = true;
+  ok(S.act(w, a.id, 'walk', { dx: 1, dy: 0 })); run(0.2);
+  assert.equal(w.road[i], 1); assert.equal(w.left[i], 0); assert.equal(typeof fish(w, a, i), 'string');
+});
+
+test('a save from before there were fish gets its shoals, full, and settlers who fish', () => {
+  const old = JSON.parse(S.saveWorld(S.createWorld(6)));
+  old.v = 6; for (const s of old.settlers) { delete s.skills.fishing; if (s.mind) s.mind.likes = 'mining'; }
+  const l = S.loadWorld(JSON.stringify(old)); let n = 0;
+  l.kind.forEach((k, i) => { if (k > 5) { n++; assert.equal(l.left[i], D.NODES[k].amount); } });
+  assert.ok(n > 40); assert.ok(l.settlers.every((s) => s.skills.fishing === 1)); assert.ok(l.settlers.filter((s) => s.mind?.likes === 'fishing').length >= 2);
 });

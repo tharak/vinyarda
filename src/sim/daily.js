@@ -49,7 +49,7 @@ function deal(w, s) {
 const amount = (id) => Math.max(1, Math.round(D.DAILY_WORK / ITEMS[id].value));
 function honestQuest(w, s, list) {
   const q = (k, more) => ({ k, got: 0, pay: D.DAILY_PAY, ...more });
-  const raw = pick(w, Object.keys(RAW).filter((id) => s.skills[RAW[id].prof] >= RAW[id].req));
+  const raw = pick(w, Object.keys(RAW).filter((id) => s.skills[RAW[id].prof] >= RAW[id].req && (!RAW[id].tool || S.power(s, RAW[id].tool))));
   const made = pick(w, Object.keys(RECIPES).filter((id) => !RECIPES[id].station && s.skills[RECIPES[id].prof] >= RECIPES[id].req && ITEMS[id].value <= D.DAILY_WORK * 1.5));
   const beast = pick(w, w.camps.length ? ['boar', 'wolf', 'goblin'] : ['boar', 'wolf']);
   const all = [q('gather', { id: raw, want: amount(raw) }), q('craft', { id: made, want: amount(made) }), q('give', { want: D.DAILY_WORK }), q('hunt', { id: beast, want: beast === 'boar' ? 2 : 1 })];
