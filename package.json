@@ -1,0 +1,13 @@
+{
+  "name": "vinyarda",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A settler world with no NPCs: players feed a market, the market makes a city.",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test test/rules.test.js test/world.test.js test/source.test.js",
+    "simulate": "node tools/simulate.mjs"
+  }
+}

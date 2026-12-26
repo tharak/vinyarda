@@ -1,0 +1,617 @@
+// The rules. A world is plain data; step() moves it on and act() is the only way
+// anyone, player or simulated settler, does anything in it. Nothing here knows
+// about the screen, so the same file could run on a server.
+import * as D from './data.js';
+import { rand, pick, between, at, inside, dist, makeLand, reachOf, ruined, heightAt, drawZones, zoneAt, marketOf, findNode, findRoute, groundSpeed, WATER, HILL, FOREST } from './world.js';
+import { think, makeMind } from './bots.js';
+
+const { ITEMS, RAW, RECIPES, SUPPLIES, BUILDINGS, NODES, ANIMALS, SLOTS, DAY, SIZE } = D;
+const NAMES = ['Ada', 'Bram', 'Cato', 'Dilys', 'Emre', 'Fenna', 'Goran', 'Hanae', 'Ilse', 'Jory', 'Kofi', 'Lumi', 'Mirek', 'Nadia', 'Oswin', 'Petra', 'Quill', 'Rosa', 'Sunniva', 'Tomas', 'Uma', 'Viktor', 'Wren', 'Xanthe', 'Yusuf', 'Zelda'];
+const TOWNS = ['Landing', 'Millbrook', 'Harrowgate', 'Eastmere', 'Quarry Hill', 'Fernley', 'Saltmarsh', 'Oxford Bend', 'Highcairn', 'Longmeadow', 'Copperton', 'Wolfden', 'Ashby', 'Thornwick', 'Greywater', 'Foxhollow'];
+
+// ---------------------------------------------------------------- creation
+
+export function createWorld(seed = 1, { settlers = D.SETTLERS, player = true } = {}) {
+  const land = makeLand(seed);
+  const w = {
+    v: 2, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
+    markets: [], buildings: [], settlers: [], animals: [], drops: [], quests: [], listings: [], roads: [],
+    econ: { made: { sales: 0, cityQuests: 0 }, burned: { shop: 0, tax: 0, mounts: 0 }, index: 1, traded: 0, days: [] },
+    feed: [], deaths: 0, clock: 0,
+  };
+  attachLand(w, land);
+  const first = addMarket(w, land.start.x, land.start.y, null);
+  for (const k of Object.keys(SUPPLIES)) first.supplies[k] = 110;
+  for (let n = 0; n < settlers; n++) {
+    const a = rand(w) * 6.28, r = between(w, 1.5, 4);
+    const s = addSettler(w, first.x + Math.cos(a) * r, first.y + Math.sin(a) * r, player && n === 0 ? 'You' : NAMES[(n - 1 + NAMES.length) % NAMES.length], first.id);
+    if (!player || n) s.mind = makeMind(w, n);
+  }
+  refreshZones(w);
+  for (let n = 0; n < 500 && w.animals.length < D.ANIMAL_CAP * 0.8; n++) spawnAnimal(w, true);
+  return w;
+}
+
+function attachLand(w, land) {
+  w.ground = land.ground; w.kind = land.kind; w.start = land.start;
+  w.left = Uint8Array.from(land.kind, (k) => (k ? NODES[k].amount : 0));
+  w.spentAt = new Float32Array(SIZE * SIZE);
+  w.zone = new Uint8Array(SIZE * SIZE);
+  // What people built has cleared the tile for good.
+  w.road = new Uint8Array(SIZE * SIZE);
+  for (const i of w.roads) { w.road[i] = 1; w.kind[i] = 0; w.left[i] = 0; }
+  for (const o of [...w.buildings, ...w.markets]) { w.kind[at(o.x, o.y)] = 0; w.left[at(o.x, o.y)] = 0; }
+}
+
+function addMarket(w, x, y, founder) {
+  const m = { id: w.nextId++, name: TOWNS[w.markets.length % TOWNS.length], x, y, founder, born: w.t, supplies: {}, shelf: {}, given: {}, reach: D.REACH_BASE, look: 0.5, questAt: {}, tiles: 0 };
+  for (const k of Object.keys(SUPPLIES)) m.supplies[k] = 0;
+  w.markets.push(m);
+  w.kind[at(x, y)] = 0; w.left[at(x, y)] = 0;
+  return m;
+}
+
+function addSettler(w, x, y, name, home) {
+  const s = { id: w.nextId++, name, x, y, hp: D.HP, coins: 0, inv: {}, eq: {}, lockers: {}, skills: {}, home, task: null, hurtAt: -99, hitAt: 0, healAt: -99, kills: 0, deaths: 0, dir: 1, moving: false, mount: null, travel: 0, paving: false };
+  for (const p of Object.keys(D.PROFESSIONS)) s.skills[p] = 1;
+  w.settlers.push(s);
+  return s;
+}
+
+// ---------------------------------------------------------------- saving
+
+const pack = (a) => btoa(String.fromCharCode(...a));
+const chunks = (a) => { const out = []; for (let i = 0; i < a.length; i += 6000) out.push(pack(a.subarray(i, i + 6000))); return out; };
+const unpack = (list) => Uint8Array.from(list.flatMap((s) => Array.from(atob(s), (c) => c.charCodeAt(0))));
+
+export function saveWorld(w) {
+  const { ground, kind, zone, road, left, spentAt, start, ...rest } = w;
+  const spent = [];
+  left.forEach((n, i) => { if (kind[i] && !n) spent.push(i, Math.round(spentAt[i])); });
+  return JSON.stringify({ ...rest, left: chunks(left), spent });
+}
+export function loadWorld(text) {
+  const { left, spent, ...rest } = JSON.parse(text);
+  if (rest.v === 1) {   // before roads and mounts, when each city had a steward
+    rest.v = 2; rest.roads = []; rest.econ.burned.mounts = 0;
+    for (const m of rest.markets) delete m.tax;
+    for (const s of rest.settlers) Object.assign(s, { mount: null, travel: 0, paving: false });
+  }
+  if (rest.v !== 2) throw new Error('A save from another version');
+  attachLand(rest, makeLand(rest.seed));
+  rest.left = unpack(left).map((n, i) => (rest.kind[i] ? n : 0));
+  for (let i = 0; i < spent.length; i += 2) rest.spentAt[spent[i]] = spent[i + 1];
+  refreshZones(rest);
+  return rest;
+}
+
+// ---------------------------------------------------------------- small helpers
+
+const byId = (list, id) => list.find((o) => o.id === id);
+export const settler = (w, id) => byId(w.settlers, id);
+export const market = (w, id) => byId(w.markets, id);
+export const count = (bag, id) => bag?.[id] ?? 0;
+export const load = (s) => Object.values(s.inv).reduce((a, b) => a + b, 0);
+export const power = (s, slot) => (s.eq[slot] ? ITEMS[s.eq[slot]].power : SLOTS[slot].crude);
+export const room = (s) => D.CARRY + power(s, 'bag');
+export const locker = (s, m) => (s.lockers[m.id] ??= {});
+export const housesIn = (w, s, m) => w.buildings.filter((b) => b.k === 'house' && b.owner === s.id && b.market === m.id).length;
+export const lockerRoom = (w, s, m) => D.LOCKER + housesIn(w, s, m) * D.HOUSE_ROOM;
+export const lockerLoad = (s, m) => Object.values(s.lockers[m.id] ?? {}).reduce((a, b) => a + b, 0);
+export const carriedValue = (s) => Object.entries(s.inv).reduce((a, [k, n]) => a + ITEMS[k].value * n, 0) + Object.values(s.eq).reduce((a, k) => a + (k ? ITEMS[k].value : 0), 0);
+export const safe = (w, o) => zoneAt(w, o.x, o.y) > 0;
+export const day = (w) => Math.floor(w.t / DAY) + 1;
+export const swimming = (w, s) => w.ground[at(s.x, s.y)] === WATER && !w.road[at(s.x, s.y)];
+export const riding = (w, s) => !!s.mount && !s.paving && s.travel >= D.MOUNT_UP && w.t - s.hurtAt > D.MOUNT_CALM && !swimming(w, s);
+export const speedOf = (w, s) => D.SPEED * (1 - 0.25 * Math.min(1, load(s) / room(s))) * groundSpeed(w, at(s.x, s.y)) * (riding(w, s) ? D.MOUNTS[s.mount].speed : 1) * (s.paving ? D.PAVING_SPEED : 1);
+
+function put(bag, id, n) { bag[id] = (bag[id] ?? 0) + n; if (bag[id] <= 0) delete bag[id]; }
+function moveItems(from, to, id, n) { const q = Math.min(n, count(from, id)); if (q > 0) { put(from, id, -q); put(to, id, q); } return q; }
+
+// At a market you can spend from your pockets and your locker there alike.
+export const holding = (s, m, id) => count(s.inv, id) + (m ? count(s.lockers[m.id], id) : 0);
+function spend(s, m, id, n) { const a = Math.min(n, count(s.inv, id)); put(s.inv, id, -a); if (n > a) put(locker(s, m), id, a - n); }
+function receive(w, s, m, id, n) {   // pockets first, then the locker
+  const a = Math.min(n, Math.max(0, room(s) - load(s)));
+  if (a) put(s.inv, id, a);
+  if (n > a) put(locker(s, m), id, n - a);
+}
+const spaceFor = (w, s, m) => Math.max(0, room(s) - load(s)) + Math.max(0, lockerRoom(w, s, m) - lockerLoad(s, m));
+
+export function marketNear(w, s, range = D.TRADE_RANGE) {
+  let best = null, top = range;
+  for (const m of w.markets) { const d = dist(m, s); if (d <= top) { top = d; best = m; } }
+  return best;
+}
+
+// Whose gifts are holding the city up right now, most first.
+export function board(w, m) {
+  return Object.entries(m.given).filter(([, v]) => v >= 1).map(([id, v]) => ({ id: +id, name: settler(w, +id)?.name ?? '?', v })).sort((a, b) => b.v - a.v);
+}
+
+// Skill gain, in the manner of the old MMOs: hard work teaches, easy work barely does.
+export const gainChance = (skill, req) => (skill >= 100 ? 0 : Math.max(0.04, 1 - Math.max(0, skill - req) / 60));
+function learn(w, s, prof, req) { if (rand(w) < gainChance(s.skills[prof], req)) { s.skills[prof]++; return true; } return false; }
+const skilled = (s, prof) => 1 + (s.skills[prof] - 1) / 200;
+
+export function swingTime(s, id) { const r = RAW[id]; return r.swing / ((r.tool ? power(s, r.tool) : 1) * skilled(s, r.prof)); }
+export function craftTime(s, id) { return RECIPES[id].time / skilled(s, RECIPES[id].prof); }
+
+export function hasStation(w, m, k) { return w.buildings.some((b) => b.k === k && zoneAt(w, b.x, b.y) === w.markets.indexOf(m) + 1); }
+
+export function say(w, text, who = null) { w.feed.push({ t: w.t, text, who }); if (w.feed.length > 60) w.feed.shift(); }
+
+const mint = (w, s, why, n) => { s.coins += n; w.econ.made[why] += n; };
+const burn = (w, why, n) => { w.econ.burned[why] += n; };
+export const circulating = (w) => w.settlers.reduce((a, s) => a + s.coins, 0) + w.quests.reduce((a, q) => a + (q.by ? q.each * (q.want - q.got) : 0), 0);
+
+function gift(w, s, m, id, n) {
+  const v = ITEMS[id].value * n;
+  m.supplies[ITEMS[id].supply] += v;
+  m.given[s.id] = (m.given[s.id] ?? 0) + v;
+}
+
+function refreshZones(w) { for (const m of w.markets) m.reach = reachOf(m); drawZones(w); }
+
+// ---------------------------------------------------------------- commands
+
+// Each command returns null when it is done or started, or a sentence saying why not.
+const need = (w, s) => marketNear(w, s) ?? null;
+const FAR = 'Stand closer to a market.';
+const whole = (n) => Number.isInteger(n) && n > 0;
+
+const ACTS = {
+  stop(w, s) { s.task = null; },
+  walk(w, s, { dx, dy }) { s.task = dx || dy ? { k: 'walk', dx, dy } : null; },
+  go(w, s, { x, y }) { if (!inside(x, y)) return 'That is off the map.'; s.task = { k: 'go', x, y }; },
+  gather(w, s, { i }) {
+    const n = NODES[w.kind[i]];
+    if (!n) return 'There is nothing to gather there.';
+    if (!w.left[i]) return `This ${n.name.toLowerCase()} is spent. It grows back in ${D.REGROW / DAY} days if it lies outside a city.`;
+    const r = RAW[n.gives];
+    if (s.skills[r.prof] < r.req) return `${n.name} needs ${D.PROFESSIONS[r.prof]} ${r.req}. You have ${s.skills[r.prof]}.`;
+    if (load(s) >= room(s)) return 'You cannot carry any more.';
+    s.task = { k: 'gather', i, x: (i % SIZE) + 0.5, y: Math.floor(i / SIZE) + 0.5, reach: 0.9, t: 0 };
+  },
+  hunt(w, s, { id }) {
+    const a = byId(w.animals, id);
+    if (!a) return 'It is gone.';
+    s.task = a.dead ? { k: 'skin', id, reach: 1, t: 0 } : { k: 'fight', id, prey: true, reach: 1.25 };
+  },
+  attack(w, s, { id }) {
+    const o = settler(w, id);
+    if (!o || o === s) return 'They are gone.';
+    if (safe(w, s) || safe(w, o)) return 'Nobody can fight inside a city’s zone.';
+    s.task = { k: 'fight', id, prey: false, reach: 1.25 };
+  },
+  loot(w, s, { id }) { const b = byId(w.drops, id); if (!b) return 'It is gone.'; s.task = { k: 'loot', id, x: b.x, y: b.y, reach: 1 }; },
+  craft(w, s, { id, n = 1 }) {
+    const r = RECIPES[id], m = need(w, s);
+    if (!r) return 'There is no such recipe.';
+    if (!m) return 'Craft beside a market.';
+    if (s.skills[r.prof] < r.req) return `${r.name} needs ${D.PROFESSIONS[r.prof]} ${r.req}. You have ${s.skills[r.prof]}.`;
+    if (r.station && !hasStation(w, m, r.station)) return `${m.name} has no working ${BUILDINGS[r.station].name.toLowerCase()}.`;
+    for (const [k, q] of Object.entries(r.in)) if (holding(s, m, k) < q) return `You need ${q} ${ITEMS[k].name.toLowerCase()}.`;
+    s.task = { k: 'craft', id, n, t: 0, m: m.id };
+  },
+  build(w, s, { k, x, y }) {
+    const why = cannotBuild(w, s, k, x, y);
+    if (why) return why;
+    s.task = { k: 'build', b: k, x, y, reach: 1.8, t: 0 };
+  },
+  equip(w, s, { id }) {
+    const slot = ITEMS[id]?.slot, m = need(w, s);
+    if (!slot) return 'You cannot wear that.';
+    if (holding(s, m, id) < 1) return 'You do not have one.';
+    const old = s.eq[slot];
+    spend(s, m, id, 1);
+    s.eq[slot] = id;
+    if (old) put(s.inv, old, 1);
+  },
+  unequip(w, s, { slot }) { const id = s.eq[slot]; if (!id) return 'Nothing is there.'; delete s.eq[slot]; put(s.inv, id, 1); },
+  use(w, s, { id }) {
+    const it = ITEMS[id];
+    if (!it?.heal) return 'You cannot use that.';
+    if (!count(s.inv, id)) return 'You are not carrying one.';
+    if (s.hp >= D.HP) return 'You are not hurt.';
+    if (!it.combat && w.t - s.hurtAt < 6) return 'You cannot eat while under attack. A salve would work.';
+    if (w.t - s.healAt < 8) return 'Give the last one a moment.';
+    put(s.inv, id, -1); s.hp = Math.min(D.HP, s.hp + it.heal); s.healAt = w.t;
+  },
+
+  // Trade with the market itself: 1x in, 10x out. This is where coins begin and end.
+  sell(w, s, { id, n }) {
+    const m = need(w, s);
+    if (!m) return FAR;
+    if (!whole(n) || holding(s, m, id) < n) return 'You do not have that many.';
+    spend(s, m, id, n); put(m.shelf, id, n); mint(w, s, 'sales', ITEMS[id].value * n);
+  },
+  buy(w, s, { id, n }) {
+    const m = need(w, s), cost = D.bandHigh(id) * n;
+    if (!m) return FAR;
+    if (!whole(n) || count(m.shelf, id) < n) return 'The market has none left.';
+    if (s.coins < cost) return 'You cannot afford that.';
+    if (spaceFor(w, s, m) < n) return 'You have no room for that.';
+    s.coins -= cost; burn(w, 'shop', cost); put(m.shelf, id, -n); receive(w, s, m, id, n);
+  },
+  give(w, s, { id, n }) {
+    const m = need(w, s);
+    if (!m) return FAR;
+    if (!whole(n) || holding(s, m, id) < n) return 'You do not have that many.';
+    spend(s, m, id, n); gift(w, s, m, id, n);
+  },
+
+  // Trade between settlers, always inside the market's band.
+  list(w, s, { id, n, price }) {
+    const m = need(w, s);
+    if (!m) return FAR;
+    if (!whole(n) || holding(s, m, id) < n) return 'You do not have that many.';
+    if (!(price >= D.bandLow(id) && price <= D.bandHigh(id))) return `The price must be from ${D.bandLow(id)} to ${D.bandHigh(id)}.`;
+    if (w.listings.filter((l) => l.by === s.id).length >= 12) return 'You already have 12 offers up.';
+    spend(s, m, id, n);
+    w.listings.push({ id: w.nextId++, m: m.id, by: s.id, item: id, n, price: Math.round(price * 10) / 10, ends: w.t + D.LISTING_LIFE });
+  },
+  take(w, s, { offer, n }) {
+    const l = byId(w.listings, offer), m = need(w, s);
+    if (!l) return 'That offer is gone.';
+    if (!m || m.id !== l.m) return `That offer is at ${market(w, l.m).name}.`;
+    if (!whole(n) || n > l.n) return 'There are not that many.';
+    const cost = l.price * n;
+    if (l.by !== s.id) {
+      if (s.coins < cost) return 'You cannot afford that.';
+      if (spaceFor(w, s, m) < n) return 'You have no room for that.';
+      const tax = cost * D.TAX, seller = settler(w, l.by);
+      s.coins -= cost; seller.coins += cost - tax;
+      burn(w, 'tax', tax);
+      const mult = l.price / ITEMS[l.item].value, weight = Math.min(0.2, cost / 2000);
+      w.econ.index += (mult - w.econ.index) * weight; w.econ.traded += cost;
+      if (seller.mind) seller.mind.sold[l.item] = (seller.mind.sold[l.item] ?? 0) + n;
+      else say(w, `${s.name} bought ${n} ${ITEMS[l.item].name.toLowerCase()} from you for ${Math.round(cost - tax)} coins.`, seller.id);
+    }
+    l.n -= n; receive(w, s, m, l.item, n);
+    if (!l.n) w.listings.splice(w.listings.indexOf(l), 1);
+  },
+
+  // Quests. The reward leaves the poster's purse at once, so it is always there to pay.
+  post(w, s, { id, n, each }) {
+    const m = need(w, s);
+    if (!m) return FAR;
+    if (!ITEMS[id] || !whole(n)) return 'Ask for at least one.';
+    if (!(each >= D.bandLow(id) && each <= D.bandHigh(id))) return `The reward must be from ${D.bandLow(id)} to ${D.bandHigh(id)} for each.`;
+    if (s.coins < each * n) return `That needs ${Math.ceil(each * n)} coins set aside.`;
+    if (w.quests.filter((q) => q.by === s.id).length >= 5) return 'You already have five quests up.';
+    s.coins -= each * n;
+    w.quests.push({ id: w.nextId++, m: m.id, by: s.id, item: id, want: n, got: 0, each, ends: w.t + D.QUEST_LIFE });
+  },
+  deliver(w, s, { quest, n }) {
+    const q = byId(w.quests, quest), m = need(w, s);
+    if (!q) return 'That quest is over.';
+    if (!m || m.id !== q.m) return `Deliver this at ${market(w, q.m).name}.`;
+    if (q.by === s.id) return 'This is your own quest.';
+    if (!whole(n) || holding(s, m, q.item) < n) return 'You do not have that many.';
+    n = Math.min(n, q.want - q.got);
+    spend(s, m, q.item, n); q.got += n;
+    if (q.by) {
+      const o = settler(w, q.by);
+      s.coins += q.each * n; put(locker(o, m), q.item, n);
+      if (!o.mind) say(w, `${s.name} delivered ${n} ${ITEMS[q.item].name.toLowerCase()} for your quest at ${m.name}.`, o.id);
+    } else { mint(w, s, 'cityQuests', q.each * n); gift(w, s, m, q.item, n); }
+    if (q.got >= q.want) { w.quests.splice(w.quests.indexOf(q), 1); if (!q.by) m.questAt[ITEMS[q.item].supply] = w.t + 90; }
+  },
+  cancel(w, s, { quest, offer }) {
+    const q = byId(w.quests, quest), l = byId(w.listings, offer);
+    if (q?.by === s.id) endQuest(w, q);
+    else if (l?.by === s.id) endListing(w, l);
+    else return 'That is not yours.';
+  },
+
+  stow(w, s, { id, n }) {
+    const m = need(w, s);
+    if (!m) return FAR;
+    const free = lockerRoom(w, s, m) - lockerLoad(s, m);
+    if (free <= 0) return 'Your locker here is full. A house gives you more room.';
+    moveItems(s.inv, locker(s, m), id, Math.min(n, free));
+  },
+  fetch(w, s, { id, n }) {
+    const m = need(w, s);
+    if (!m) return FAR;
+    const free = room(s) - load(s);
+    if (free <= 0) return 'You cannot carry any more.';
+    moveItems(locker(s, m), s.inv, id, Math.min(n, free));
+  },
+  settle(w, s) { const m = need(w, s); if (!m) return FAR; s.home = m.id; },
+  mount(w, s, { id }) {
+    const m = need(w, s), b = Object.hasOwn(D.MOUNTS, id) && D.MOUNTS[id];
+    if (!b) return 'There is no such mount.';
+    if (!m) return FAR;
+    if (ruined(m)) return `${m.name} is a ruin. Only a living city keeps stables.`;
+    if (s.mount && D.MOUNTS[s.mount].speed >= b.speed) return 'You already have one as fast.';
+    if (s.coins < b.price) return 'You cannot afford that.';
+    s.coins -= b.price; burn(w, 'mounts', b.price); s.mount = id;
+    say(w, `${s.name} bought a ${b.name.toLowerCase()} in ${m.name}.`, s.id);
+  },
+  // While paving is on, every tile you walk over becomes road.
+  pave(w, s, { on }) {
+    if (on && !count(s.inv, 'block') && !count(s.inv, 'plank')) return 'Carry stone blocks to lay a road, and planks to cross water.';
+    s.paving = !!on;
+  },
+};
+
+export function act(w, id, name, args = {}) {
+  const s = settler(w, id);
+  return s && Object.hasOwn(ACTS, name) ? ACTS[name](w, s, args) ?? null : 'You cannot do that.';
+}
+
+function endQuest(w, q) { w.quests.splice(w.quests.indexOf(q), 1); if (q.by) settler(w, q.by).coins += q.each * (q.want - q.got); }
+function endListing(w, l) { w.listings.splice(w.listings.indexOf(l), 1); put(locker(settler(w, l.by), market(w, l.m)), l.item, l.n); }
+
+// Why this cannot be built here, or null if it can.
+export function cannotBuild(w, s, k, x, y) {
+  const b = BUILDINGS[k], m = need(w, s);
+  if (!b) return 'There is no such building.';
+  if (!inside(x, y)) return 'That is off the map.';
+  if (w.ground[at(x, y)] === WATER) return 'You cannot build on water.';
+  const here = marketOf(w, x, y);
+  if (k === 'market') {
+    for (const o of w.markets) if (heightAt(o, x, y) > -D.FOUND_MARGIN) return `Too close to ${o.name}. Its reach, plus ${D.FOUND_MARGIN} tiles, blocks new markets.`;
+    if (w.markets.length >= 40) return 'The world has all the markets it can hold.';
+  } else {
+    if (!here) return `A ${b.name.toLowerCase()} must stand inside a city’s zone.`;
+    if (dist(here, { x, y }) < 2.6) return 'Leave the market square clear.';
+  }
+  if (w.kind[at(x, y)] && w.left[at(x, y)]) return `Clear the ${NODES[w.kind[at(x, y)]].name.toLowerCase()} first.`;
+  if (w.road[at(x, y)]) return 'There is a road here.';
+  if (w.buildings.some((o) => Math.abs(o.x - x) < 2 && Math.abs(o.y - y) < 2)) return 'Too close to another building.';
+  // Materials come from your pockets, or from your locker in that city. A new market has only your pockets.
+  for (const [i, q] of Object.entries(b.in)) if (holding(s, k === 'market' ? null : m ?? here, i) < q) return `You need ${q} ${ITEMS[i].name.toLowerCase()}.`;
+  return null;
+}
+
+// ---------------------------------------------------------------- time
+
+export function step(w, dt = 0.1) {
+  w.t += dt;
+  for (const s of w.settlers) {
+    if (s.mind && w.t >= s.mind.next) { s.mind.next = w.t + 0.4 + rand(w) * 0.3; think(w, s, act); }
+    stepSettler(w, s, dt);
+  }
+  for (const a of w.animals) stepAnimal(w, a, dt);
+  w.animals = w.animals.filter((a) => !a.dead || (a.left > 0 && w.t < a.gone));
+  w.drops = w.drops.filter((d) => w.t < d.gone && Object.keys(d.inv).length);
+  w.clock += dt;
+  if (w.clock >= 1) { w.clock -= 1; everySecond(w); }
+}
+
+function toward(w, o, x, y, d) {
+  const dx = x - o.x, dy = y - o.y, l = Math.hypot(dx, dy);
+  if (l < 1e-6) return;
+  if (Math.abs(dx) > 0.05) o.dir = Math.sign(dx);
+  const k = Math.min(1, d / l);
+  o.x = Math.max(0.3, Math.min(SIZE - 0.3, o.x + dx * k)); o.y = Math.max(0.3, Math.min(SIZE - 0.3, o.y + dy * k));
+}
+
+function stepSettler(w, s, dt) {
+  const T = s.task;
+  if (!s.moving) s.travel = 0;   // stood still for the whole of the last step
+  s.moving = false;
+  if (w.t - s.hurtAt > 8 && s.hp < D.HP) s.hp = Math.min(D.HP, s.hp + dt * (safe(w, s) ? 2 : 0.8));
+  if (!T) return;
+  const pace = speedOf(w, s) * dt;
+  if (T.k === 'walk') { s.moving = true; s.travel += dt; if (s.paving) pave(w, s); const l = Math.hypot(T.dx, T.dy); return toward(w, s, s.x + (T.dx / l) * 9, s.y + (T.dy / l) * 9, pace); }
+
+  const mark = T.k === 'fight' ? byId(T.prey ? w.animals : w.settlers, T.id) : T.k === 'skin' ? byId(w.animals, T.id) : null;
+  if (T.k === 'fight' || T.k === 'skin') { if (!mark) { s.task = null; return; } T.x = mark.x; T.y = mark.y; }
+  if (T.x !== undefined && Math.hypot(T.x - s.x, T.y - s.y) > (T.reach ?? 0.1)) {
+    s.moving = true; s.travel += dt;
+    if (s.paving) pave(w, s);
+    if (mark) return toward(w, s, T.x, T.y, pace);
+    T.via ??= findRoute(w, s.x, s.y, T.x, T.y);
+    while (T.via.length && Math.hypot(T.via[0].x - s.x, T.via[0].y - s.y) < 0.35) T.via.shift();
+    const p = T.via[0] ?? T;
+    return toward(w, s, p.x, p.y, pace);
+  }
+
+  switch (T.k) {
+    case 'go': s.task = null; break;
+    case 'gather': {
+      const k = w.kind[T.i], id = NODES[k].gives, r = RAW[id];
+      if (!w.left[T.i]) { nextNode(w, s, k); break; }
+      if (load(s) >= room(s)) { s.task = null; break; }
+      if ((T.t += dt) < swingTime(s, id)) break;
+      T.t = 0;
+      if (rand(w) < r.drop) { put(s.inv, id, 1); w.left[T.i]--; s.got = { id, t: w.t }; if (!w.left[T.i]) w.spentAt[T.i] = w.t; }
+      learn(w, s, r.prof, r.req);
+      break;
+    }
+    case 'skin': {
+      if (load(s) >= room(s)) { s.task = null; break; }
+      if ((T.t += dt) < swingTime(s, 'hide')) break;
+      T.t = 0; mark.left--;
+      const id = rand(w) < 0.5 ? 'hide' : 'meat';
+      put(s.inv, id, 1); s.got = { id, t: w.t }; learn(w, s, 'skinning', 1);
+      if (mark.left <= 0) s.task = null;
+      break;
+    }
+    case 'fight': {
+      if (T.prey && mark.dead) { s.task = { k: 'skin', id: T.id, reach: 1, t: 0 }; break; }
+      if (!T.prey && (safe(w, s) || safe(w, mark))) { s.task = null; break; }
+      if (w.t - s.hitAt < 1) break;
+      s.hitAt = w.t;
+      const dmg = power(s, 'weapon') * between(w, 0.8, 1.2);
+      if (T.prey) hurtAnimal(w, mark, dmg, s); else hurtSettler(w, mark, dmg, s);
+      break;
+    }
+    case 'loot': {
+      const b = byId(w.drops, T.id);
+      if (b) for (const id of Object.keys(b.inv).sort((p, q) => ITEMS[q].value - ITEMS[p].value)) moveItems(b.inv, s.inv, id, room(s) - load(s));
+      s.task = null;
+      break;
+    }
+    case 'craft': {
+      const r = RECIPES[T.id], m = market(w, T.m);
+      if (dist(s, m) > D.TRADE_RANGE + 0.5 || Object.entries(r.in).some(([k, q]) => holding(s, m, k) < q)) { s.task = null; break; }
+      if ((T.t += dt) < craftTime(s, T.id)) break;
+      T.t = 0;
+      for (const [k, q] of Object.entries(r.in)) spend(s, m, k, q);
+      receive(w, s, m, T.id, 1); s.got = { id: T.id, t: w.t }; learn(w, s, r.prof, r.req);
+      if (--T.n <= 0) s.task = null;
+      break;
+    }
+    case 'build': {
+      if ((T.t += dt) < BUILDINGS[T.b].time) break;
+      s.task = null;
+      if (!cannotBuild(w, s, T.b, T.x, T.y)) finishBuilding(w, s, T.b, T.x, T.y);
+      break;
+    }
+  }
+}
+
+// Lay the tile underfoot, if there is something to lay it with. Roads go around rocks,
+// veins and living plants, so nobody can pave over a resource.
+export const pavable = (w, i) => !w.road[i] && !w.left[i] && (!w.kind[i] || w.kind[i] === 1 || w.kind[i] === 5);
+function pave(w, s) {
+  const i = at(s.x, s.y);
+  if (!pavable(w, i)) return;
+  const wet = w.ground[i] === WATER, [[id, n]] = Object.entries(wet ? D.ROAD.water : D.ROAD.land);
+  if (count(s.inv, id) < n) {
+    s.paving = false;
+    if (!s.mind) { s.task = null; say(w, `The road stops here: you are out of ${ITEMS[id].name.toLowerCase()}s.`, s.id); }
+    return;
+  }
+  put(s.inv, id, -n); w.road[i] = 1; w.roads.push(i); w.kind[i] = 0;
+}
+
+function finishBuilding(w, s, k, x, y) {
+  const here = marketOf(w, x, y);
+  for (const [i, q] of Object.entries(BUILDINGS[k].in)) spend(s, k === 'market' ? null : marketNear(w, s) ?? here, i, q);
+  const i = at(x, y);
+  w.kind[i] = 0;
+  if (k === 'market') {
+    const m = addMarket(w, x, y, s.id);
+    for (const [id, q] of Object.entries(BUILDINGS.market.in)) gift(w, s, m, id, q * 0.5);
+    s.home = m.id; refreshZones(w);
+    say(w, `${s.name} founded ${m.name}.`, s.id);
+  } else {
+    w.buildings.push({ id: w.nextId++, k, x, y, owner: s.id, market: here.id, look: 1, born: w.t });
+    if (k !== 'house' || !s.mind) say(w, `${s.name} built a ${BUILDINGS[k].name.toLowerCase()} in ${here.name}.`, s.id);
+  }
+}
+
+// Carry on with the next node of the same kind, if one is close.
+function nextNode(w, s, k) {
+  s.task = null;
+  const n = s.mind ? null : findNode(w, s.x, s.y, k, 7);
+  if (n) act(w, s.id, 'gather', { i: n.i });
+}
+
+function hurtSettler(w, s, dmg, from) {
+  if (safe(w, s)) return;
+  s.hp -= dmg * (1 - power(s, 'armor')); s.hurtAt = w.t; s.foe = { id: from.id, prey: !!from.k, t: w.t };
+  if (!s.mind && !s.task) act(w, s.id, from.k ? 'hunt' : 'attack', { id: from.id });
+  if (s.hp <= 0) die(w, s, from);
+}
+
+// Extraction rules: whatever you carried or wore stays where you fell, for anyone.
+function die(w, s, from) {
+  const inv = { ...s.inv };
+  for (const id of Object.values(s.eq)) if (id) put(inv, id, 1);
+  if (Object.keys(inv).length) w.drops.push({ id: w.nextId++, x: s.x, y: s.y, inv, of: s.name, gone: w.t + D.BAG_LIFE });
+  // You wake at home or, if home is a ruin, in the nearest city that can still protect you.
+  const alive = w.markets.filter((m) => !ruined(m)).sort((a, b) => dist(a, s) - dist(b, s));
+  let h = market(w, s.home) ?? w.markets[0];
+  if (ruined(h)) h = alive[0] ?? h;
+  const by = from.k ? `a ${ANIMALS[from.k].name.toLowerCase()}` : from.name;
+  if (!from.k) { from.kills++; from.task = null; }
+  if (!s.mind) say(w, `You were killed by ${by}. Everything you carried and wore is where you fell.`, s.id);
+  else if (!from.k) say(w, `${from.name} robbed and killed ${s.name}.`);
+  s.fell = { x: s.x, y: s.y, t: w.t };
+  Object.assign(s, { inv: {}, eq: {}, hp: D.HP, task: null, paving: false, x: h.x + between(w, -2, 2), y: h.y + 1.5, deaths: s.deaths + 1 });
+  if (s.mind) { s.mind.trip = null; s.mind.next = w.t + 5; }
+  w.deaths++;
+}
+
+// ---------------------------------------------------------------- wildlife
+
+function spawnAnimal(w, first = false) {
+  if (w.animals.length >= D.ANIMAL_CAP) return;
+  const x = between(w, 2, SIZE - 2), y = between(w, 2, SIZE - 2), g = w.ground[at(x, y)];
+  if (g < 2) return;
+  // Wildlife keeps clear of cities and of people, and breeds where there is some left.
+  for (const m of w.markets) if (Math.hypot(m.x - x, m.y - y) < m.reach + 2) return;
+  if (!first) {
+    if (w.settlers.some((s) => Math.hypot(s.x - x, s.y - y) < 10)) return;
+    const near = w.animals.filter((a) => !a.dead && Math.hypot(a.x - x, a.y - y) < 14).length;
+    if (near > 7 || rand(w) > 0.3 + near * 0.2) return;
+  }
+  const away = Math.hypot(w.start.x - x, w.start.y - y), r = rand(w);
+  const k = r < (g === FOREST || g === HILL ? 0.34 : 0.12) && away > 22 ? 'wolf' : r < 0.6 ? 'deer' : r < 0.8 ? 'boar' : 'deer';
+  w.animals.push({ id: w.nextId++, k, x, y, hp: ANIMALS[k].hp, dir: 1, until: 0, tx: x, ty: y, foe: null, hitAt: 0 });
+}
+
+function hurtAnimal(w, a, dmg, s) {
+  a.hp -= dmg; a.hurtAt = w.t;
+  if (ANIMALS[a.k].temper === 'flees') flee(w, a, s); else a.foe = s.id;
+  if (a.hp <= 0) { a.dead = true; a.left = ANIMALS[a.k].swings; a.gone = w.t + 150; }
+}
+function flee(w, a, s) { const l = Math.hypot(a.x - s.x, a.y - s.y) || 1; a.tx = a.x + ((a.x - s.x) / l) * 6 + between(w, -2, 2); a.ty = a.y + ((a.y - s.y) / l) * 6 + between(w, -2, 2); a.until = w.t + 2; a.run = true; }
+
+function stepAnimal(w, a, dt) {
+  if (a.dead) return;
+  const K = ANIMALS[a.k];
+  if (a.foe) {
+    const s = settler(w, a.foe), d = s ? dist(a, s) : 99;
+    if (!s || d > 11 || safe(w, s)) a.foe = null;
+    else if (d > 1) return toward(w, a, s.x, s.y, K.speed * dt);
+    else { if (w.t - a.hitAt > 1.2) { a.hitAt = w.t; hurtSettler(w, s, K.dmg * between(w, 0.7, 1.3), a); } return; }
+  }
+  if (w.t >= a.until) {
+    a.run = false; a.until = w.t + between(w, 1.5, 5);
+    const near = K.sight && w.settlers.find((s) => dist(s, a) < K.sight && !safe(w, s));
+    if (near && K.temper === 'flees') flee(w, a, near);
+    else if (near && K.temper === 'attacks') { a.foe = near.id; return; }
+    else {
+      a.tx = a.x + between(w, -3, 3); a.ty = a.y + between(w, -3, 3);
+      const m = w.markets.find((o) => dist(o, a) < o.reach + 1);
+      if (m) { a.tx = a.x + (a.x - m.x); a.ty = a.y + (a.y - m.y); }
+    }
+    if (!inside(a.tx, a.ty) || w.ground[at(a.tx, a.ty)] === WATER) { a.tx = a.x; a.ty = a.y; }
+  }
+  toward(w, a, a.tx, a.ty, (a.run ? K.speed : 0.7) * dt);
+}
+
+// ---------------------------------------------------------------- once a second
+
+function everySecond(w) {
+  const keep = Math.exp(-D.UPKEEP_PER_DAY / DAY);
+  for (const m of w.markets) {
+    for (const k in m.supplies) m.supplies[k] *= keep;
+    for (const k in m.given) { m.given[k] *= keep; if (m.given[k] < 0.5) delete m.given[k]; }
+  }
+  refreshZones(w);
+  for (const m of w.markets) { const goal = Math.max(0, Math.min(1, (m.reach - D.REACH_BASE) / 5)); m.look += (goal - m.look) / 60; cityQuests(w, m); }
+  // Buildings outside a zone fall into neglect. Taken back in, they are soon put right.
+  for (const b of w.buildings) b.look = Math.max(0, Math.min(1, b.look + (zoneAt(w, b.x, b.y) ? 1 / 60 : -1 / 400)));
+  for (const q of [...w.quests]) if (w.t > q.ends) endQuest(w, q);
+  for (const l of [...w.listings]) if (w.t > l.ends) endListing(w, l);
+  // Nothing grows back inside a city.
+  for (let n = 0; n < 160; n++) {
+    const i = Math.floor(rand(w) * SIZE * SIZE);
+    if (w.kind[i] && !w.left[i] && !w.zone[i] && w.t - w.spentAt[i] > D.REGROW) w.left[i] = NODES[w.kind[i]].amount;
+  }
+  spawnAnimal(w);
+  if (Math.floor(w.t / DAY) >= w.econ.days.length) w.econ.days.push(summary(w));
+}
+
+// The city asks for whatever it is shortest of, and pays the base price in new coins.
+function cityQuests(w, m) {
+  if (w.quests.filter((q) => q.m === m.id && !q.by).length >= 2) return;
+  const [k] = Object.entries(m.supplies).filter(([k]) => w.t > (m.questAt[k] ?? 0) && !w.quests.some((q) => q.m === m.id && !q.by && ITEMS[q.item].supply === k)).sort((a, b) => a[1] - b[1])[0] ?? [];
+  if (!k) return;
+  const item = pick(w, SUPPLIES[k].raw);
+  w.quests.push({ id: w.nextId++, m: m.id, by: 0, item, want: Math.ceil(100 / ITEMS[item].value), got: 0, each: ITEMS[item].value, ends: w.t + D.QUEST_LIFE });
+}
+
+function summary(w) {
+  const { made, burned, index, traded } = w.econ;
+  return { coins: Math.round(circulating(w)), made: Math.round(made.sales + made.cityQuests), burned: Math.round(burned.shop + burned.tax + burned.mounts), index: +index.toFixed(2), traded: Math.round(traded), markets: w.markets.length, reach: w.markets.map((m) => +m.reach.toFixed(1)), roads: w.roads.length, houses: w.buildings.filter((b) => b.k === 'house').length, deaths: w.deaths };
+}

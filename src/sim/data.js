@@ -1,0 +1,137 @@
+// Every number that shapes the game. Change balance here.
+// One coin is one second of work with crude tools.
+
+export const DAY = 600;            // seconds in a game day
+export const SIZE = 120;           // the world is SIZE x SIZE tiles
+export const SETTLERS = 24;        // the player and 23 simulated settlers
+export const MARKUP = 10;          // the market sells at 10x what it pays
+
+// Reach of a market, in tiles. Each supply has diminishing returns, so a city
+// fed on a single resource stays small.
+export const REACH_BASE = 4;       // what any living market has...
+export const REACH_BASE_AT = 60;   // ...once its supplies are worth this much in all
+export const RUIN_BELOW = 10;      // with less than this it is a ruin, and has no zone
+export const REACH_PER_ROOT = 0.13;
+export const UPKEEP_PER_DAY = 1;   // supplies fall by a factor of e^-1 (63%) each day
+export const FOUND_MARGIN = 6;     // a new market must stand this far beyond every zone
+export const TAX = 0.05;            // of each sale between settlers. These coins are destroyed
+
+export const TRADE_RANGE = 3.5;    // tiles from a market at which you can trade
+export const QUEST_LIFE = 1.5 * DAY;
+export const LISTING_LIFE = 3 * DAY;
+export const BAG_LIFE = 300;       // dropped belongings last this many seconds
+export const REGROW = 3 * DAY;     // a spent tree or vein, outside every zone
+
+export const CARRY = 30;           // items, before any bag
+export const LOCKER = 80;          // items a market keeps safe for you
+export const HOUSE_ROOM = 200;     // more room for each house you own there
+
+export const SPEED = 4;            // tiles a second, empty-handed
+export const HP = 100;
+
+// Roads are laid a tile at a time by walking. Over water they become a bridge.
+export const ROAD_SPEED = 1.5;
+export const WATER_SPEED = 0.35;
+export const ROAD = { land: { block: 1 }, water: { plank: 2 } };
+export const PAVING_SPEED = 0.4;
+
+// Mounts are bought from a market for good, and those coins are destroyed. You ride
+// on your own after a moment's travel, and get down to work, fight or swim.
+export const MOUNTS = {
+  horse: { name: 'Riding horse', speed: 1.6, price: 5000 },
+  courser: { name: 'Swift courser', speed: 2, price: 50000 },
+};
+export const MOUNT_UP = 1.5;       // seconds of steady travel before you are in the saddle
+export const MOUNT_CALM = 6;       // seconds since you were last hurt
+
+export const SUPPLIES = {
+  timber: { name: 'Timber', raw: ['wood'] },
+  stone: { name: 'Stone', raw: ['stone'] },
+  food: { name: 'Food', raw: ['meat', 'herb'] },
+  goods: { name: 'Metal and hides', raw: ['copper_ore', 'hide'] },
+};
+
+export const PROFESSIONS = {
+  woodcutting: 'Woodcutting', mining: 'Mining', herbalism: 'Herbalism', skinning: 'Skinning',
+  carpentry: 'Carpentry', masonry: 'Masonry', smithing: 'Blacksmithing',
+  leatherworking: 'Leatherworking', cooking: 'Cooking', alchemy: 'Alchemy',
+};
+
+// Raw resources. value = swing / drop, the average seconds to get one.
+export const RAW = {
+  wood: { name: 'Wood', swing: 4, drop: 1, prof: 'woodcutting', req: 1, tool: 'axe', supply: 'timber' },
+  stone: { name: 'Stone', swing: 5, drop: 1, prof: 'mining', req: 1, tool: 'pick', supply: 'stone' },
+  copper_ore: { name: 'Copper ore', swing: 5, drop: 0.5, prof: 'mining', req: 1, tool: 'pick', supply: 'goods' },
+  iron_ore: { name: 'Iron ore', swing: 6, drop: 0.3, prof: 'mining', req: 30, tool: 'pick', supply: 'goods' },
+  herb: { name: 'Herbs', swing: 3, drop: 0.5, prof: 'herbalism', req: 1, tool: null, supply: 'food' },
+  hide: { name: 'Hide', swing: 4, drop: 0.5, prof: 'skinning', req: 1, tool: 'knife', supply: 'goods' },
+  meat: { name: 'Meat', swing: 4, drop: 0.5, prof: 'skinning', req: 1, tool: 'knife', supply: 'food' },
+};
+
+// Crafted items. value = what goes in + the seconds it takes.
+export const RECIPES = {
+  plank: { name: 'Plank', prof: 'carpentry', req: 1, time: 2, in: { wood: 2 }, supply: 'timber' },
+  block: { name: 'Stone block', prof: 'masonry', req: 1, time: 3, in: { stone: 2 }, supply: 'stone' },
+  copper_bar: { name: 'Copper bar', prof: 'smithing', req: 1, time: 3, in: { copper_ore: 2, wood: 1 }, supply: 'goods' },
+  leather: { name: 'Leather', prof: 'leatherworking', req: 1, time: 3, in: { hide: 2 }, supply: 'goods' },
+  cooked_meat: { name: 'Cooked meat', prof: 'cooking', req: 1, time: 3, in: { meat: 1, wood: 1 }, supply: 'food', heal: 35 },
+  stew: { name: 'Stew', prof: 'cooking', req: 25, time: 5, in: { meat: 2, herb: 2 }, supply: 'food', heal: 75 },
+  salve: { name: 'Healing salve', prof: 'alchemy', req: 1, time: 3, in: { herb: 3 }, supply: 'food', heal: 45, combat: true },
+
+  copper_axe: { name: 'Copper axe', prof: 'smithing', req: 5, time: 8, in: { copper_bar: 2, plank: 1 }, supply: 'goods', slot: 'axe', power: 1.5 },
+  copper_pick: { name: 'Copper pickaxe', prof: 'smithing', req: 5, time: 10, in: { copper_bar: 3, leather: 1 }, supply: 'goods', slot: 'pick', power: 1.5 },
+  copper_knife: { name: 'Copper knife', prof: 'smithing', req: 3, time: 6, in: { copper_bar: 1, leather: 1 }, supply: 'goods', slot: 'knife', power: 1.5 },
+  copper_sword: { name: 'Copper sword', prof: 'smithing', req: 12, time: 12, in: { copper_bar: 3, leather: 1 }, supply: 'goods', slot: 'weapon', power: 10 },
+  bag: { name: 'Leather bag', prof: 'leatherworking', req: 8, time: 8, in: { leather: 3 }, supply: 'goods', slot: 'bag', power: 20 },
+  leather_armor: { name: 'Leather armour', prof: 'leatherworking', req: 15, time: 15, in: { leather: 5 }, supply: 'goods', slot: 'armor', power: 0.2 },
+
+  iron_bar: { name: 'Iron bar', prof: 'smithing', req: 30, time: 4, in: { iron_ore: 2, wood: 2 }, supply: 'goods', station: 'forge' },
+  iron_axe: { name: 'Iron axe', prof: 'smithing', req: 40, time: 12, in: { iron_bar: 2, plank: 1 }, supply: 'goods', slot: 'axe', power: 2.2, station: 'forge' },
+  iron_pick: { name: 'Iron pickaxe', prof: 'smithing', req: 40, time: 14, in: { iron_bar: 3, leather: 1 }, supply: 'goods', slot: 'pick', power: 2.2, station: 'forge' },
+  iron_knife: { name: 'Iron knife', prof: 'smithing', req: 38, time: 10, in: { iron_bar: 1, leather: 1 }, supply: 'goods', slot: 'knife', power: 2.2, station: 'forge' },
+  iron_sword: { name: 'Iron sword', prof: 'smithing', req: 45, time: 16, in: { iron_bar: 3, leather: 1 }, supply: 'goods', slot: 'weapon', power: 16, station: 'forge' },
+  mail_armor: { name: 'Mail armour', prof: 'smithing', req: 55, time: 22, in: { iron_bar: 4, leather: 3 }, supply: 'goods', slot: 'armor', power: 0.38, station: 'forge' },
+  pack: { name: 'Hauler’s pack', prof: 'leatherworking', req: 35, time: 14, in: { leather: 6, copper_bar: 1 }, supply: 'goods', slot: 'bag', power: 50, station: 'tannery' },
+};
+
+export const ITEMS = {};
+for (const [id, r] of Object.entries(RAW)) ITEMS[id] = { id, name: r.name, supply: r.supply, value: r.swing / r.drop };
+for (const [id, r] of Object.entries(RECIPES)) {
+  // Recipes are listed after everything they use, so one pass is enough.
+  const value = r.time + Object.entries(r.in).reduce((sum, [k, n]) => sum + ITEMS[k].value * n, 0);
+  ITEMS[id] = { id, name: r.name, supply: r.supply, value, slot: r.slot, power: r.power, heal: r.heal, combat: r.combat };
+}
+for (const [id, s] of Object.entries(SUPPLIES)) s.id = id;
+
+export const SLOTS = {
+  axe: { name: 'Axe', crude: 1 }, pick: { name: 'Pickaxe', crude: 1 }, knife: { name: 'Knife', crude: 1 },
+  weapon: { name: 'Weapon', crude: 6 }, armor: { name: 'Armour', crude: 0 }, bag: { name: 'Bag', crude: 0 },
+};
+
+export const BUILDINGS = {
+  house: { name: 'House', time: 10, in: { plank: 12, block: 8, leather: 2 }, text: `Room for ${HOUSE_ROOM} more items in your locker here.` },
+  forge: { name: 'Forge', time: 14, in: { block: 14, plank: 6, copper_bar: 4 }, text: 'Everyone in the city can work iron.' },
+  tannery: { name: 'Tannery', time: 14, in: { plank: 14, block: 6, leather: 6 }, text: 'Everyone in the city can make hauler’s packs.' },
+  market: { name: 'Market', time: 20, in: { plank: 16, block: 16, copper_bar: 4, leather: 4 }, text: 'Starts a new city. Must stand well outside every other zone.' },
+};
+
+// What stands on a tile, by number.
+export const NODES = [
+  null,
+  { id: 'tree', name: 'Tree', gives: 'wood', amount: 6 },
+  { id: 'rock', name: 'Rock', gives: 'stone', amount: 10 },
+  { id: 'copper', name: 'Copper vein', gives: 'copper_ore', amount: 9 },
+  { id: 'iron', name: 'Iron vein', gives: 'iron_ore', amount: 8 },
+  { id: 'herbs', name: 'Herb patch', gives: 'herb', amount: 4 },
+];
+
+export const ANIMALS = {
+  deer: { name: 'Deer', hp: 18, speed: 3.5, dmg: 0, sight: 4.5, temper: 'flees', swings: 5 },
+  boar: { name: 'Boar', hp: 32, speed: 3.2, dmg: 5, sight: 0, temper: 'fights back', swings: 7 },
+  wolf: { name: 'Wolf', hp: 34, speed: 3.9, dmg: 7, sight: 5, temper: 'attacks', swings: 5 },
+};
+export const ANIMAL_CAP = 90;
+
+export const itemValue = (id) => ITEMS[id].value;
+export const bandLow = (id) => ITEMS[id].value;
+export const bandHigh = (id) => ITEMS[id].value * MARKUP;

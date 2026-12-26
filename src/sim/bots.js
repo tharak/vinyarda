@@ -1,0 +1,325 @@
+// Stand-ins for other players. They decide with simple rules of thumb and then act
+// through the same commands as you, so what they can do is what a player can do.
+import { ITEMS, RAW, RECIPES, BUILDINGS, NODES, SUPPLIES, MOUNTS, LISTING_LIFE, FOUND_MARGIN, SIZE } from './data.js';
+import { rand, pick, between, dist, findNode, findRoute, heightAt, ruined, inside, at, WATER, GRASS, FOREST } from './world.js';
+import * as S from './sim.js';
+
+const LIKES = ['woodcutting', 'mining', 'skinning', 'mining', 'herbalism', 'woodcutting', 'skinning'];
+const TOOL = { woodcutting: ['axe', 'copper_axe', 'iron_axe'], mining: ['pick', 'copper_pick', 'iron_pick'], skinning: ['knife', 'copper_knife', 'iron_knife'] };
+const PRACTICE = { smithing: 'copper_bar', leatherworking: 'leather', carpentry: 'plank', masonry: 'block', cooking: 'cooked_meat', alchemy: 'salve' };
+const NODE_OF = {};
+NODES.forEach((n, k) => { if (n) NODE_OF[n.gives] = k; });
+
+export function makeMind(w, n) {
+  return {
+    next: rand(w) * 2, likes: LIKES[n % LIKES.length], give: between(w, 0.12, 0.4), pays: between(w, 2, 4),
+    raider: n % 8 === 7, builder: n % 6 === 2, price: {}, sold: {}, trip: null, goal: null, goalAt: 0, lookAt: between(w, 200, 500),
+  };
+}
+
+export function think(w, s, act) {
+  const M = s.mind, m = S.market(w, s.home), safe = S.safe(w, s);
+  const go = (name, args) => act(w, s.id, name, args);
+
+  if (s.foe && w.t - s.foe.t < 4 && !safe) return danger(w, s, go);
+  if (s.hp < 65) for (const id of ['cooked_meat', 'stew', 'salve']) if (S.count(s.inv, id) && !go('use', { id })) break;
+  if (s.task) return;
+  if (s.hp < 45 && !safe) { M.trip = null; return walkTo(w, m, go); }
+  if (M.trip) return onTrip(w, s, m, go);
+  if (dist(s, m) > 3) return walkTo(w, m, go);
+  atMarket(w, s, m, go);
+}
+
+const walkTo = (w, m, go) => go('go', { x: m.x + between(w, -2, 2), y: m.y + between(w, 0.6, 2.2) });
+
+function danger(w, s, go) {
+  const foe = s.foe.prey ? w.animals.find((a) => a.id === s.foe.id && !a.dead) : S.settler(w, s.foe.id);
+  if (!foe) { s.foe = null; return; }
+  if (s.hp < 55 && S.count(s.inv, 'salve')) go('use', { id: 'salve' });
+  const brave = s.foe.prey ? s.hp > 35 : s.hp > foe.hp * 0.8 && S.power(s, 'weapon') >= S.power(foe, 'weapon');
+  if (brave) { if (s.task?.k !== 'fight') go(s.foe.prey ? 'hunt' : 'attack', { id: foe.id }); return; }
+  if (s.paving) go('pave', { on: false });
+  let m = null;
+  for (const o of w.markets) if (!ruined(o) && (!m || dist(o, s) - o.reach < dist(m, s) - m.reach)) m = o;
+  if (m) walkTo(w, m, go);
+}
+
+// ---------------------------------------------------------------- out in the wild
+
+function onTrip(w, s, m, go) {
+  const T = s.mind.trip, end = () => { s.mind.trip = null; if (s.paving) go('pave', { on: false }); walkTo(w, m, go); };
+  if (w.t > T.until) return end();
+  const free = S.room(s) - S.load(s);
+  if (free > 0) {
+    const d = w.drops.find((o) => dist(o, s) < 8);
+    if (d && !go('loot', { id: d.id })) return;
+  }
+  if (T.k === 'road') {
+    const o = S.market(w, T.id);
+    if (s.paving && dist(s, o) > 3) return go('go', { x: o.x, y: o.y + 1.2 });
+    go('pave', { on: false });
+    return end();
+  }
+  if (T.k === 'found') {
+    const why = go('build', { k: 'market', x: T.x, y: T.y });
+    if (why) { s.mind.goal = null; end(); } else if (!T.tried) T.tried = 1; else s.mind.trip = null;
+    return;
+  }
+  if (T.k === 'move') {
+    const o = S.market(w, T.id);
+    if (dist(s, o) > 3) return walkTo(w, o, go);
+    go('settle'); s.mind.trip = null; s.mind.goal = null;
+    return;
+  }
+  if (free <= 0) return end();
+  if (T.k === 'raid') {
+    let best = null, top = 16;
+    for (const o of w.settlers) if (o !== s && !S.safe(w, o) && S.carriedValue(o) > 70 && dist(o, s) < top) { top = dist(o, s); best = o; }
+    if (best && !go('attack', { id: best.id })) return;
+    const a = rand(w) * 6.28, r = m.reach + between(w, 5, 16), x = m.x + Math.cos(a) * r, y = m.y + Math.sin(a) * r;
+    if (inside(x, y)) go('go', { x, y });
+    return;
+  }
+  if (S.count(s.inv, T.id) >= T.n) return end();
+  if (RAW[T.id].prof === 'skinning') {
+    let best = null, top = 45;
+    for (const a of w.animals) {
+      if (a.k === 'wolf' && !a.dead && !s.eq.weapon) continue;
+      const d = dist(a, s) - (a.dead ? 8 : 0);
+      if (d < top) { top = d; best = a; }
+    }
+    if (!best || go('hunt', { id: best.id })) end();
+    return;
+  }
+  const n = findNode(w, s.x, s.y, NODE_OF[T.id], 45);
+  if (!n || go('gather', { i: n.i })) { s.mind.none = { ...s.mind.none, [T.id]: w.t }; end(); }
+}
+
+// ---------------------------------------------------------------- at the market
+
+function atMarket(w, s, m, go) {
+  const M = s.mind;
+  for (const [id, n] of Object.entries(s.inv)) if (go('stow', { id, n }) || S.count(s.inv, id)) { if (S.count(s.inv, id)) go('sell', { id, n: S.count(s.inv, id) }); }
+  for (const id of Object.keys(s.lockers[m.id] ?? {})) {
+    const { slot, power } = ITEMS[id];
+    if (slot && power > S.power(s, slot)) go('equip', { id });
+  }
+  for (const [id, b] of Object.entries(MOUNTS)) if (s.coins > b.price * 1.4 && (!s.mount || MOUNTS[s.mount].speed < b.speed)) go('mount', { id });
+  if (w.t > M.lookAt) { M.lookAt = w.t + 150; if (considerMoving(w, s, m, go)) return; }
+
+  if (!M.goal || w.t - M.goalAt > 1300) { M.goal = chooseGoal(w, s, m); M.goalAt = w.t; }
+  const keep = {}, plan = { used: {}, needs: {}, train: null };
+  keepFor(M.goal, keep);
+
+  for (const q of [...w.quests]) if (q.m === m.id && q.by !== s.id) {
+    const n = Math.min(q.want - q.got, S.holding(s, m, q.item) - (keep[q.item] ?? 0));
+    if (n > 0) go('deliver', { quest: q.id, n });
+  }
+
+  const state = pursue(w, s, m, go, plan);
+  if (state === 'busy') return;
+  if (state === 'done') { M.goal = null; return; }
+  if (plan.train && practise(w, s, m, go, plan) === 'busy') return;
+  if (S.holding(s, m, 'cooked_meat') < 2 && !go('craft', { id: 'cooked_meat', n: 2 })) return;
+
+  tradeSurplus(w, s, m, go, keep);
+  for (const id of ['cooked_meat', 'salve']) go('fetch', { id, n: 2 });
+  leave(w, s, m, go, plan.needs);
+}
+
+function chooseGoal(w, s, m) {
+  const M = s.mind, tool = TOOL[M.likes], wants = [];
+  const make = (id) => wants.push({ k: 'item', id });
+  if (tool && !s.eq[tool[0]]) make(tool[1]);
+  if (!s.eq.bag) make('bag');
+  if (M.site) return { k: 'market' };
+  if (!S.housesIn(w, s, m)) wants.push({ k: 'build', b: 'house' });
+  if (M.builder) for (const b of ['forge', 'tannery']) if (!S.hasStation(w, m, b)) wants.push({ k: 'build', b });
+  if (!s.eq.weapon) make('copper_sword');
+  if (!s.eq.armor) make('leather_armor');
+  if (S.hasStation(w, m, 'forge')) { if (tool && s.eq[tool[0]] === tool[1]) make(tool[2]); if (s.eq.weapon === 'copper_sword' && rand(w) < 0.4) make('iron_sword'); }
+  if (S.hasStation(w, m, 'tannery') && s.eq.bag === 'bag') make('pack');
+  if (rand(w) < (M.builder ? 0.35 : s.coins > 3000 ? 0.12 : 0)) { const road = planRoad(w, s, m); if (road) return road; }
+  if (!wants.length || rand(w) < 0.2) return { k: 'work' };
+  return rand(w) < 0.75 ? wants[0] : pick(w, wants);
+}
+
+// The next stretch of road to the nearest other city that people live in.
+function planRoad(w, s, m) {
+  const to = w.markets.filter((o) => o !== m && !ruined(o) && w.settlers.filter((p) => p.home === o.id).length > 1).sort((a, b) => dist(a, m) - dist(b, m))[0];
+  if (!to || dist(to, m) > 60) return null;
+  const pts = [m, ...findRoute(w, m.x, m.y + 1, to.x, to.y), to], seen = new Set();
+  let block = 0, plank = 0;
+  for (let k = 1; k < pts.length; k++) for (let n = Math.ceil(dist(pts[k - 1], pts[k]) * 2), j = 0; j <= n; j++) {
+    const i = at(pts[k - 1].x + ((pts[k].x - pts[k - 1].x) * j) / n, pts[k - 1].y + ((pts[k].y - pts[k - 1].y) * j) / n);
+    if (seen.has(i) || !S.pavable(w, i)) continue;
+    seen.add(i);
+    if (w.ground[i] === WATER) plank += 2; else block++;
+  }
+  if (block + plank < 4) return null;
+  const free = S.room(s) - 4, part = Math.min(1, free / (block + plank));
+  return { k: 'road', to: to.id, in: { block: Math.max(1, Math.floor(block * part)), plank: Math.max(2, Math.floor(plank * part)) } };
+}
+
+const partsOf = (g) => (g.k === 'road' ? g.in : g.k === 'item' ? { [g.id]: 1 } : g.k === 'build' ? BUILDINGS[g.b].in : g.k === 'market' ? BUILDINGS.market.in : {});
+function keepFor(g, keep) {
+  const add = (id, n) => { keep[id] = (keep[id] ?? 0) + n; if (RECIPES[id]) for (const [k, q] of Object.entries(RECIPES[id].in)) add(k, q * n); };
+  for (const [id, n] of Object.entries(partsOf(g))) add(id, n);
+}
+
+function pursue(w, s, m, go, plan) {
+  const G = s.mind.goal;
+  if (G.k === 'work') return w.t - s.mind.goalAt > 400 ? 'done' : 'wait';
+  if (G.k === 'item' && s.eq[ITEMS[G.id].slot] === G.id) return 'done';
+  let ready = true;
+  for (const [id, n] of Object.entries(partsOf(G))) {
+    const got = acquire(w, s, m, go, id, n, plan);
+    if (got === 'busy') return got;
+    if (!got) ready = false;
+  }
+  if (!ready) return 'wait';
+  if (G.k === 'item') return go('equip', { id: G.id }) ? 'wait' : 'done';
+  if (G.k === 'market') {
+    for (const [id, n] of Object.entries(partsOf(G))) go('fetch', { id, n: n - S.count(s.inv, id) });
+    s.mind.trip = { k: 'found', ...s.mind.site, until: w.t + 200 };
+    s.mind.site = null; s.mind.goal = null;
+    return 'busy';
+  }
+  if (G.k === 'road') {
+    for (const [id, n] of Object.entries(G.in)) go('fetch', { id, n });
+    s.mind.goal = null;
+    if (!go('pave', { on: true })) s.mind.trip = { k: 'road', id: G.to, until: w.t + 240 };
+    return 'busy';
+  }
+  for (let n = 0; n < 40; n++) {
+    const a = rand(w) * 6.28, r = between(w, 3, Math.max(3.5, m.reach - 0.5));
+    const x = Math.floor(m.x + Math.cos(a) * r) + 0.5, y = Math.floor(m.y + Math.sin(a) * r) + 0.5;
+    if (!go('build', { k: G.b, x, y })) { s.mind.goal = null; return 'busy'; }
+  }
+  return 'done';
+}
+
+// Get n of an item: use what is there, buy it if the price is fair, make it if it
+// can be made, ask for it if not, and otherwise note which raw material is missing.
+function acquire(w, s, m, go, id, n, plan) {
+  const v = ITEMS[id].value, r = RECIPES[id];
+  let short = n - Math.max(0, S.holding(s, m, id) - (plan.used[id] ?? 0));
+  plan.used[id] = (plan.used[id] ?? 0) + n;
+  if (short <= 0) return true;
+  const offers = w.listings.filter((l) => l.m === m.id && l.item === id && l.by !== s.id && l.price <= v * worthTo(s)).sort((a, b) => a.price - b.price);
+  for (const l of offers) {
+    const q = Math.min(l.n, short, Math.floor(s.coins / l.price));
+    if (q > 0 && !go('take', { offer: l.id, n: q })) short -= q;
+    if (!short) return true;
+  }
+  const shelf = Math.min(short, S.count(m.shelf, id));
+  if (shelf && worthTo(s) >= 7 && !go('buy', { id, n: shelf })) short -= shelf;
+  if (!short) return true;
+  if (!r) {
+    // Ask others for what lies outside your own line of work, and keep working.
+    if (!(RAW[id].prof !== s.mind.likes && ask(w, s, m, go, id, short, 1.5))) plan.needs[id] = (plan.needs[id] ?? 0) + short;
+    return false;
+  }
+  if (s.skills[r.prof] < r.req) { ask(w, s, m, go, id, short, 1.7); plan.train = r.prof; return false; }
+  if (r.station && !S.hasStation(w, m, r.station)) return false;
+  let ready = true;
+  for (const [k, q] of Object.entries(r.in)) {
+    const got = acquire(w, s, m, go, k, q * short, plan);
+    if (got === 'busy') return got;
+    if (!got) ready = false;
+  }
+  return ready && !go('craft', { id, n: short }) ? 'busy' : false;
+}
+
+// The richer you are, the more an hour of someone else's work is worth to you.
+const worthTo = (s) => Math.min(10, s.mind.pays * (1 + Math.log2(1 + s.coins / 600) / 2));
+
+function ask(w, s, m, go, id, n, mult) {
+  if (w.quests.some((q) => q.by === s.id && q.item === id)) return true;
+  const each = Math.round(ITEMS[id].value * Math.min(8, mult * worthTo(s) / s.mind.pays) * 10) / 10;
+  return s.coins > each * n * 1.3 && !go('post', { id, n, each });
+}
+
+function practise(w, s, m, go, plan) {
+  const id = PRACTICE[plan.train];
+  if (!go('craft', { id, n: 3 })) return 'busy';
+  for (const [k, q] of Object.entries(RECIPES[id].in)) if (RAW[k] && S.holding(s, m, k) < q * 4) plan.needs[k] = Math.max(plan.needs[k] ?? 0, q * 4);
+}
+
+// Some for the city, the best of the rest on offer, what nobody buys to the market.
+function tradeSurplus(w, s, m, go, keep) {
+  const M = s.mind;
+  for (const l of w.listings.filter((o) => o.by === s.id && o.m === m.id && w.t - (o.ends - LISTING_LIFE) > 260)) {
+    M.price[l.item] = Math.max(1, l.price / ITEMS[l.item].value * 0.8);
+    go('cancel', { offer: l.id });
+  }
+  for (const [id, sold] of Object.entries(M.sold)) if (sold) { M.price[id] = Math.min(9.5, (M.price[id] ?? 2) * 1.08); M.sold[id] = 0; }
+  for (const id of Object.keys(s.lockers[m.id] ?? {})) {
+    let n = S.holding(s, m, id) - (keep[id] ?? 0) - (ITEMS[id].heal ? 3 : 0);
+    if (n <= 0) continue;
+    const gift = Math.floor(n * M.give + rand(w));
+    if (gift && !ITEMS[id].slot && !go('give', { id, n: gift })) n -= gift;
+    if (n <= 0) continue;
+    const mult = (M.price[id] ??= between(w, 1.3, 2.6)), rivals = w.listings.filter((l) => l.m === m.id && l.item === id).length;
+    if (mult < 1.12 || rivals > 2 || go('list', { id, n, price: Math.max(ITEMS[id].value, Math.round(ITEMS[id].value * mult * 10) / 10) })) go('sell', { id, n });
+    if (mult < 1.12) M.price[id] = 1.5;
+  }
+}
+
+function leave(w, s, m, go, needs) {
+  const M = s.mind, free = S.room(s) - S.load(s), until = w.t + 260;
+  if (M.raider && s.hp > 90 && rand(w) < 0.3) { M.trip = { k: 'raid', until: w.t + 150 }; return; }
+  const score = {};
+  for (const id of Object.keys(RAW)) {
+    if (s.skills[RAW[id].prof] < RAW[id].req || w.t - (M.none?.[id] ?? -999) < 200) continue;
+    score[id] = rand(w) * 0.5 + (RAW[id].prof === M.likes ? 0.9 : 0) + (needs[id] ? 2.2 : 0);
+  }
+  const [low] = Object.entries(m.supplies).sort((a, b) => a[1] - b[1])[0];
+  for (const id of SUPPLIES[low].raw) if (score[id] !== undefined) score[id] += 0.55;
+  for (const q of w.quests) if (q.m === m.id && q.by !== s.id && score[q.item] !== undefined) score[q.item] += 0.5 * (q.each / ITEMS[q.item].value);
+  const id = Object.keys(score).sort((a, b) => score[b] - score[a])[0];
+  if (!id) { go('go', { x: m.x + between(w, -2, 2), y: m.y + 1.5 }); return; }
+  M.trip = { k: 'gather', id, n: Math.max(6, Math.min(free, needs[id] ? Math.max(needs[id], free * 0.6) : free)), until };
+}
+
+// ---------------------------------------------------------------- moving on
+
+const RICH = [0, [24, 1.2], [6, 1], [5, 0.9], [4, 0.6], [5, 0.4]];
+export function richness(w, x, y) {
+  const sum = [0, 0, 0, 0, 0, 0], R = 26;
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+    const tx = Math.floor(x) + dx, ty = Math.floor(y) + dy, d = Math.hypot(dx, dy);
+    if (d < R && inside(tx, ty) && w.left[ty * SIZE + tx]) sum[w.kind[ty * SIZE + tx]] += 1 - d / R;
+  }
+  return RICH.reduce((a, r, k) => (r ? a + Math.min(1, sum[k] / r[0]) * r[1] : a), 0);
+}
+
+// People like company: a market with neighbours has buyers, sellers and shared upkeep.
+const company = (w, s, m) => Math.min(8, w.settlers.filter((o) => o !== s && o.home === m.id).length) * 0.16;
+
+function considerMoving(w, s, m, go) {
+  const M = s.mind, land = richness(w, m.x, m.y), here = land + company(w, s, m), roots = S.housesIn(w, s, m) ? 0.5 : 0.15;
+  let best = null, top = here + roots;
+  for (const o of w.markets) if (o !== m) {
+    const score = richness(w, o.x, o.y) + company(w, s, o) - dist(o, m) / 90;
+    if (score > top) { top = score; best = o; }
+  }
+  if (best && rand(w) < 0.5) {
+    for (const [id, n] of Object.entries(s.lockers[m.id] ?? {}).sort((a, b) => ITEMS[b[0]].value - ITEMS[a[0]].value)) go('fetch', { id, n });
+    M.trip = { k: 'move', id: best.id, until: w.t + 200 };
+    return true;
+  }
+  // Nowhere better to go: scout a place for a new market. One founder at a time.
+  if (!best && land < 2.2 && s.eq.bag && !M.site && !w.settlers.some((o) => o.mind?.site || o.mind?.trip?.k === 'found') && rand(w) < 0.4) {
+    let site = null, most = land + 0.9;
+    for (let n = 0; n < 60; n++) {
+      const a = rand(w) * 6.28, r = between(w, m.reach + 8, 48), x = Math.floor(m.x + Math.cos(a) * r) + 0.5, y = Math.floor(m.y + Math.sin(a) * r) + 0.5;
+      if (!inside(x, y) || w.ground[at(x, y)] < GRASS || w.ground[at(x, y)] > FOREST || w.left[at(x, y)]) continue;
+      if (w.markets.some((o) => heightAt(o, x, y) > -FOUND_MARGIN - 3)) continue;
+      const score = richness(w, x, y) - r / 80;
+      if (score > most) { most = score; site = { x, y }; }
+    }
+    if (site) { M.site = site; M.goal = { k: 'market' }; M.goalAt = w.t; }
+  }
+  return false;
+}

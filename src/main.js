@@ -1,0 +1,170 @@
+// Ties the world to the page: the clock, the controls, the panel and the save.
+import { SIZE, NODES, ITEMS, ANIMALS, BUILDINGS, MOUNTS, HP, DAY } from './sim/data.js';
+import { at, inside, dist, marketOf, ruined, findNode } from './sim/world.js';
+import { createWorld, step, act, saveWorld, loadWorld, settler, load, room, count, safe, day, riding, marketNear } from './sim/sim.js';
+import { makeView, fit, drawFrame, drawMap } from './ui/draw.js';
+import { TABS, page, describe, num } from './ui/panels.js';
+
+const KEY = 'vinyarda/1', OLD_KEY = 'market-cross/1' /* the game's first name */, $ = (id) => document.getElementById(id);
+const read = () => { try { return localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY); } catch { return null; } };
+const write = () => { try { localStorage.setItem(KEY, saveWorld(w)); } catch { /* private window */ } };
+
+let w, me;
+const ui = { tab: 'bag', sel: null, qty: null, price: null, placing: null, pick: null, speed: 1, nameOf: (id) => ITEMS[id].name.toLowerCase() };
+function start(world) { w = world; me = w.settlers.find((s) => !s.mind); Object.assign(ui, { sel: null, placing: null, pick: null, sure: false, seed: null, told: w.feed.length ? w.feed.at(-1).t : -1 }); }
+const saved = read();
+try { if (!saved) throw 0; start(loadWorld(saved)); } catch { start(createWorld(1 + Math.floor(Math.random() * 9999))); $('intro').hidden = false; }
+
+const V = makeView($('world')), mini = $('mini');
+new ResizeObserver(() => fit(V)).observe($('world'));
+fit(V);
+
+// ---------------------------------------------------------------- commands
+
+let toastAt = 0;
+function toast(text) { $('toast').textContent = text; $('toast').hidden = false; toastAt = performance.now(); }
+function send(name, args) { const why = act(w, me.id, name, args); if (why) toast(why); refresh(true); return !why; }
+
+const field = (v) => (typeof v === 'string' && v[0] === '#' ? Number($(v.slice(1))?.value) : v);
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const d = b.dataset;
+  if (d.tab) { const again = ui.tab === d.tab && !$('panel').classList.contains('shut'); ui.tab = d.tab; $('panel').classList.toggle('shut', again && innerWidth < 760); $('page').scrollTop = 0; refresh(true); }
+  else if (d.do) {
+    const args = Object.fromEntries(Object.entries(JSON.parse(d.args)).map(([k, v]) => [k, field(v)]));
+    if (send(d.do, args)) { if (['give', 'sell', 'list', 'stow', 'fetch'].includes(d.do)) { ui.qty = null; ui.price = null; } if (d.do === 'attack') ui.pick = null; }
+    refresh(true);
+  } else if (d.sel) { ui.sel = ui.sel === d.sel ? null : d.sel; ui.qty = ui.price = null; refresh(true); }
+  else if (d.place) {
+    if (d.place === 'yes') { const p = ui.placing; if (send('build', p)) ui.placing = null; }
+    else if (d.place === 'no') ui.placing = null;
+    else { ui.placing = { k: d.place, x: Math.floor(me.x + 2) + 0.5, y: Math.floor(me.y) + 0.5 }; toast('Tap the map to choose a spot.'); $('page').scrollTop = 0; }
+    refresh(true);
+  } else if (d.speed) { ui.speed = +d.speed; for (const o of document.querySelectorAll('[data-speed]')) o.setAttribute('aria-pressed', o === b); }
+  else if (d.new) { if (d.new === 'yes') { start(createWorld(Math.max(1, Math.floor(ui.seed ?? w.seed)))); write(); } ui.sure = d.new === 'ask'; refresh(true); }
+  else if (b.id === 'help') $('intro').hidden = false;
+  else if (b.id === 'begin') $('intro').hidden = true;
+});
+document.addEventListener('input', (e) => {
+  const { id, value } = e.target;
+  if (id === 'qty') ui.qty = Math.floor(+value) || null;
+  else if (id === 'price') ui.price = +value || null;
+  else if (id === 'seed') ui.seed = +value || null;
+  else if (id === 'ask-n') ui.ask.n = Math.max(1, Math.floor(+value) || 1);
+  else if (id === 'ask-each') ui.ask.each = +value || '';
+  else if (id === 'ask-id') { ui.ask = { ...ui.ask, id: value, each: '' }; refresh(true); }
+  // The panel is not redrawn while a field is in use, so keep its sum right by hand.
+  if ($('ask-sum')) set('ask-sum', num(+$('ask-n').value * +$('ask-each').value));
+});
+
+// ---------------------------------------------------------------- the map
+
+function tap(px, py) {
+  const p = V.toWorld(px, py);
+  if (ui.placing) { ui.placing.x = Math.floor(p.x) + 0.5; ui.placing.y = Math.floor(p.y) + 0.5; return refresh(true); }
+  ui.pick = null;
+  const near = (list, r, up = 0.4) => { let best = null, top = r; for (const o of list) { const d = Math.hypot(o.x - p.x, o.y - up - p.y); if (d < top) { top = d; best = o; } } return best; };
+  const other = near(w.settlers.filter((s) => s !== me), 0.6), drop = near(w.drops, 0.7, 0.1), beast = near(w.animals, 0.8, 0.2);
+  if (beast) return send('hunt', { id: beast.id });
+  if (drop) return send('loot', { id: drop.id });
+  if (other) { ui.pick = { k: 'settler', id: other.id }; return; }
+  const m = near(w.markets, 1.9, 0.6);
+  if (m) { send('go', { x: m.x + Math.max(-1.5, Math.min(1.5, p.x - m.x)), y: m.y + 1 }); ui.tab = 'market'; return refresh(true); }
+  // A tall tree is often tapped above its own tile, so look one tile down as well.
+  for (const dy of [0, 0.75]) if (inside(p.x, p.y + dy)) { const i = at(p.x, p.y + dy); if (w.kind[i] && w.left[i]) return send('gather', { i }); }
+  const b = near(w.buildings, 1, 0.4);
+  if (b) { ui.pick = { k: 'building', id: b.id }; return; }
+  send('go', { x: Math.max(0.5, Math.min(SIZE - 0.5, p.x)), y: Math.max(0.5, Math.min(SIZE - 0.5, p.y)) });
+}
+
+let press = null;
+const spot = (e) => { const r = V.canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+V.canvas.addEventListener('pointerdown', (e) => { V.canvas.setPointerCapture(e.pointerId); const [x, y] = spot(e); press = { x, y, t: performance.now(), held: false }; document.activeElement?.blur?.(); });
+V.canvas.addEventListener('pointermove', (e) => { if (press) [press.x, press.y] = spot(e); });
+V.canvas.addEventListener('pointerup', () => { if (press && !press.held) tap(press.x, press.y); else if (press) send('stop'); press = null; });
+V.canvas.addEventListener('pointercancel', () => { press = null; });
+V.canvas.addEventListener('wheel', (e) => { e.preventDefault(); V.zoom = Math.max(0.5, Math.min(1.8, V.zoom * Math.exp(-e.deltaY * 0.001))); }, { passive: false });
+
+const keys = new Set(), WAY = { w: [0, -1], a: [-1, 0], s: [0, 1], d: [1, 0], arrowup: [0, -1], arrowleft: [-1, 0], arrowdown: [0, 1], arrowright: [1, 0] };
+const typing = () => /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName ?? '');
+addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (typing() || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (WAY[k]) { keys.add(k); e.preventDefault(); steer(); }
+  else if (k === 'e') useNearest();
+  else if (k === 'escape') { ui.placing = null; ui.pick = null; $('intro').hidden = true; refresh(true); }
+});
+addEventListener('keyup', (e) => { if (keys.delete(e.key.toLowerCase())) steer(); });
+addEventListener('blur', () => { if (keys.size) { keys.clear(); steer(); } });
+function steer() {
+  let dx = 0, dy = 0;
+  for (const k of keys) { dx += WAY[k][0]; dy += WAY[k][1]; }
+  if (dx || dy) act(w, me.id, 'walk', { dx, dy }); else if (me.task?.k === 'walk') act(w, me.id, 'stop');
+}
+function useNearest() {
+  const drop = w.drops.find((d) => dist(d, me) < 3), beast = w.animals.filter((a) => dist(a, me) < 4).sort((a, b) => dist(a, me) - dist(b, me))[0];
+  if (drop) return send('loot', { id: drop.id });
+  if (beast) return send('hunt', { id: beast.id });
+  const n = [1, 2, 3, 4, 5].map((k) => findNode(w, me.x, me.y, k, 4)).filter(Boolean).sort((a, b) => a.d - b.d)[0];
+  if (n) send('gather', { i: n.i }); else toast('Nothing to gather within reach.');
+}
+
+// ---------------------------------------------------------------- the words around the map
+
+const DOING = {
+  gather: (T) => `Gathering from the ${NODES[w.kind[T.i]].name.toLowerCase()}`, skin: () => 'Skinning', fight: (T) => (T.prey ? `Hunting a ${ANIMALS[w.animals.find((a) => a.id === T.id)?.k ?? 'deer'].name.toLowerCase()}` : `Fighting ${settler(w, T.id).name}`),
+  craft: (T) => `Making ${ITEMS[T.id].name.toLowerCase()}, ${T.n} to go`, build: (T) => `Building a ${BUILDINGS[T.b].name.toLowerCase()}`, loot: () => 'Fetching a dropped bag',
+};
+const set = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; };
+let last = '', held = false, card = '';
+addEventListener('pointerdown', (e) => { held = !!e.target.closest?.('#panel, #card'); }, true);
+addEventListener('pointerup', () => { setTimeout(() => { held = false; }, 60); }, true);
+addEventListener('pointercancel', () => { held = false; }, true);
+
+function refresh(now = false) {
+  set('coins', num(me.coins)); set('load', `${load(me)}/${room(me)}`); set('day', `Day ${day(w)}`);
+  $('hp').style.width = `${(me.hp / HP) * 100}%`; $('hp').parentElement.setAttribute('aria-label', `Health ${Math.round(me.hp)} of ${HP}`);
+  $('night').style.width = `${((w.t % DAY) / DAY) * 100}%`;
+  const here = marketOf(w, me.x, me.y), old = here ? null : marketNear(w, me, 7);
+  set('where', here ? `Safe in ${here.name}` : old && ruined(old) ? `Ruins of ${old.name}` : 'The wild'); $('where').classList.toggle('wild', !safe(w, me));
+  set('doing', me.paving ? `Laying road, ${count(me.inv, 'block')} blocks and ${count(me.inv, 'plank')} planks left` : me.moving && riding(w, me) ? `Riding your ${MOUNTS[me.mount].name.split(' ')[1]}` : DOING[me.task?.k] && !me.moving ? DOING[me.task.k](me.task) : '');
+  const news = w.feed.filter((f) => w.t - f.t < 25 * Math.max(1, ui.speed)).slice(-3), feed = news.map((f) => f.text).join('\n');
+  if ($('feed').dataset.v !== feed) { $('feed').dataset.v = feed; $('feed').replaceChildren(...news.map((f) => Object.assign(document.createElement('p'), { textContent: f.text, className: f.who === me.id ? 'mine' : '' }))); }
+  const p = ui.pick && describe(w, me, ui.pick), html = p ? `<b>${p.title}</b><p>${p.text}</p>${p.action ?? ''}` : '';
+  if (html !== card && !(held && !now)) { card = html; $('card').innerHTML = html; $('card').hidden = !html; }
+  for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-pressed', b.dataset.tab === ui.tab);
+  // Leave the panel alone while someone is typing in it or pressing on it.
+  if (!now && (held || ($('page').contains(document.activeElement) && typing()))) return;
+  const body = page(w, me, ui);
+  if (body !== last) {
+    const f = $('page').contains(document.activeElement) ? document.activeElement.id : null, top = $('page').scrollTop;
+    last = body; $('page').innerHTML = body; $('page').scrollTop = top;
+    if (f) $(f)?.focus();
+  }
+  if (ui.tab === 'world' && $('map')) drawMap($('map'), V, w, me);
+}
+
+// ---------------------------------------------------------------- the clock
+
+$('tabs').innerHTML = Object.entries(TABS).map(([k, n]) => `<button data-tab="${k}">${n}</button>`).join('');
+let before = performance.now(), owed = 0, words = 0, saveAt = before;
+function frame(now) {
+  const dt = Math.min(0.1, (now - before) / 1000);
+  before = now;
+  if ($('intro').hidden) owed += dt * ui.speed;
+  for (let n = 0; owed >= 0.1 && n < 24; n++) { step(w, 0.1); owed -= 0.1; }
+  if (owed > 1) owed = 0;
+  if (press && now - press.t > 280 && !ui.placing) { press.held = true; const p = V.toWorld(press.x, press.y), dx = p.x - me.x, dy = p.y - me.y; if (Math.hypot(dx, dy) > 0.5) act(w, me.id, 'walk', { dx, dy }); }
+  if (keys.size && me.task?.k !== 'walk') steer();
+  drawFrame(V, w, me, ui, now / 1000, dt);
+  if (now - words > 250) { words = now; refresh(); if (mini.offsetParent) drawMap(mini, V, w, me); }
+  if (toastAt && now - toastAt > 3500) { $('toast').hidden = true; toastAt = 0; }
+  if (now - saveAt > 10000) { saveAt = now; write(); }
+  requestAnimationFrame(frame);
+}
+addEventListener('pagehide', write);
+document.addEventListener('visibilitychange', () => { if (document.hidden) write(); });
+refresh(true);
+requestAnimationFrame(frame);
+window.game = { get world() { return w; }, get me() { return me; }, ui, step, act };   // for the console

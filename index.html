@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vinyarda</title>
+<meta name="claude:search" content="Vinyarda is a browser game prototype about settlers in a new world with no NPCs. You gather, craft, trade and fill quests, and give resources to a market so its safe zone grows into a city, lay roads between cities and save for a mount. Top-down map with trees, ore, wildlife and other simulated settlers. A sandbox economy and city-building MMO prototype, played alone.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A settler world with no NPCs. Feed the market and it becomes a city. Stop, and it becomes a ruin.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <h1>Vinyarda</h1>
+  <div class="stat"><span class="health" role="img" aria-label="Health"><i id="hp"></i></span></div>
+  <div class="stat"><span>Coins</span><b id="coins">0</b></div>
+  <div class="stat"><span>Load</span><b id="load">0/30</b></div>
+  <div class="stat day"><b id="day">Day 1</b><span class="hours"><i id="night"></i></span></div>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="world" aria-label="The world. Tap to walk, gather, hunt or trade."></canvas>
+    <div id="status"><b id="where"></b><span id="doing"></span></div>
+    <div id="feed" aria-live="polite"></div>
+    <div id="speed" role="group" aria-label="Speed"><button data-speed="0" aria-pressed="false">Pause</button><button data-speed="1" aria-pressed="true">1×</button><button data-speed="4" aria-pressed="false">4×</button><button data-speed="16" aria-pressed="false">16×</button><button id="help">Rules</button></div>
+    <canvas id="mini" width="240" height="240" aria-hidden="true"></canvas>
+    <div id="card" hidden></div>
+    <p id="toast" role="status" hidden></p>
+  </div>
+  <aside id="panel"><nav id="tabs" aria-label="Panels"></nav><div id="page"></div></aside>
+</main>
+<div id="intro" hidden>
+  <div>
+    <h2>There is nobody here but you and the other settlers</h2>
+    <p>The market is the heart of the city. Give it resources and its zone grows. Inside the zone nobody can be hurt, and houses can be built.</p>
+    <p>Upkeep never stops. When people leave, the zone shrinks to nothing and the city falls to ruin. Anyone can bring it back.</p>
+    <p>Land near a city runs out, so you must go further each time. Out there, wolves bite and settlers may rob you. Die, and you lose all you carry and wear.</p>
+    <p>One coin is one second of work. The market buys at that price and sells at ten times it. Between the two, you haggle. Roads and mounts are worth saving for.</p>
+    <p class="keys">Tap to walk, gather, hunt or trade. With a keyboard, use WASD to walk and E for the nearest thing.</p>
+    <p class="keys">This is a prototype played alone: the other 23 settlers are simulated, and follow the same rules as you.</p>
+    <button id="begin">Begin</button>
+  </div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
