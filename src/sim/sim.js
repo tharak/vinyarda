@@ -19,7 +19,7 @@ const nameFor = (n) => { const k = n - 1 + NAMES.length, again = Math.floor(k / 
 export function createWorld(seed = 1, { settlers = D.SETTLERS, player = true } = {}) {
   const land = makeLand(seed);
   const w = {
-    v: 10, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
+    v: 11, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
     markets: [], buildings: [], settlers: [], animals: [], drops: [], quests: [], listings: [], bids: [], roads: [], camps: [], campAt: D.LAIR_FIRST,
     econ: { made: { sales: 0, cityQuests: 0, daily: 0 }, burned: { shop: 0, tax: 0, mounts: 0, chests: 0, left: 0 }, index: 1, traded: 0, days: [] },
     feed: [], deaths: 0, clock: 0,
@@ -33,7 +33,7 @@ export function createWorld(seed = 1, { settlers = D.SETTLERS, player = true } =
     if (!player || n) s.mind = makeMind(w, n);
   }
   refreshZones(w);
-  for (const s of w.settlers) keepPiles(w, s);
+  for (const s of w.settlers) { keepPiles(w, s); keepLog(w, s); }
   for (let n = 0; n < 500 && w.animals.length < D.ANIMAL_CAP * 0.8; n++) spawnAnimal(w, true);
   return w;
 }
@@ -83,7 +83,7 @@ function addMarket(w, x, y, founder) {
 }
 
 function addSettler(w, x, y, name, home) {
-  const s = { id: w.nextId++, name, x, y, hp: D.HP, coins: 0, inv: {}, eq: {}, chests: {}, upgrades: {}, piles: {}, skills: {}, home, task: null, hurtAt: -99, hitAt: 0, healAt: -99, kills: 0, deaths: 0, dir: 1, moving: false, mount: null, travel: 0, paving: false, shadow: 0, daily: null, thefts: 0, robbedAt: -9999 };
+  const s = { id: w.nextId++, name, x, y, hp: D.HP, coins: 0, inv: {}, eq: {}, chests: {}, upgrades: {}, piles: {}, skills: {}, home, task: null, hurtAt: -99, hitAt: 0, healAt: -99, kills: 0, deaths: 0, dir: 1, moving: false, mount: null, travel: 0, paving: false, shadow: 0, daily: null, thefts: 0, robbedAt: -9999, log: [] };
   for (const p of Object.keys(D.PROFESSIONS)) s.skills[p] = 1;
   w.settlers.push(s);
   return s;
@@ -129,7 +129,8 @@ export function loadWorld(text) {
   }
   if (rest.v === 8) { rest.v = 9; for (const s of rest.settlers) s.skills.recycling = 1; }   // before anything could be taken apart
   if (rest.v === 9) { rest.v = 10; for (const s of rest.settlers) { s.skills.stealing = 1; s.thefts = 0; s.robbedAt = -9999; } }   // before anyone stole
-  if (rest.v !== 10) throw new Error('A save from another version');
+  if (rest.v === 10) { rest.v = 11; for (const s of rest.settlers) s.log = []; }   // before treasures had a log
+  if (rest.v !== 11) throw new Error('A save from another version');
   attachLand(rest, makeLand(rest.seed));
   if (old) { tidySquares(rest); attachLand(rest, makeLand(rest.seed)); }
   rest.left = unpack(left).map((n, i) => (rest.kind[i] ? n : 0));
@@ -137,6 +138,7 @@ export function loadWorld(text) {
   for (let i = 0; i < spent.length; i += 2) rest.spentAt[spent[i]] = spent[i + 1];
   refreshZones(rest);
   if (bare) for (const s of rest.settlers) keepPiles(rest, s);
+  for (const s of rest.settlers) keepLog(rest, s);
   return rest;
 }
 
@@ -242,6 +244,25 @@ export const swimming = (w, s) => w.ground[at(s.x, s.y)] === WATER && !w.road[at
 export const riding = (w, s) => !!s.mount && !s.paving && s.travel >= D.MOUNT_UP && w.t - s.hurtAt > D.MOUNT_CALM && !swimming(w, s);
 export const speedOf = (w, s) => D.SPEED * (1 - 0.25 * Math.min(1, load(s) / room(s))) * groundSpeed(w, at(s.x, s.y)) * (riding(w, s) ? D.MOUNTS[s.mount].speed : 1) * (s.paving ? D.PAVING_SPEED : 1);
 
+// ---- the log. A player's treasure remembers what went in, what came out and what was stolen,
+// but not by whom. What moved is found by comparing it with how it was last seen.
+const seenBox = new WeakMap(), LOG = 60;
+const plain = (s) => Object.fromEntries(Object.entries(s.chests).map(([m, box]) => { const sum = {}; for (const id in box) sum[baseOf(id)] = (sum[baseOf(id)] ?? 0) + box[id]; return [m, sum]; }));
+export function jot(w, s, m, k, id, n) {   // m is null for the bag
+  const last = s.log.find((e) => e.m === m);
+  if (last && last.k === k && last.id === id && w.t - last.t < 60) { last.n += n; last.t = w.t; return; }
+  s.log.unshift({ t: w.t, m, k, id, n }); if (s.log.length > LOG) s.log.pop();
+}
+export function keepLog(w, s, how = null) {
+  if (s.mind) return;
+  const old = seenBox.get(s), now = plain(s);
+  seenBox.set(s, now);
+  if (old) for (const m of new Set([...Object.keys(old), ...Object.keys(now)])) for (const id of new Set([...Object.keys(old[m] ?? {}), ...Object.keys(now[m] ?? {})])) {
+    const d = (now[m]?.[id] ?? 0) - (old[m]?.[id] ?? 0);
+    if (d) jot(w, s, +m, how && d < 0 ? how : d > 0 ? 'in' : 'out', id, Math.abs(d));
+  }
+}
+
 export function put(bag, id, n) { bag[id] = (bag[id] ?? 0) + n; if (bag[id] <= 0) delete bag[id]; }
 function moveItems(from, to, id, n) { const q = Math.min(n, count(from, id)); if (q > 0) { put(from, id, -q); put(to, id, q); } return q; }
 
@@ -317,23 +338,23 @@ export function stealChance(w, s, o, id, m) {
   return Math.max(0.01, Math.min(0.9, p));
 }
 function theft(w, s, o, { id, m }) {
-  const bag = (m ? o.chests[m] : o.inv) ?? {}, free = room(s) - load(s), where = m ? `treasure in ${market(w, m).name}` : 'bag';
+  const bag = (m ? o.chests[m] : o.inv) ?? {}, free = room(s) - load(s);
   if (!m) id = Object.keys(bag).length ? pick(w, Object.keys(bag)) : null;
   if (!count(bag, id) || free < 1) { if (!s.mind) say(w, 'There is nothing in it.', s.id); return; }
   const lucky = rand(w) < stealChance(w, s, o, id, m), back = ITEMS[id].from === s.id;
   o.robbedAt = w.t;
   if (!lucky) {
-    if (!s.mind) say(w, `You were seen, and got nothing from ${o.name}.`, s.id);
-    if (!o.mind) say(w, `${s.name} was seen with a hand in your ${where}.`, o.id); else if (!safe(w, o)) o.foe = { id: s.id, prey: false, t: w.t };
+    if (!s.mind) say(w, `They noticed your hand. You got nothing from ${o.name}.`, s.id);
+    if (o.mind && !safe(w, o)) o.foe = { id: s.id, prey: false, t: w.t };
     return;
   }
   const n = Math.min(count(bag, id), free, handful(s, id)), v = ITEMS[id].value * n, what = `${n} ${low(baseOf(id))}`;
-  put(bag, id, -n); put(s.inv, back ? baseOf(id) : stolenId(id, ITEMS[id].from ?? o.id), n);
+  keepLog(w, o); put(bag, id, -n); if (m) keepLog(w, o, back ? 'back' : 'stolen'); else if (!o.mind) jot(w, o, null, back ? 'back' : 'stolen', baseOf(id), n);
+  put(s.inv, back ? baseOf(id) : stolenId(id, ITEMS[id].from ?? o.id), n);
   s.got = { id: baseOf(id), t: w.t }; learn(w, s, 'stealing', Math.max(1, Math.min(100, (ITEMS[id].value - D.HANDFUL[0]) / 0.4)));
   // Taking back what is yours is no theft.
   if (!back) { s.thefts++; s.shadow = Math.min(1, s.shadow + v / D.THEFT_WEIGHT); did(w, s, 'rob', undefined, v); }
   if (!s.mind) say(w, back ? `You took back your ${what} from ${o.name}.` : `You stole ${what} from ${o.name}.${s.thefts === 1 ? ' It feels heavier than it should.' : ''}`, s.id);
-  if (!o.mind) say(w, back ? `${s.name} took back ${what} from your ${where}.` : `Someone stole ${what} from your ${where}.`, o.id);
   keepPiles(w, o);
 }
 
@@ -671,7 +692,7 @@ export function act(w, id, name, args = {}) {
   const s = settler(w, id);
   if (!s || !Object.hasOwn(ACTS, name)) return 'You cannot do that.';
   const why = ACTS[name](w, s, args) ?? null;
-  if (!why) { reclaim(s); keepPiles(w, s); }
+  if (!why) { reclaim(s); keepPiles(w, s); for (const o of w.settlers) keepLog(w, o); }
   return why;
 }
 
@@ -1009,7 +1030,7 @@ function everySecond(w) {
     const i = Math.floor(rand(w) * SIZE * SIZE);
     if (w.kind[i] && !w.left[i] && !w.zone[i] && w.t - w.spentAt[i] > D.REGROW && !pileAt(w, (i % SIZE) + 0.5, Math.floor(i / SIZE) + 0.5, 0.7)) w.left[i] = NODES[w.kind[i]].amount;
   }
-  for (const s of w.settlers) keepPiles(w, s);
+  for (const s of w.settlers) { keepPiles(w, s); keepLog(w, s); }
   spawnAnimal(w);
   goblinSecond(w);
   dailySecond(w);

@@ -508,7 +508,7 @@ test('a save from before the square moves houses off it and loses none', () => {
   old.v = 4;
   for (const [n, [x, y]] of [[-4, -1], [3, 1], [-3, -3], [7, 2]].entries()) old.buildings.push({ id: 9000 + n, k: 'house', x: m.x + x, y: m.y + y, owner: a.id, market: m.id, look: 1 });
   const l = S.loadWorld(JSON.stringify(old)), far = l.buildings.find((b) => b.id === 9003);
-  assert.equal(l.v, 10); assert.equal(l.buildings.length, old.buildings.length);
+  assert.equal(l.v, 11); assert.equal(l.buildings.length, old.buildings.length);
   assert.deepEqual([far.x, far.y], [m.x + 7, m.y + 2]);
   for (const b of l.buildings) for (const o of Object.values(D.SQUARE)) assert.ok(Math.hypot(m.x + o.x - b.x, m.y + o.y - b.y) >= 1.8, b.id);
   assert.equal(new Set(l.buildings.map((b) => `${b.x},${b.y}`)).size, l.buildings.length);
@@ -584,7 +584,7 @@ test('a save from before piles gives everyone one, and keeps all they own', () =
   const w = S.createWorld(4), old = JSON.parse(S.saveWorld(w));
   old.v = 5; for (const s of old.settlers) { delete s.piles; s.chests = { [old.markets[0].id]: { wood: 3 } }; }
   const l = S.loadWorld(JSON.stringify(old));
-  assert.equal(l.v, 10); assert.equal(spots(l).length, l.settlers.length);
+  assert.equal(l.v, 11); assert.equal(spots(l).length, l.settlers.length);
   assert.ok(l.settlers.every((s) => S.chest(s, l.markets[0]).wood === 3));
   assert.deepEqual(JSON.parse(S.saveWorld(S.loadWorld(S.saveWorld(l)))).settlers.map((s) => s.piles), l.settlers.map((s) => s.piles));
 });
@@ -658,7 +658,7 @@ test('in an old save most settlers move away, and every coin is still accounted 
   const purse = me.coins, set = w.bids.filter((b) => b.by === me.id).reduce((a, b) => a + b.n * b.price, 0), had = S.count(me.chests[m.id], 'block'), old = JSON.parse(S.saveWorld(w));
   old.v = 7; delete old.econ.burned.left; assert.ok(old.camps.length > 1);
   const l = S.loadWorld(JSON.stringify(old)), you = l.settlers.find((s) => !s.mind), books = () => Object.values(l.econ.made).reduce((a, b) => a + b) - Object.values(l.econ.burned).reduce((a, b) => a + b);
-  assert.equal(l.v, 10); assert.equal(l.settlers.length, 4); assert.equal(l.camps.length, 1); assert.ok(l.econ.burned.left > 0);
+  assert.equal(l.v, 11); assert.equal(l.settlers.length, 4); assert.equal(l.camps.length, 1); assert.ok(l.econ.burned.left > 0);
   assert.ok(Math.abs(S.circulating(l) - books()) < 0.01); assert.equal(you.coins, purse + set, 'your offers come back to you');
   assert.ok(!l.buildings.some((b) => b.k === 'forge')); assert.equal(S.count(you.chests[m.id], 'block'), had + 14, 'you get the stone of your forge back'); assert.ok(l.buildings.some((b) => b.id === 90002), 'their houses stay');
   assert.ok(!you.daily.list.some((q) => q.k === 'defeat')); assert.ok(l.animals.every((a) => a.k !== 'goblin' || l.camps.some((c) => c.id === a.camp)));
@@ -766,10 +766,23 @@ test('a pocket can be picked wherever its owner goes, and a caught hand comes ba
   const { w, a, b, m, run } = pair(); b.inv = { herb: 30 }; b.coins = 500; delete a.mind;
   place(a, m.x + 4, m.y + 3); place(b, m.x + 5, m.y + 3); let caught = 0, got = 0;
   for (let n = 0; n < 60; n++) { const had = S.load(a); ok(S.act(w, a.id, 'steal', { from: b.id })); if (n % 9 === 0) S.act(w, b.id, 'go', { x: m.x - 4 + (n % 5) * 2, y: m.y + 3 }); run(9); if (S.load(a) > had) got++; else caught++; if (S.load(a) > 20) a.inv = {}; }
-  assert.ok(got > 2 && caught > got, `${got} worked, ${caught} did not`); assert.equal(b.coins, 500); assert.ok(S.load(b) < 30); assert.ok(w.feed.some((f) => /was seen with a hand in your bag/.test(f.text)));
+  assert.ok(got > 2 && caught > got, `${got} worked, ${caught} did not`); assert.equal(b.coins, 500); assert.ok(S.load(b) < 30); assert.ok(!w.feed.some((f) => f.who === b.id), 'nobody is told');
+  assert.equal(b.log[0].k, 'stolen'); assert.equal(b.log[0].m, null); assert.equal(b.log.reduce((n, e) => n + e.n, 0), 30 - S.load(b));
   a.inv = { stone: 30 }; no(S.act(w, a.id, 'steal', { from: b.id }), /cannot carry/); b.inv = {}; a.inv = {}; ok(S.act(w, a.id, 'steal', { from: b.id })); run(9); assert.deepEqual(a.inv, {});
   a.inv = { [D.stolenId('herb', b.id)]: 5 }; a.eq = { rod: D.stolenId('rod', b.id) };
   const text = S.saveWorld(w).replaceAll(`~${b.id}"`, '~77"'), l = S.loadWorld(text); assert.equal(ITEMS['herb~77'].from, 77); assert.equal(S.power(l.settlers[0], 'rod'), 1); S.step(l);
   const old = JSON.parse(S.saveWorld(w)); old.v = 9; for (const s of old.settlers) { delete s.skills.stealing; delete s.thefts; delete s.robbedAt; }
   assert.ok(S.loadWorld(JSON.stringify(old)).settlers.every((s) => s.skills.stealing === 1 && s.robbedAt < 0 && s.thefts === 0));
+});
+
+test('a treasure keeps a log of what went in, what came out and what was stolen, without a name', async () => {
+  const { w, a, b, m, run } = pair(); delete b.mind; place(b, m.x, m.y + 1); b.inv = { wood: 20 }; S.keepLog(w, b);
+  ok(S.act(w, b.id, 'stow', { id: 'wood', n: 20 })); run(1); assert.deepEqual(b.log.map((e) => [e.m, e.k, e.id, e.n]), [[m.id, 'in', 'wood', 20]]);
+  ok(S.act(w, b.id, 'fetch', { id: 'wood', n: 4 })); b.inv = {}; run(1);
+  b.skills.carpentry = 5; ok(S.act(w, b.id, 'craft', { id: 'plank', n: 3 })); run(25); assert.deepEqual(b.log.map((e) => [e.k, e.id, e.n]), [['out', 'wood', 10], ['in', 'wood', 20]], 'small steps add up to one line');
+  const p = b.piles[m.id]; place(a, p.x + 1, p.y); place(b, m.x - 8, m.y); a.inv = {}; run(70); w.feed.length = 0; ok(lift(w, a, b, 'wood', m, run));
+  assert.deepEqual([b.log[0].k, b.log[0].id, b.log[0].n], ['stolen', 'wood', S.load(a)]); assert.ok(!w.feed.some((f) => f.who === b.id));
+  const { page } = await import('../src/ui/panels.js'), html = page(w, b, { tab: 'pile', look: b.id, at: m.id, num: String }), log = html.slice(html.indexOf('<h2>Log</h2>'), html.indexOf('</ul>', html.indexOf('<h2>Log</h2>')));
+  assert.match(log, /Stolen<\/b> 2 wood/); assert.ok(!log.includes(a.name)); assert.ok(!page(w, a, { tab: 'pile', look: b.id, at: m.id, num: String }).includes('<h2>Log</h2>'), 'it is for its owner only');
+  const l = S.loadWorld(S.saveWorld(w)); assert.deepEqual(l.settlers.map((s) => s.log), w.settlers.map((s) => s.log)); S.act(l, l.settlers[1].id, 'stop'); assert.equal(l.settlers[1].log.length, b.log.length);
 });

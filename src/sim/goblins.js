@@ -126,6 +126,7 @@ function choose(w, a, m, c) {
 function steal(w, a, m) {
   const c = lair(w, a.camp), sack = {}, s = a.mark ? S.settler(w, a.mark) : null;
   const from = s ? s.chests[m.id] ?? {} : m.shelf;
+  if (s) S.keepLog(w, s);
   for (let n = 0; n < D.SACK && Object.keys(from).length; n++) { const id = pick(w, Object.keys(from)); S.put(from, id, -1); S.put(sack, id, 1); }
   if (!Object.keys(sack).length && !s) for (let n = 0; n < D.SACK; n++) {   // nothing on the shelves, so into the city's stores
     const [k, left] = Object.entries(m.supplies).sort((p, q) => q[1] - p[1])[0], id = pick(w, SUPPLIES[k].raw);
@@ -133,7 +134,7 @@ function steal(w, a, m) {
     m.supplies[k] -= ITEMS[id].value; S.put(sack, id, 1);
   }
   a.sack = sack; a.coins = s?.home === m.id ? Math.floor(s.coins * 0.04 * s.shadow) : 0;   // coins lie in the city you call home
-  if (s) s.coins -= a.coins;
+  if (s) { s.coins -= a.coins; S.keepLog(w, s, 'stolen'); if (a.coins && !s.mind) S.jot(w, s, m.id, 'stolen', 'coins', a.coins); }
   c.raids = (c.raids ?? 0) + 1;
   for (const o of w.settlers) if (!o.mind && (o === s || o.home === m.id)) c.seen[o.id] = true;
   const what = [...Object.entries(sack).map(([id, n]) => `${n} ${ITEMS[id].name.toLowerCase()}`), ...(a.coins ? [`${a.coins} coins`] : [])].join(', ') || 'nothing';

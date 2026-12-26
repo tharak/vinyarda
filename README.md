@@ -57,7 +57,7 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **Chests are open to look into.** Anyone beside one, or at that market, can offer coins for what is inside. The coins are set aside, and the owner accepts or declines from anywhere. Whoever stands beside it can also try to steal.
 
-**Stealing.** You can steal from a treasure, or pick the pocket of whoever you catch up with, inside a zone too. Skill in Stealing makes your hands quicker and lets them hold more. Dear things are harder to get away with, and it is harder still while the owner stands by or has just been stolen from. If it goes wrong you are seen, and get nothing. Coins cannot be stolen.
+**Stealing.** You can steal from a treasure, or pick the pocket of whoever you catch up with, inside a zone too. Skill in Stealing makes your hands quicker and lets them hold more. Dear things are harder to get away with, and it is harder still while the owner stands by or has just been stolen from. If it goes wrong you get nothing. Coins cannot be stolen. Nobody is told that they were robbed: it stands in the log of their treasure, next to what went in and out, and the log does not know who it was.
 
 **Stolen goods are marked** with whose they were, wherever they end up, and so is anything made from them. They are as good as any other, but honest hands get only half the price for them, and pay only half for them at the market. Notice boards will not take them. What is yours you can take back in the same way, and it is no longer marked once you hold it.
 
@@ -91,7 +91,8 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 | `src/sim/sim.js` | The rules. `act()` is the only way anyone does anything, `step()` moves time on. |
 | `src/sim/world.js` | Terrain, resources, zones and finding the way |
 | `src/sim/bots.js` | How the simulated settlers decide |
-| `src/ui/` | Drawing, and the pages that open over the map. `tree.js` lays the craft tree out from the recipes, `icons.js` draws the items |
+| `src/ui/` | The pages that open over the map. `tree.js` lays the craft tree out from the recipes, `icons.js` draws the items |
+| `src/ui/draw.js` | The picture of the world, layer by layer, with sun, shadows and night. All of it is drawn by code, there are no image files: `land.js` paints ground, water and roads, `nature.js` trees and rocks, `town.js` buildings and treasure, `folk.js` people, beasts and goblins, `paint.js` holds the brushes |
 | `src/main.js` | Clock, controls and saving |
 
 `src/sim/` never touches the page and runs in Node, so a server could run it as it is, with players sending the same commands over the network.

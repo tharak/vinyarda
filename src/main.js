@@ -120,7 +120,7 @@ function tap(px, py) {
   // On a square its buildings come before people, who crowd round them and cannot be fought there.
   for (const m of w.markets) for (const [k, o] of Object.entries(SQUARE)) {
     const dx = p.x - m.x - o.x, dy = p.y - m.y - o.y;
-    if (k !== 'market' && Math.abs(dx) < (k === 'city' ? 1.15 : 0.95) && dy < 0.7 && dy > (['city', 'world'].includes(k) ? -2.4 : -1.4)) return visit(m, k);
+    if (k !== 'market' && Math.abs(dx) < (k === 'city' ? 1.15 : 0.95) && dy < 0.7 && dy > { city: -3, world: -3, build: -1.9, quests: -1.5 }[k]) return visit(m, k);
   }
   const pile = near(w.settlers.flatMap((s) => Object.entries(s.piles).map(([m, o]) => ({ s, m: +m, x: o.x, y: o.y }))), 0.75, 0.15);
   if (pile) return visitPile(pile.s, pile.m);
@@ -133,9 +133,9 @@ function tap(px, py) {
   if (other) { ui.pick = { k: 'settler', id: other.id }; return; }
   const m = near(w.markets, 1.9, 0.6);
   if (m) return visit(m, 'market');
-  // A tall tree is often tapped above its own tile, so look one tile down as well.
-  for (const dy of [0, 0.75]) if (inside(p.x, p.y + dy)) { const i = at(p.x, p.y + dy); if (w.kind[i] && w.left[i]) return send('gather', { i }); }
-  const b = near(w.buildings, 1, 0.4);
+  // The crown of a tree covers the tile above it, so the tree in front comes first.
+  for (const [dy, tree] of [[1, true], [0], [0.75], [1.3, true]]) if (inside(p.x, p.y + dy)) { const i = at(p.x, p.y + dy); if (w.kind[i] && w.left[i] && (!tree || w.kind[i] === 1)) return send('gather', { i }); }
+  const b = near(w.buildings, 1.1, 0.6);
   if (b) { ui.pick = { k: 'building', id: b.id }; return; }
   send('go', { x: Math.max(0.5, Math.min(SIZE - 0.5, p.x)), y: Math.max(0.5, Math.min(SIZE - 0.5, p.y)) });
 }

@@ -93,6 +93,7 @@ const PAGES = {
     <div class="acts">${bag.length ? btn('Put in everything I carry', 'stowAll', { m: m.id }, 'main', used >= now.room) : ''}${ruined(m) ? '' : '<button data-place="pile">Move it</button>'}</div>
     ${bag.length ? `<ul class="rows">${bag.map(([id, n]) => `<li><span class="grow">${name(id)} × ${n} <span class="dim">carried</span>${hot(w, me, id)}</span>${btn('Put in', 'stow', { id, n, m: m.id })}</li>`).join('')}</ul>` : ''}
     ${box.length ? `<h2>Inside</h2><ul class="rows">${box.map(([id, n]) => `<li><span class="grow">${name(id)} × ${n}${hot(w, me, id)}</span>${n > 1 ? btn('Take 1', 'fetch', { id, n: 1, m: m.id }) : ''}${btn(n > 1 ? 'Take all' : 'Take', 'fetch', { id, n, m: m.id })}</li>`).join('')}</ul>` : '<p class="note">No goods here yet.</p>'}
+    ${logged(w, me, m)}
     ${!next ? '<p class="note">This is the largest chest there is.</p>' : !level ? `<h2>Next: ${next.name}, room for ${next.room}</h2><p>Build a house in ${m.name} and your box becomes a proper chest. After that you can keep upgrading it.</p>` : `<h2>Next: ${next.name}, room for ${next.room}</h2>
       <ul class="rows">${Object.entries(next.in).map(([id, n]) => { const have = S.stock(me, m, id); return `<li><span class="grow ${have >= n ? 'ok' : 'short'}"><b>${ITEMS[id].name}</b> ${Math.min(have, n)} of ${n}</span>${have < n ? `<button data-ask="${id}" data-n="${n - have}">Ask for ${n - have}</button>` : ''}</li>`; }).join('')}<li><span class="grow ${me.coins >= next.coins ? 'ok' : 'short'}"><b>Coins</b> ${num(next.coins)}</span></li></ul>
       <div class="acts">${btn('Upgrade', 'upgrade', { m: m.id }, 'main', !!S.cannotUpgrade(w, me, m))}<span class="dim">The goods and the coins are used up.</span></div>`}
@@ -175,6 +176,14 @@ function another(w, me, ui, s, m) {
     ${items.length ? `<h2>Inside</h2><div class="acts">${items.map(([id, q]) => `<button data-want="${id}" aria-pressed="${it === id}"${ITEMS[id].from === me.id ? ' class="mine"' : ''}>${ITEMS[D.baseOf(id)].name} × ${q}${ITEMS[id].from === me.id ? ', yours' : S.isHot(id) ? ', stolen' : ''}</button>`).join('')}</div>` : '<p class="note">There are no goods in it.</p>'}
     ${it ? `${sneaking(w, me, s, m, it, has)}<div class="sheet"><label>How many <input id="bid-n" type="number" inputmode="numeric" min="1" max="${has}" value="${n}"></label><label>Offer for each <input id="bid-price" type="number" inputmode="decimal" min="${v}" max="${v * D.MARKUP}" step="0.1" value="${price}"></label><div class="acts">${btn('Make the offer', 'bid', { to: s.id, id: it, n: '#bid-n', price: '#bid-price', m: m.id }, 'main')}<span class="dim"><span id="bid-sum">${num(n * price)}</span> coins are set aside. From ${num(v)} to ${num(v * D.MARKUP)} each</span></div></div>` : items.length ? '<p class="note">Pick something to offer coins for it, or to steal it.</p>' : ''}
     ${offersFor(w, me)}`;
+}
+
+// What happened to your treasure here, newest first. Of a theft it says what is gone, not who has it.
+const DEED = { in: 'Put in', out: 'Taken out', stolen: 'Stolen', back: 'Taken back by its owner' };
+function logged(w, me, m) {
+  const list = me.log.filter((e) => e.m === m.id || e.m === null).slice(0, 12), day = (t) => Math.floor(t / D.DAY) + 1, now = day(w.t);
+  const when = (t) => (w.t - t < 60 ? 'just now' : day(t) === now ? `${Math.floor((w.t - t) / 60)} min ago` : `day ${day(t)}`);
+  return list.length ? `<h2>Log</h2><ul class="rows log">${list.map((e) => `<li${e.k === 'stolen' ? ' class="gone"' : ''}><span class="grow"><b>${DEED[e.k]}</b> ${num(e.n)} ${e.id === 'coins' ? 'coins' : low(e.id)}${e.m === null ? ' from your bag' : ''}</span><span class="dim">${when(e.t)}</span></li>`).join('')}</ul>` : '';
 }
 
 // How likely you are to get away with it.
