@@ -92,7 +92,7 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 | `src/sim/world.js` | Terrain, resources, zones and finding the way |
 | `src/sim/bots.js` | How the simulated settlers decide |
 | `src/ui/` | The pages that open over the map. `tree.js` lays the craft tree out from the recipes, `icons.js` draws the items |
-| `src/ui/draw.js` | The picture of the world, layer by layer, with sun, shadows and night. All of it is drawn by code, there are no image files: `land.js` paints ground, water and roads, `nature.js` trees and rocks, `town.js` buildings and treasure, `folk.js` people, beasts and goblins, `paint.js` holds the brushes |
+| `src/ui/draw.js` | The picture of the world, layer by layer, with sun, shade and night. All of it is drawn by code, there are no image files: `land.js` paints ground, water and roads, `nature.js` trees and rocks, `town.js` buildings and treasure, `folk.js` people, beasts and goblins, `paint.js` holds the brushes |
 | `src/main.js` | Clock, controls and saving |
 
 `src/sim/` never touches the page and runs in Node, so a server could run it as it is, with players sending the same commands over the network.
