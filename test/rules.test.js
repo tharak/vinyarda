@@ -66,7 +66,7 @@ test('a quest sets its reward aside, pays on delivery and refunds the rest', () 
   const q = w.quests.find((o) => o.by === a.id);
   no(S.act(w, a.id, 'deliver', { quest: q.id, n: 1 }));
   ok(S.act(w, b.id, 'deliver', { quest: q.id, n: 6 }));
-  assert.equal(b.coins, 48); assert.equal(S.locker(a, m).stone, 6);
+  assert.equal(b.coins, 48); assert.equal(S.chest(a, m).stone, 6);
   ok(S.act(w, a.id, 'cancel', { quest: q.id }));
   assert.equal(a.coins, 20 + 4 * 8);
 });
@@ -114,7 +114,7 @@ test('houses stand inside zones; markets only well outside them', () => {
   ok(S.act(w, a.id, 'build', { k: 'house', ...spot }));
   run(20);
   assert.equal(w.buildings.length, 1); assert.deepEqual(a.inv, {});
-  assert.equal(S.lockerRoom(w, a, m), D.LOCKER + D.HOUSE_ROOM);
+  assert.equal(S.chestLevel(w, a, m), 1); assert.equal(S.chestRoom(w, a, m), 280);
   b.inv = { ...D.BUILDINGS.market.in };
   no(S.act(w, b.id, 'build', { k: 'market', x: m.x + 5, y: m.y }), /Too close/);
   no(S.act(w, b.id, 'build', { k: 'market', x: m.x + m.reach + D.FOUND_MARGIN - 1, y: m.y }), /Too close/);
@@ -131,18 +131,18 @@ test('an abandoned building decays outside the zone and recovers inside it', () 
   assert.equal(w.buildings[0].look, 1);
 });
 
-test('nobody can fight in a zone; outside, the loser drops all but coins and lockers', () => {
+test('nobody can fight in a zone; outside, the loser drops all but coins and chests', () => {
   const { w, a, b, m, run } = pair();
   no(S.act(w, a.id, 'attack', { id: b.id }), /inside a city/);
   const at = wild(w);
   Object.assign(b, { inv: { wood: 7 }, eq: { axe: 'copper_axe', bag: 'bag' }, coins: 50 });
-  S.locker(b, m).stone = 3;
+  S.chest(b, m).stone = 3;
   place(a, at.x, at.y); place(b, at.x + 0.8, at.y);
   no(S.act(w, a.id, 'attack', { id: a.id }));
   ok(S.act(w, a.id, 'attack', { id: b.id }));
   a.eq.weapon = 'iron_sword'; a.eq.armor = 'mail_armor';
   for (let n = 0; n < 60 && !b.deaths; n++) { run(1); }
-  assert.equal(b.deaths, 1); assert.deepEqual(b.inv, {}); assert.deepEqual(b.eq, {}); assert.equal(b.coins, 50); assert.equal(S.locker(b, m).stone, 3);
+  assert.equal(b.deaths, 1); assert.deepEqual(b.inv, {}); assert.deepEqual(b.eq, {}); assert.equal(b.coins, 50); assert.equal(S.chest(b, m).stone, 3);
   assert.ok(zoneAt(w, b.x, b.y) > 0);
   const d = w.drops[0];
   assert.deepEqual(d.inv, { wood: 7, copper_axe: 1, bag: 1 });
@@ -195,6 +195,18 @@ test('walking with paving on lays road, uses one block a tile, and stops when th
   for (let k = 0; k < 5; k++) assert.equal(w.road[at(p.x + k, p.y)], 1);
 });
 
+test('a road laid over a used up tree does not trouble whoever was walking to it', () => {
+  const { w, a, b, run } = pair(), p = meadow(w, 9), i = at(p.x + 4, p.y);
+  w.kind[i] = 1; w.left[i] = 5;
+  place(a, p.x + 4, p.y + 8); place(b, p.x + 2, p.y);
+  ok(S.act(w, a.id, 'gather', { i }));
+  w.left[i] = 0; w.spentAt[i] = w.t; a.hurtAt = w.t; a.x = p.x + 4; a.y = p.y + 8;
+  b.inv = { block: 9 }; ok(S.act(w, b.id, 'pave', { on: true })); ok(S.act(w, b.id, 'go', { x: p.x + 6, y: p.y }));
+  for (let n = 0; n < 200 && !w.road[i]; n++) { a.x = p.x + 4; a.y = p.y + 8; run(0.1); }
+  assert.equal(w.road[i], 1); assert.ok(!w.kind[i]);
+  run(8); assert.equal(a.task, null);
+});
+
 test('roads speed everyone up, mounts more, and being hurt puts you back on foot', () => {
   const { w, a, m, run } = pair(), p = meadow(w, 9);
   place(a, p.x, p.y);
@@ -228,6 +240,55 @@ test('the way round a lake is found, and a road is followed when it is quicker',
   w.ground.fill(2);
   for (let x = 20; x <= 60; x++) { const i = 44 * S1 + x; w.road[i] = 1; w.roads.push(i); }
   assert.ok(findRoute(w, 20.5, 40.5, 60.5, 40.5).some((p) => Math.floor(p.y) === 44));
+});
+
+test('a chest keeps what you put in it, up to its room', () => {
+  const { w, a, m } = pair();
+  a.inv = { wood: 95, stone: 10 };
+  no(S.act(w, a.id, 'stowAll'), /full/);
+  assert.equal(S.chestLoad(a, m), 80); assert.equal(S.load(a), 25);
+  ok(S.act(w, a.id, 'fetch', { id: 'wood', n: 9 })); assert.equal(S.load(a), 30, 'as many as fit'); no(S.act(w, a.id, 'fetch', { id: 'wood', n: 5 }), /carry/);
+});
+
+test('a chest upgrade needs a house, goods from every craft and coins, and uses them up', () => {
+  const { w, a, m } = pair(), next = D.CHESTS[2];
+  a.coins = 1e6; Object.assign(S.chest(a, m), next.in);
+  no(S.act(w, a.id, 'upgrade'), /house/);
+  w.buildings.push({ id: 999, k: 'house', x: m.x + 4, y: m.y, owner: a.id, market: m.id, look: 1 });
+  S.chest(a, m).salve--;
+  no(S.act(w, a.id, 'upgrade'), /healing salve/);
+  S.chest(a, m).salve++; a.coins = next.coins - 1;
+  no(S.act(w, a.id, 'upgrade'), /coins/);
+  a.coins = next.coins + 7;
+  ok(S.act(w, a.id, 'upgrade'));
+  assert.equal(a.coins, 7); assert.equal(w.econ.burned.chests, next.coins); assert.deepEqual(S.chest(a, m), {}); assert.equal(S.chestRoom(w, a, m), next.room);
+  a.upgrades[m.id] = D.CHESTS.length - 2; no(S.act(w, a.id, 'upgrade'), /largest/);
+});
+
+test('each chest is dearer than the last, roomier, and can be paid for out of the one before', () => {
+  for (let n = 2; n < D.CHESTS.length; n++) {
+    const c = D.CHESTS[n], p = D.CHESTS[n - 1], profs = new Set(Object.keys(c.in).map((id) => D.RECIPES[id].prof));
+    assert.ok(c.room > p.room && c.coins > (p.coins ?? 0)); assert.equal(profs.size, 6, 'every craft has a part in it');
+    assert.ok(Object.values(c.in).reduce((x, y) => x + y) <= p.room);
+  }
+});
+
+test('an offer on another chest sets coins aside, and the owner takes it or leaves it', () => {
+  const { w, a, b, m, run } = pair();
+  S.chest(a, m).leather = 5; b.coins = 500;
+  const bid = (n, price, to = a.id, id = 'leather') => S.act(w, b.id, 'bid', { to, id, n, price });
+  no(bid(6, 30), /not that many/); no(bid(2, 18), /from 19 to 190/i); no(bid(2, 191)); no(bid(5, 150), /set aside/); no(bid(1, 30, b.id)); no(bid(1.5, 30)); no(bid(1, NaN)); no(bid(1, 30, a.id, 'toString'));
+  ok(bid(2, 40)); assert.equal(b.coins, 420);
+  const first = w.bids[0].id;
+  no(S.act(w, b.id, 'answer', { bid: first, yes: true }), /not for you/);
+  place(a, m.x + 30, m.y);   // from anywhere
+  ok(S.act(w, a.id, 'answer', { bid: first, yes: true }));
+  assert.equal(a.coins, 76); assert.equal(w.econ.burned.tax, 4); assert.equal(S.chest(a, m).leather, 3); assert.equal(S.chest(b, m).leather, 2);
+  no(S.act(w, a.id, 'answer', { bid: first, yes: true }), /gone/);
+  ok(bid(3, 40)); ok(S.act(w, a.id, 'answer', { bid: w.bids[0].id, yes: false })); assert.equal(b.coins, 420);
+  ok(bid(3, 40)); S.chest(a, m).leather = 1; no(S.act(w, a.id, 'answer', { bid: w.bids[0].id, yes: true }), /no longer/);
+  ok(S.act(w, b.id, 'cancel', { bid: w.bids[0].id })); assert.equal(b.coins, 420);
+  ok(bid(1, 40)); w.bids[0].ends = w.t; run(1.2); assert.equal(w.bids.length, 0); assert.equal(b.coins, 420);
 });
 
 test('every recipe can be made and every building raised from raw materials', () => {

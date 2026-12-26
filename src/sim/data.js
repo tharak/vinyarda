@@ -19,12 +19,25 @@ export const TAX = 0.05;            // of each sale between settlers. These coin
 export const TRADE_RANGE = 3.5;    // tiles from a market at which you can trade
 export const QUEST_LIFE = 1.5 * DAY;
 export const LISTING_LIFE = 3 * DAY;
+export const BID_LIFE = 1.5 * DAY;   // an offer for something in another settler's chest
 export const BAG_LIFE = 300;       // dropped belongings last this many seconds
 export const REGROW = 3 * DAY;     // a spent tree or vein, outside every zone
 
 export const CARRY = 30;           // items, before any bag
-export const LOCKER = 80;          // items a market keeps safe for you
-export const HOUSE_ROOM = 200;     // more room for each house you own there
+
+// Your chest in each city. Everyone gets the first for free, a house there brings the
+// second, and the rest are bought: goods from every craft, and coins that are destroyed.
+export const CHESTS = [
+  { name: 'Borrowed box', room: 80 },
+  { name: 'Wooden chest', room: 280 },
+  { name: 'Bound chest', room: 500, coins: 500, in: { plank: 15, block: 8, copper_bar: 4, leather: 6, cooked_meat: 6, salve: 4 } },
+  { name: 'Strongbox', room: 800, coins: 2000, in: { plank: 30, block: 16, copper_bar: 10, leather: 12, cooked_meat: 12, salve: 10 } },
+  { name: 'Iron coffer', room: 1200, coins: 6000, in: { plank: 50, block: 30, copper_bar: 15, iron_bar: 5, leather: 20, stew: 10, salve: 15 } },
+  { name: 'Storeroom', room: 1800, coins: 15000, in: { plank: 80, block: 60, iron_bar: 15, leather: 30, bag: 3, stew: 20, salve: 25 } },
+  { name: 'Vault', room: 2600, coins: 35000, in: { plank: 120, block: 100, iron_bar: 30, leather: 40, pack: 1, stew: 35, salve: 40 } },
+  { name: 'Treasury', room: 4000, coins: 80000, in: { plank: 180, block: 160, iron_bar: 60, leather: 60, pack: 2, mail_armor: 1, stew: 60, salve: 60 } },
+];
+export const CHEST_AT = { x: -2.6, y: 0.7 };   // where it stands, from the market cross
 
 export const SPEED = 4;            // tiles a second, empty-handed
 export const HP = 100;
@@ -109,7 +122,7 @@ export const SLOTS = {
 };
 
 export const BUILDINGS = {
-  house: { name: 'House', time: 10, in: { plank: 12, block: 8, leather: 2 }, text: `Room for ${HOUSE_ROOM} more items in your locker here.` },
+  house: { name: 'House', time: 10, in: { plank: 12, block: 8, leather: 2 }, text: `Your box in this city becomes a wooden chest with room for ${CHESTS[1].room}, which you can then upgrade.` },
   forge: { name: 'Forge', time: 14, in: { block: 14, plank: 6, copper_bar: 4 }, text: 'Everyone in the city can work iron.' },
   tannery: { name: 'Tannery', time: 14, in: { plank: 14, block: 6, leather: 6 }, text: 'Everyone in the city can make hauler’s packs.' },
   market: { name: 'Market', time: 20, in: { plank: 16, block: 16, copper_bar: 4, leather: 4 }, text: 'Starts a new city. Must stand well outside every other zone.' },

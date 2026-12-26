@@ -1,7 +1,7 @@
 // Everything on the map is drawn here, with no image files.
-import { SIZE, NODES, BUILDINGS, ANIMALS, HP } from '../sim/data.js';
+import { SIZE, NODES, BUILDINGS, ANIMALS, CHEST_AT, HP } from '../sim/data.js';
 import { WATER, SAND, GRASS, FOREST, HILL, zoneAt } from '../sim/world.js';
-import { power, load, room, riding, cannotBuild, swingTime, craftTime } from '../sim/sim.js';
+import { power, load, room, riding, chestLevel, cannotBuild, swingTime, craftTime } from '../sim/sim.js';
 
 const GROUND = { [WATER]: [62, 150, 166], [SAND]: [232, 208, 148], [GRASS]: [158, 190, 98], [FOREST]: [112, 156, 78], [HILL]: [177, 167, 148] };
 const TUNICS = ['#2f6f8f', '#8a4f9e', '#c77d2b', '#3d7d57', '#a8475a', '#5a62a8', '#8b6a3e', '#2f8a84', '#b0563a', '#6a7a35'];
@@ -111,6 +111,19 @@ function drawMarket(g, m, t) {
   box(g, stone, -0.4, -1.72, 0.8, 0.2); ell(g, 0, -1.62, 0.24, 0.24, stone); ell(g, 0, -1.62, 0.12, 0.12, red);
   if (old < 0.6) { const f = Math.sin(t * 2) * 0.06; box(g, '#7a4d31', -0.03, -2.6, 0.06, 0.72); poly(g, red, 0.03, -2.6, 0.62, -2.48 + f, 0.03, -2.3); }
   else ivy(g, [[-0.1, -1.1, 0.2], [0.08, -0.62, 0.22], [-1.6, -0.2, 0.2], [1.5, -0.6, 0.22]]);
+}
+
+// Your own chest in this city, as fine as you have made it.
+function drawChest(g, level) {
+  const wood = ['#c9a574', '#a56a3a', '#a56a3a', '#8a4f2b', '#6d6f78', '#7a4326', '#5b6270', '#8f2f22'][level], band = [null, '#7a4d31', '#d98a45', '#d98a45', '#cfd6de', '#cfd6de', '#ffd97a', '#ffd97a'][level], a = 0.34 + level * 0.025, h = 0.3 + level * 0.02;
+  ell(g, 0.08, 0.05, a + 0.12, 0.13, '#23302b33');
+  box(g, wood, -a, -h, a * 2, h + 0.06); box(g, '#23302b26', a * 0.2, -h, a * 0.8, h + 0.06);
+  if (!level) { box(g, '#8a6a42', -a, -h * 0.55, a * 2, 0.05); box(g, '#5f4527', -a + 0.05, -h - 0.02, a * 2 - 0.1, 0.07); return; }
+  g.fillStyle = wood; g.beginPath(); g.moveTo(-a - 0.03, -h); g.quadraticCurveTo(-a, -h - 0.26, 0, -h - 0.27); g.quadraticCurveTo(a, -h - 0.26, a + 0.03, -h); g.fill();
+  ell(g, -a * 0.35, -h - 0.15, a * 0.45, 0.05, '#ffffff33');
+  box(g, band, -a - 0.03, -h - 0.03, a * 2 + 0.06, 0.06);
+  if (level > 1) for (const x of [-a * 0.72, a * 0.58]) box(g, band, x, -h - 0.2, 0.07, h + 0.26);
+  box(g, level > 5 ? '#fff3d0' : '#ffd97a', -0.06, -h - 0.05, 0.12, 0.14); box(g, INK, -0.015, -h, 0.03, 0.05);
 }
 
 function drawPerson(g, w, s, me, t) {
@@ -234,7 +247,7 @@ export function drawFrame(V, w, me, ui, t, dt) {
     if (!k && w.ground[i] === GRASS && h % 7 === 0) { g.strokeStyle = '#7fa650'; g.lineWidth = 0.04; g.beginPath(); g.moveTo(x + 0.3, y + 0.6); g.lineTo(x + 0.25, y + 0.42); g.moveTo(x + 0.38, y + 0.6); g.lineTo(x + 0.4, y + 0.38); g.moveTo(x + 0.46, y + 0.6); g.lineTo(x + 0.54, y + 0.44); g.stroke(); }
     if (k) all.push({ x: x + 0.5, y: y + 0.7, f: () => drawNode(g, k, w.left[i], i) });
   }
-  for (const m of w.markets) if (seen(m, 3)) all.push({ x: m.x, y: m.y, f: () => drawMarket(g, m, t) });
+  for (const m of w.markets) if (seen(m, 3)) all.push({ x: m.x, y: m.y, f: () => drawMarket(g, m, t) }, { x: m.x + CHEST_AT.x, y: m.y + CHEST_AT.y, f: () => drawChest(g, chestLevel(w, me, m)) });
   for (const b of w.buildings) if (seen(b)) all.push({ x: b.x, y: b.y + 0.3, f: () => drawBuilding(g, b) });
   for (const d of w.drops) if (seen(d)) all.push({ x: d.x, y: d.y, f: () => { ell(g, 0.04, 0, 0.3, 0.1, '#23302b44'); ell(g, 0, -0.15, 0.26, 0.2, '#9b6b3a'); box(g, '#d6402f', -0.1, -0.37, 0.2, 0.08); } });
   for (const a of w.animals) if (seen(a)) { const p = smoothed(V, a, dt); all.push({ x: p.x, y: p.y, f: () => drawAnimal(g, a, t) }); }

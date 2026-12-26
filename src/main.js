@@ -1,5 +1,5 @@
 // Ties the world to the page: the clock, the controls, the panel and the save.
-import { SIZE, NODES, ITEMS, ANIMALS, BUILDINGS, MOUNTS, HP, DAY } from './sim/data.js';
+import { SIZE, NODES, ITEMS, ANIMALS, BUILDINGS, MOUNTS, CHEST_AT, HP, DAY } from './sim/data.js';
 import { at, inside, dist, marketOf, ruined, findNode } from './sim/world.js';
 import { createWorld, step, act, saveWorld, loadWorld, settler, load, room, count, safe, day, riding, marketNear } from './sim/sim.js';
 import { makeView, fit, drawFrame, drawMap } from './ui/draw.js';
@@ -42,6 +42,9 @@ document.addEventListener('click', (e) => {
     else { ui.placing = { k: d.place, x: Math.floor(me.x + 2) + 0.5, y: Math.floor(me.y) + 0.5 }; toast('Tap the map to choose a spot.'); $('page').scrollTop = 0; }
     refresh(true);
   } else if (d.speed) { ui.speed = +d.speed; for (const o of document.querySelectorAll('[data-speed]')) o.setAttribute('aria-pressed', o === b); }
+  else if (d.look) { ui.look = ui.look === +d.look ? null : +d.look; ui.want = ui.bidN = ui.bidPrice = null; refresh(true); }
+  else if (d.want) { ui.want = d.want; ui.bidN = ui.bidPrice = null; refresh(true); }
+  else if (d.ask) { ui.ask = { id: d.ask, n: +d.n, each: '' }; ui.tab = 'quests'; refresh(true); $('ask-each')?.scrollIntoView({ block: 'center' }); }
   else if (d.new) { if (d.new === 'yes') { start(createWorld(Math.max(1, Math.floor(ui.seed ?? w.seed)))); write(); } ui.sure = d.new === 'ask'; refresh(true); }
   else if (b.id === 'help') $('intro').hidden = false;
   else if (b.id === 'begin') $('intro').hidden = true;
@@ -50,11 +53,14 @@ document.addEventListener('input', (e) => {
   const { id, value } = e.target;
   if (id === 'qty') ui.qty = Math.floor(+value) || null;
   else if (id === 'price') ui.price = +value || null;
+  else if (id === 'bid-n') ui.bidN = Math.floor(+value) || null;
+  else if (id === 'bid-price') ui.bidPrice = +value || null;
   else if (id === 'seed') ui.seed = +value || null;
   else if (id === 'ask-n') ui.ask.n = Math.max(1, Math.floor(+value) || 1);
   else if (id === 'ask-each') ui.ask.each = +value || '';
   else if (id === 'ask-id') { ui.ask = { ...ui.ask, id: value, each: '' }; refresh(true); }
   // The panel is not redrawn while a field is in use, so keep its sum right by hand.
+  if ($('bid-sum')) set('bid-sum', num(+$('bid-n').value * +$('bid-price').value));
   if ($('ask-sum')) set('ask-sum', num(+$('ask-n').value * +$('ask-each').value));
 });
 
@@ -69,6 +75,8 @@ function tap(px, py) {
   if (beast) return send('hunt', { id: beast.id });
   if (drop) return send('loot', { id: drop.id });
   if (other) { ui.pick = { k: 'settler', id: other.id }; return; }
+  const box = w.markets.find((o) => Math.hypot(o.x + CHEST_AT.x - p.x, o.y + CHEST_AT.y - 0.25 - p.y) < 0.6);
+  if (box) { send('go', { x: box.x + CHEST_AT.x + 0.7, y: box.y + CHEST_AT.y + 0.3 }); ui.tab = 'chest'; return refresh(true); }
   const m = near(w.markets, 1.9, 0.6);
   if (m) { send('go', { x: m.x + Math.max(-1.5, Math.min(1.5, p.x - m.x)), y: m.y + 1 }); ui.tab = 'market'; return refresh(true); }
   // A tall tree is often tapped above its own tile, so look one tile down as well.
@@ -113,7 +121,7 @@ function useNearest() {
 // ---------------------------------------------------------------- the words around the map
 
 const DOING = {
-  gather: (T) => `Gathering from the ${NODES[w.kind[T.i]].name.toLowerCase()}`, skin: () => 'Skinning', fight: (T) => (T.prey ? `Hunting a ${ANIMALS[w.animals.find((a) => a.id === T.id)?.k ?? 'deer'].name.toLowerCase()}` : `Fighting ${settler(w, T.id).name}`),
+  gather: (T) => `Gathering from the ${NODES[w.kind[T.i]]?.name.toLowerCase() ?? 'ground'}`, skin: () => 'Skinning', fight: (T) => (T.prey ? `Hunting a ${ANIMALS[w.animals.find((a) => a.id === T.id)?.k ?? 'deer'].name.toLowerCase()}` : `Fighting ${settler(w, T.id).name}`),
   craft: (T) => `Making ${ITEMS[T.id].name.toLowerCase()}, ${T.n} to go`, build: (T) => `Building a ${BUILDINGS[T.b].name.toLowerCase()}`, loot: () => 'Fetching a dropped bag',
 };
 const set = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; };
@@ -134,6 +142,8 @@ function refresh(now = false) {
   const p = ui.pick && describe(w, me, ui.pick), html = p ? `<b>${p.title}</b><p>${p.text}</p>${p.action ?? ''}` : '';
   if (html !== card && !(held && !now)) { card = html; $('card').innerHTML = html; $('card').hidden = !html; }
   for (const b of document.querySelectorAll('[data-tab]')) b.setAttribute('aria-pressed', b.dataset.tab === ui.tab);
+  const waiting = w.bids.filter((b) => b.to === me.id).length, mark = document.querySelector('[data-tab=chest]');
+  if (mark.dataset.n !== String(waiting)) { mark.dataset.n = waiting; mark.setAttribute('aria-label', waiting ? `Chest, ${waiting} offers waiting` : 'Chest'); }
   // Leave the panel alone while someone is typing in it or pressing on it.
   if (!now && (held || ($('page').contains(document.activeElement) && typing()))) return;
   const body = page(w, me, ui);

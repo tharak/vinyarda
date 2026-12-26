@@ -14,9 +14,9 @@ const TOWNS = ['Landing', 'Millbrook', 'Harrowgate', 'Eastmere', 'Quarry Hill', 
 export function createWorld(seed = 1, { settlers = D.SETTLERS, player = true } = {}) {
   const land = makeLand(seed);
   const w = {
-    v: 2, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
-    markets: [], buildings: [], settlers: [], animals: [], drops: [], quests: [], listings: [], roads: [],
-    econ: { made: { sales: 0, cityQuests: 0 }, burned: { shop: 0, tax: 0, mounts: 0 }, index: 1, traded: 0, days: [] },
+    v: 3, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
+    markets: [], buildings: [], settlers: [], animals: [], drops: [], quests: [], listings: [], bids: [], roads: [],
+    econ: { made: { sales: 0, cityQuests: 0 }, burned: { shop: 0, tax: 0, mounts: 0, chests: 0 }, index: 1, traded: 0, days: [] },
     feed: [], deaths: 0, clock: 0,
   };
   attachLand(w, land);
@@ -52,7 +52,7 @@ function addMarket(w, x, y, founder) {
 }
 
 function addSettler(w, x, y, name, home) {
-  const s = { id: w.nextId++, name, x, y, hp: D.HP, coins: 0, inv: {}, eq: {}, lockers: {}, skills: {}, home, task: null, hurtAt: -99, hitAt: 0, healAt: -99, kills: 0, deaths: 0, dir: 1, moving: false, mount: null, travel: 0, paving: false };
+  const s = { id: w.nextId++, name, x, y, hp: D.HP, coins: 0, inv: {}, eq: {}, chests: {}, upgrades: {}, skills: {}, home, task: null, hurtAt: -99, hitAt: 0, healAt: -99, kills: 0, deaths: 0, dir: 1, moving: false, mount: null, travel: 0, paving: false };
   for (const p of Object.keys(D.PROFESSIONS)) s.skills[p] = 1;
   w.settlers.push(s);
   return s;
@@ -77,7 +77,11 @@ export function loadWorld(text) {
     for (const m of rest.markets) delete m.tax;
     for (const s of rest.settlers) Object.assign(s, { mount: null, travel: 0, paving: false });
   }
-  if (rest.v !== 2) throw new Error('A save from another version');
+  if (rest.v === 2) {   // when a chest was a locker, and could not be upgraded
+    rest.v = 3; rest.econ.burned.chests = 0; rest.bids = [];
+    for (const s of rest.settlers) { s.chests = s.lockers; s.upgrades = {}; delete s.lockers; }
+  }
+  if (rest.v !== 3) throw new Error('A save from another version');
   attachLand(rest, makeLand(rest.seed));
   rest.left = unpack(left).map((n, i) => (rest.kind[i] ? n : 0));
   for (let i = 0; i < spent.length; i += 2) rest.spentAt[spent[i]] = spent[i + 1];
@@ -94,10 +98,12 @@ export const count = (bag, id) => bag?.[id] ?? 0;
 export const load = (s) => Object.values(s.inv).reduce((a, b) => a + b, 0);
 export const power = (s, slot) => (s.eq[slot] ? ITEMS[s.eq[slot]].power : SLOTS[slot].crude);
 export const room = (s) => D.CARRY + power(s, 'bag');
-export const locker = (s, m) => (s.lockers[m.id] ??= {});
+export const chest = (s, m) => (s.chests[m.id] ??= {});
 export const housesIn = (w, s, m) => w.buildings.filter((b) => b.k === 'house' && b.owner === s.id && b.market === m.id).length;
-export const lockerRoom = (w, s, m) => D.LOCKER + housesIn(w, s, m) * D.HOUSE_ROOM;
-export const lockerLoad = (s, m) => Object.values(s.lockers[m.id] ?? {}).reduce((a, b) => a + b, 0);
+// A house brings the second chest; s.upgrades counts those bought after it.
+export const chestLevel = (w, s, m) => (housesIn(w, s, m) ? 1 + (s.upgrades[m.id] ?? 0) : 0);
+export const chestRoom = (w, s, m) => D.CHESTS[chestLevel(w, s, m)].room;
+export const chestLoad = (s, m) => Object.values(s.chests[m.id] ?? {}).reduce((a, b) => a + b, 0);
 export const carriedValue = (s) => Object.entries(s.inv).reduce((a, [k, n]) => a + ITEMS[k].value * n, 0) + Object.values(s.eq).reduce((a, k) => a + (k ? ITEMS[k].value : 0), 0);
 export const safe = (w, o) => zoneAt(w, o.x, o.y) > 0;
 export const day = (w) => Math.floor(w.t / DAY) + 1;
@@ -108,15 +114,15 @@ export const speedOf = (w, s) => D.SPEED * (1 - 0.25 * Math.min(1, load(s) / roo
 function put(bag, id, n) { bag[id] = (bag[id] ?? 0) + n; if (bag[id] <= 0) delete bag[id]; }
 function moveItems(from, to, id, n) { const q = Math.min(n, count(from, id)); if (q > 0) { put(from, id, -q); put(to, id, q); } return q; }
 
-// At a market you can spend from your pockets and your locker there alike.
-export const holding = (s, m, id) => count(s.inv, id) + (m ? count(s.lockers[m.id], id) : 0);
-function spend(s, m, id, n) { const a = Math.min(n, count(s.inv, id)); put(s.inv, id, -a); if (n > a) put(locker(s, m), id, a - n); }
-function receive(w, s, m, id, n) {   // pockets first, then the locker
+// At a market you can spend from your pockets and your chest there alike.
+export const holding = (s, m, id) => count(s.inv, id) + (m ? count(s.chests[m.id], id) : 0);
+function spend(s, m, id, n) { const a = Math.min(n, count(s.inv, id)); put(s.inv, id, -a); if (n > a) put(chest(s, m), id, a - n); }
+function receive(w, s, m, id, n) {   // pockets first, then the chest
   const a = Math.min(n, Math.max(0, room(s) - load(s)));
   if (a) put(s.inv, id, a);
-  if (n > a) put(locker(s, m), id, n - a);
+  if (n > a) put(chest(s, m), id, n - a);
 }
-const spaceFor = (w, s, m) => Math.max(0, room(s) - load(s)) + Math.max(0, lockerRoom(w, s, m) - lockerLoad(s, m));
+const spaceFor = (w, s, m) => Math.max(0, room(s) - load(s)) + Math.max(0, chestRoom(w, s, m) - chestLoad(s, m));
 
 export function marketNear(w, s, range = D.TRADE_RANGE) {
   let best = null, top = range;
@@ -143,7 +149,10 @@ export function say(w, text, who = null) { w.feed.push({ t: w.t, text, who }); i
 
 const mint = (w, s, why, n) => { s.coins += n; w.econ.made[why] += n; };
 const burn = (w, why, n) => { w.econ.burned[why] += n; };
-export const circulating = (w) => w.settlers.reduce((a, s) => a + s.coins, 0) + w.quests.reduce((a, q) => a + (q.by ? q.each * (q.want - q.got) : 0), 0);
+export const circulating = (w) => w.settlers.reduce((a, s) => a + s.coins, 0) + w.quests.reduce((a, q) => a + (q.by ? q.each * (q.want - q.got) : 0), 0) + w.bids.reduce((a, b) => a + b.price * b.n, 0);
+
+// What settlers pay each other, as a multiple of base, with big deals counting for more.
+function traded(w, id, price, cost) { w.econ.index += (price / ITEMS[id].value - w.econ.index) * Math.min(0.2, cost / 2000); w.econ.traded += cost; }
 
 function gift(w, s, m, id, n) {
   const v = ITEMS[id].value * n;
@@ -157,7 +166,7 @@ function refreshZones(w) { for (const m of w.markets) m.reach = reachOf(m); draw
 
 // Each command returns null when it is done or started, or a sentence saying why not.
 const need = (w, s) => marketNear(w, s) ?? null;
-const FAR = 'Stand closer to a market.';
+const FAR = 'Stand closer to a market.', FULL = 'Your chest here is full. Upgrade it for more room.';
 const whole = (n) => Number.isInteger(n) && n > 0;
 
 const ACTS = {
@@ -263,8 +272,7 @@ const ACTS = {
       const tax = cost * D.TAX, seller = settler(w, l.by);
       s.coins -= cost; seller.coins += cost - tax;
       burn(w, 'tax', tax);
-      const mult = l.price / ITEMS[l.item].value, weight = Math.min(0.2, cost / 2000);
-      w.econ.index += (mult - w.econ.index) * weight; w.econ.traded += cost;
+      traded(w, l.item, l.price, cost);
       if (seller.mind) seller.mind.sold[l.item] = (seller.mind.sold[l.item] ?? 0) + n;
       else say(w, `${s.name} bought ${n} ${ITEMS[l.item].name.toLowerCase()} from you for ${Math.round(cost - tax)} coins.`, seller.id);
     }
@@ -293,14 +301,45 @@ const ACTS = {
     spend(s, m, q.item, n); q.got += n;
     if (q.by) {
       const o = settler(w, q.by);
-      s.coins += q.each * n; put(locker(o, m), q.item, n);
+      s.coins += q.each * n; put(chest(o, m), q.item, n);
       if (!o.mind) say(w, `${s.name} delivered ${n} ${ITEMS[q.item].name.toLowerCase()} for your quest at ${m.name}.`, o.id);
     } else { mint(w, s, 'cityQuests', q.each * n); gift(w, s, m, q.item, n); }
     if (q.got >= q.want) { w.quests.splice(w.quests.indexOf(q), 1); if (!q.by) m.questAt[ITEMS[q.item].supply] = w.t + 90; }
   },
-  cancel(w, s, { quest, offer }) {
-    const q = byId(w.quests, quest), l = byId(w.listings, offer);
+  // Chests are open to be looked into. Bid for what is in one, with the coins set
+  // aside, and its owner can answer from anywhere: the goods never leave the city.
+  bid(w, s, { to, id, n, price }) {
+    const m = need(w, s), o = settler(w, to);
+    if (!m) return FAR;
+    if (!o || o === s) return 'That is not someone else’s chest.';
+    if (!ITEMS[id] || !whole(n) || count(o.chests[m.id], id) < n) return 'There are not that many in the chest.';
+    if (!(price >= D.bandLow(id) && price <= D.bandHigh(id))) return `Offer from ${D.bandLow(id)} to ${D.bandHigh(id)} for each.`;
+    if (s.coins < price * n) return `That needs ${Math.ceil(price * n)} coins set aside.`;
+    if (w.bids.filter((b) => b.by === s.id).length >= 10) return 'You already have ten offers waiting.';
+    s.coins -= price * n;
+    w.bids.push({ id: w.nextId++, m: m.id, by: s.id, to, item: id, n, price, ends: w.t + D.BID_LIFE });
+    if (!o.mind) say(w, `${s.name} offers ${Math.round(price * n)} coins for ${n} ${ITEMS[id].name.toLowerCase()} in your chest in ${m.name}.`, to);
+  },
+  answer(w, s, { bid, yes }) {
+    const b = byId(w.bids, bid), o = b && settler(w, b.by);
+    if (!b) return 'That offer is gone.';
+    if (b.to !== s.id) return 'That offer is not for you.';
+    if (!yes) {
+      endBid(w, b);
+      if (o.mind) o.mind.no = { ...o.mind.no, [`${s.id}:${b.item}`]: w.t }; else say(w, `${s.name} turned down your offer for ${ITEMS[b.item].name.toLowerCase()}.`, o.id);
+      return;
+    }
+    const m = market(w, b.m), box = chest(s, m), cost = b.price * b.n, tax = cost * D.TAX;
+    if (count(box, b.item) < b.n) return 'You no longer have that many in the chest.';
+    w.bids.splice(w.bids.indexOf(b), 1);
+    put(box, b.item, -b.n); put(chest(o, m), b.item, b.n);
+    s.coins += cost - tax; burn(w, 'tax', tax); traded(w, b.item, b.price, cost);
+    if (!o.mind) say(w, `${s.name} accepted: ${b.n} ${ITEMS[b.item].name.toLowerCase()} is now in your chest in ${m.name}.`, o.id);
+  },
+  cancel(w, s, { quest, offer, bid }) {
+    const q = byId(w.quests, quest), l = byId(w.listings, offer), b = byId(w.bids, bid);
     if (q?.by === s.id) endQuest(w, q);
+    else if (b?.by === s.id) endBid(w, b);
     else if (l?.by === s.id) endListing(w, l);
     else return 'That is not yours.';
   },
@@ -308,16 +347,36 @@ const ACTS = {
   stow(w, s, { id, n }) {
     const m = need(w, s);
     if (!m) return FAR;
-    const free = lockerRoom(w, s, m) - lockerLoad(s, m);
-    if (free <= 0) return 'Your locker here is full. A house gives you more room.';
-    moveItems(s.inv, locker(s, m), id, Math.min(n, free));
+    const free = chestRoom(w, s, m) - chestLoad(s, m);
+    if (free <= 0) return FULL;
+    moveItems(s.inv, chest(s, m), id, Math.min(n, free));
+  },
+  stowAll(w, s) {
+    const m = need(w, s);
+    if (!m) return FAR;
+    for (const [id, n] of Object.entries(s.inv)) {
+      const free = chestRoom(w, s, m) - chestLoad(s, m);
+      if (free <= 0) return FULL;
+      moveItems(s.inv, chest(s, m), id, Math.min(n, free));
+    }
+  },
+  upgrade(w, s) {
+    const m = need(w, s);
+    if (!m) return FAR;
+    const why = cannotUpgrade(w, s, m);
+    if (why) return why;
+    const next = D.CHESTS[chestLevel(w, s, m) + 1];
+    for (const [id, n] of Object.entries(next.in)) spend(s, m, id, n);
+    s.coins -= next.coins; burn(w, 'chests', next.coins);
+    s.upgrades[m.id] = (s.upgrades[m.id] ?? 0) + 1;
+    say(w, `${s.name} now ${s.mind ? 'has' : 'have'} ${/^[aeiou]/i.test(next.name) ? 'an' : 'a'} ${next.name.toLowerCase()} in ${m.name}.`, s.id);
   },
   fetch(w, s, { id, n }) {
     const m = need(w, s);
     if (!m) return FAR;
     const free = room(s) - load(s);
     if (free <= 0) return 'You cannot carry any more.';
-    moveItems(locker(s, m), s.inv, id, Math.min(n, free));
+    moveItems(chest(s, m), s.inv, id, Math.min(n, free));
   },
   settle(w, s) { const m = need(w, s); if (!m) return FAR; s.home = m.id; },
   mount(w, s, { id }) {
@@ -343,7 +402,17 @@ export function act(w, id, name, args = {}) {
 }
 
 function endQuest(w, q) { w.quests.splice(w.quests.indexOf(q), 1); if (q.by) settler(w, q.by).coins += q.each * (q.want - q.got); }
-function endListing(w, l) { w.listings.splice(w.listings.indexOf(l), 1); put(locker(settler(w, l.by), market(w, l.m)), l.item, l.n); }
+function endBid(w, b) { w.bids.splice(w.bids.indexOf(b), 1); settler(w, b.by).coins += b.price * b.n; }
+function endListing(w, l) { w.listings.splice(w.listings.indexOf(l), 1); put(chest(settler(w, l.by), market(w, l.m)), l.item, l.n); }
+
+// Why your chest in this city cannot be upgraded now, or null if it can.
+export function cannotUpgrade(w, s, m) {
+  const level = chestLevel(w, s, m), next = D.CHESTS[level + 1];
+  if (!level) return 'Build a house in this city first.';
+  if (!next) return 'Your chest is the largest there is.';
+  for (const [id, n] of Object.entries(next.in)) if (holding(s, m, id) < n) return `You need ${n} ${ITEMS[id].name.toLowerCase()}.`;
+  return s.coins < next.coins ? `You need ${next.coins} coins.` : null;
+}
 
 // Why this cannot be built here, or null if it can.
 export function cannotBuild(w, s, k, x, y) {
@@ -357,12 +426,12 @@ export function cannotBuild(w, s, k, x, y) {
     if (w.markets.length >= 40) return 'The world has all the markets it can hold.';
   } else {
     if (!here) return `A ${b.name.toLowerCase()} must stand inside a city’s zone.`;
-    if (dist(here, { x, y }) < 2.6) return 'Leave the market square clear.';
+    if (dist(here, { x, y }) < 2.6 || Math.hypot(here.x + D.CHEST_AT.x - x, here.y + D.CHEST_AT.y - y) < 1.5) return 'Leave the market square clear.';
   }
   if (w.kind[at(x, y)] && w.left[at(x, y)]) return `Clear the ${NODES[w.kind[at(x, y)]].name.toLowerCase()} first.`;
   if (w.road[at(x, y)]) return 'There is a road here.';
   if (w.buildings.some((o) => Math.abs(o.x - x) < 2 && Math.abs(o.y - y) < 2)) return 'Too close to another building.';
-  // Materials come from your pockets, or from your locker in that city. A new market has only your pockets.
+  // Materials come from your pockets, or from your chest in that city. A new market has only your pockets.
   for (const [i, q] of Object.entries(b.in)) if (holding(s, k === 'market' ? null : m ?? here, i) < q) return `You need ${q} ${ITEMS[i].name.toLowerCase()}.`;
   return null;
 }
@@ -399,6 +468,11 @@ function stepSettler(w, s, dt) {
   const pace = speedOf(w, s) * dt;
   if (T.k === 'walk') { s.moving = true; s.travel += dt; if (s.paving) pave(w, s); const l = Math.hypot(T.dx, T.dy); return toward(w, s, s.x + (T.dx / l) * 9, s.y + (T.dy / l) * 9, pace); }
 
+  if (T.k === 'gather' && !w.kind[T.i]) {   // used up on the way, and then built or paved over
+    s.task = null;
+    if (!s.mind) say(w, 'Someone has built over what you were going to gather.', s.id);
+    return;
+  }
   const mark = T.k === 'fight' ? byId(T.prey ? w.animals : w.settlers, T.id) : T.k === 'skin' ? byId(w.animals, T.id) : null;
   if (T.k === 'fight' || T.k === 'skin') { if (!mark) { s.task = null; return; } T.x = mark.x; T.y = mark.y; }
   if (T.x !== undefined && Math.hypot(T.x - s.x, T.y - s.y) > (T.reach ?? 0.1)) {
@@ -593,6 +667,7 @@ function everySecond(w) {
   for (const b of w.buildings) b.look = Math.max(0, Math.min(1, b.look + (zoneAt(w, b.x, b.y) ? 1 / 60 : -1 / 400)));
   for (const q of [...w.quests]) if (w.t > q.ends) endQuest(w, q);
   for (const l of [...w.listings]) if (w.t > l.ends) endListing(w, l);
+  for (const b of [...w.bids]) if (w.t > b.ends) endBid(w, b);
   // Nothing grows back inside a city.
   for (let n = 0; n < 160; n++) {
     const i = Math.floor(rand(w) * SIZE * SIZE);
@@ -613,5 +688,5 @@ function cityQuests(w, m) {
 
 function summary(w) {
   const { made, burned, index, traded } = w.econ;
-  return { coins: Math.round(circulating(w)), made: Math.round(made.sales + made.cityQuests), burned: Math.round(burned.shop + burned.tax + burned.mounts), index: +index.toFixed(2), traded: Math.round(traded), markets: w.markets.length, reach: w.markets.map((m) => +m.reach.toFixed(1)), roads: w.roads.length, houses: w.buildings.filter((b) => b.k === 'house').length, deaths: w.deaths };
+  return { coins: Math.round(circulating(w)), made: Math.round(made.sales + made.cityQuests), burned: Math.round(burned.shop + burned.tax + burned.mounts + burned.chests), index: +index.toFixed(2), traded: Math.round(traded), markets: w.markets.length, reach: w.markets.map((m) => +m.reach.toFixed(1)), roads: w.roads.length, houses: w.buildings.filter((b) => b.k === 'house').length, deaths: w.deaths };
 }

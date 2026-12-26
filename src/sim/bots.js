@@ -1,6 +1,6 @@
 // Stand-ins for other players. They decide with simple rules of thumb and then act
 // through the same commands as you, so what they can do is what a player can do.
-import { ITEMS, RAW, RECIPES, BUILDINGS, NODES, SUPPLIES, MOUNTS, LISTING_LIFE, FOUND_MARGIN, SIZE } from './data.js';
+import { ITEMS, RAW, RECIPES, BUILDINGS, NODES, SUPPLIES, MOUNTS, CHESTS, LISTING_LIFE, FOUND_MARGIN, SIZE } from './data.js';
 import { rand, pick, between, dist, findNode, findRoute, heightAt, ruined, inside, at, WATER, GRASS, FOREST } from './world.js';
 import * as S from './sim.js';
 
@@ -21,6 +21,7 @@ export function think(w, s, act) {
   const M = s.mind, m = S.market(w, s.home), safe = S.safe(w, s);
   const go = (name, args) => act(w, s.id, name, args);
 
+  for (const b of w.bids.filter((o) => o.to === s.id)) go('answer', { bid: b.id, yes: worthSelling(s, b) });
   if (s.foe && w.t - s.foe.t < 4 && !safe) return danger(w, s, go);
   if (s.hp < 65) for (const id of ['cooked_meat', 'stew', 'salve']) if (S.count(s.inv, id) && !go('use', { id })) break;
   if (s.task) return;
@@ -42,6 +43,14 @@ function danger(w, s, go) {
   let m = null;
   for (const o of w.markets) if (!ruined(o) && (!m || dist(o, s) - o.reach < dist(m, s) - m.reach)) m = o;
   if (m) walkTo(w, m, go);
+}
+
+// Sell what is spare at your usual price. What you are saving for a goal costs double.
+function worthSelling(s, b) {
+  const keep = {};
+  if (s.mind.goal) keepFor(s.mind.goal, keep);
+  const spare = S.count(s.chests[b.m], b.item) - (keep[b.item] ?? 0) >= b.n;
+  return b.price >= ITEMS[b.item].value * (s.mind.price[b.item] ?? 1.5) * (spare ? 0.9 : 2);
 }
 
 // ---------------------------------------------------------------- out in the wild
@@ -100,7 +109,7 @@ function onTrip(w, s, m, go) {
 function atMarket(w, s, m, go) {
   const M = s.mind;
   for (const [id, n] of Object.entries(s.inv)) if (go('stow', { id, n }) || S.count(s.inv, id)) { if (S.count(s.inv, id)) go('sell', { id, n: S.count(s.inv, id) }); }
-  for (const id of Object.keys(s.lockers[m.id] ?? {})) {
+  for (const id of Object.keys(s.chests[m.id] ?? {})) {
     const { slot, power } = ITEMS[id];
     if (slot && power > S.power(s, slot)) go('equip', { id });
   }
@@ -135,6 +144,8 @@ function chooseGoal(w, s, m) {
   if (M.site) return { k: 'market' };
   if (!S.housesIn(w, s, m)) wants.push({ k: 'build', b: 'house' });
   if (M.builder) for (const b of ['forge', 'tannery']) if (!S.hasStation(w, m, b)) wants.push({ k: 'build', b });
+  const next = CHESTS[S.chestLevel(w, s, m) + 1];
+  if (next?.in && s.coins > next.coins * 1.2) wants.push({ k: 'chest', in: next.in });
   if (!s.eq.weapon) make('copper_sword');
   if (!s.eq.armor) make('leather_armor');
   if (S.hasStation(w, m, 'forge')) { if (tool && s.eq[tool[0]] === tool[1]) make(tool[2]); if (s.eq.weapon === 'copper_sword' && rand(w) < 0.4) make('iron_sword'); }
@@ -161,7 +172,7 @@ function planRoad(w, s, m) {
   return { k: 'road', to: to.id, in: { block: Math.max(1, Math.floor(block * part)), plank: Math.max(2, Math.floor(plank * part)) } };
 }
 
-const partsOf = (g) => (g.k === 'road' ? g.in : g.k === 'item' ? { [g.id]: 1 } : g.k === 'build' ? BUILDINGS[g.b].in : g.k === 'market' ? BUILDINGS.market.in : {});
+const partsOf = (g) => (g.k === 'road' || g.k === 'chest' ? g.in : g.k === 'item' ? { [g.id]: 1 } : g.k === 'build' ? BUILDINGS[g.b].in : g.k === 'market' ? BUILDINGS.market.in : {});
 function keepFor(g, keep) {
   const add = (id, n) => { keep[id] = (keep[id] ?? 0) + n; if (RECIPES[id]) for (const [k, q] of Object.entries(RECIPES[id].in)) add(k, q * n); };
   for (const [id, n] of Object.entries(partsOf(g))) add(id, n);
@@ -178,6 +189,7 @@ function pursue(w, s, m, go, plan) {
     if (!got) ready = false;
   }
   if (!ready) return 'wait';
+  if (G.k === 'chest') return go('upgrade') ? 'wait' : 'done';
   if (G.k === 'item') return go('equip', { id: G.id }) ? 'wait' : 'done';
   if (G.k === 'market') {
     for (const [id, n] of Object.entries(partsOf(G))) go('fetch', { id, n: n - S.count(s.inv, id) });
@@ -235,8 +247,11 @@ function acquire(w, s, m, go, id, n, plan) {
 const worthTo = (s) => Math.min(10, s.mind.pays * (1 + Math.log2(1 + s.coins / 600) / 2));
 
 function ask(w, s, m, go, id, n, mult) {
-  if (w.quests.some((q) => q.by === s.id && q.item === id)) return true;
+  if (w.quests.some((q) => q.by === s.id && q.item === id) || w.bids.some((b) => b.by === s.id && b.item === id)) return true;
   const each = Math.round(ITEMS[id].value * Math.min(8, mult * worthTo(s) / s.mind.pays) * 10) / 10;
+  // Somebody may have it lying in a chest: make them an offer before asking the whole city.
+  const o = w.settlers.find((p) => p !== s && S.count(p.chests[m.id], id) >= Math.min(n, 3) && !(w.t - (s.mind.no?.[`${p.id}:${id}`] ?? -9999) < 900));
+  if (o && s.coins > each * n && !go('bid', { to: o.id, id, n: Math.min(n, S.count(o.chests[m.id], id)), price: each })) return true;
   return s.coins > each * n * 1.3 && !go('post', { id, n, each });
 }
 
@@ -254,7 +269,7 @@ function tradeSurplus(w, s, m, go, keep) {
     go('cancel', { offer: l.id });
   }
   for (const [id, sold] of Object.entries(M.sold)) if (sold) { M.price[id] = Math.min(9.5, (M.price[id] ?? 2) * 1.08); M.sold[id] = 0; }
-  for (const id of Object.keys(s.lockers[m.id] ?? {})) {
+  for (const id of Object.keys(s.chests[m.id] ?? {})) {
     let n = S.holding(s, m, id) - (keep[id] ?? 0) - (ITEMS[id].heal ? 3 : 0);
     if (n <= 0) continue;
     const gift = Math.floor(n * M.give + rand(w));
@@ -298,14 +313,14 @@ export function richness(w, x, y) {
 const company = (w, s, m) => Math.min(8, w.settlers.filter((o) => o !== s && o.home === m.id).length) * 0.16;
 
 function considerMoving(w, s, m, go) {
-  const M = s.mind, land = richness(w, m.x, m.y), here = land + company(w, s, m), roots = S.housesIn(w, s, m) ? 0.5 : 0.15;
+  const M = s.mind, land = richness(w, m.x, m.y), here = land + company(w, s, m), roots = 0.15 + 0.35 * S.chestLevel(w, s, m);
   let best = null, top = here + roots;
   for (const o of w.markets) if (o !== m) {
     const score = richness(w, o.x, o.y) + company(w, s, o) - dist(o, m) / 90;
     if (score > top) { top = score; best = o; }
   }
   if (best && rand(w) < 0.5) {
-    for (const [id, n] of Object.entries(s.lockers[m.id] ?? {}).sort((a, b) => ITEMS[b[0]].value - ITEMS[a[0]].value)) go('fetch', { id, n });
+    for (const [id, n] of Object.entries(s.chests[m.id] ?? {}).sort((a, b) => ITEMS[b[0]].value - ITEMS[a[0]].value)) go('fetch', { id, n });
     M.trip = { k: 'move', id: best.id, until: w.t + 200 };
     return true;
   }

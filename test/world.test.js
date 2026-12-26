@@ -26,16 +26,16 @@ test('zones are a weighted Voronoi: the taller cone takes the tile, a strong cit
   big.reach = 25; drawZones(w); assert.equal(small.tiles, 0);
 });
 
-test('a world runs by itself for five days without breaking its own rules', () => {
+test('a world runs by itself for eight days without breaking its own rules', () => {
   const w = S.createWorld(7, { player: false });
-  for (let n = 0; n < DAY * 50; n++) {
+  for (let n = 0; n < DAY * 80; n++) {
     S.step(w);
     if (n % 500) continue;
-    const made = w.econ.made.sales + w.econ.made.cityQuests, burned = w.econ.burned.shop + w.econ.burned.tax + w.econ.burned.mounts;
+    const made = w.econ.made.sales + w.econ.made.cityQuests, burned = w.econ.burned.shop + w.econ.burned.tax + w.econ.burned.mounts + w.econ.burned.chests;
     assert.ok(Math.abs(S.circulating(w) - (made - burned)) < 0.01 + made * 1e-6, 'coins come only from the market');
     for (const s of w.settlers) {
       assert.ok(s.coins >= -1e-6 && Number.isFinite(s.x) && Number.isFinite(s.y) && s.hp > 0, s.name);
-      for (const bag of [s.inv, ...Object.values(s.lockers)]) for (const [id, q] of Object.entries(bag)) assert.ok(ITEMS[id] && Number.isInteger(q) && q > 0, `${s.name} ${id} ${q}`);
+      for (const bag of [s.inv, ...Object.values(s.chests)]) for (const [id, q] of Object.entries(bag)) assert.ok(ITEMS[id] && Number.isInteger(q) && q > 0, `${s.name} ${id} ${q}`);
     }
     for (const l of w.listings) assert.ok(l.price >= ITEMS[l.item].value && l.price <= ITEMS[l.item].value * MARKUP);
     for (const m of w.markets) assert.ok(m.reach >= 0 && m.look >= 0 && m.look <= 1);
@@ -44,6 +44,7 @@ test('a world runs by itself for five days without breaking its own rules', () =
   assert.ok(w.buildings.length > 10, 'they build');
   assert.ok(w.econ.traded > 500, 'they trade');
   assert.ok(w.markets.length > 1, 'they found new markets');
+  assert.ok(w.settlers.some((s) => Object.keys(s.upgrades).length), 'they upgrade chests');
 });
 
 test('a saved world loads and carries on exactly as it would have', () => {
@@ -61,10 +62,11 @@ test('a saved world loads and carries on exactly as it would have', () => {
 
 test('a save from the first version, with stewards, still loads', () => {
   const old = JSON.parse(S.saveWorld(S.createWorld(5)));
-  old.v = 1; delete old.roads; delete old.econ.burned.mounts;
+  old.v = 1; delete old.roads; delete old.bids; delete old.econ.burned.mounts; delete old.econ.burned.chests;
   for (const m of old.markets) m.tax = 0.1;
-  for (const s of old.settlers) { delete s.mount; delete s.travel; delete s.paving; }
+  for (const s of old.settlers) { s.lockers = { [old.markets[0].id]: { wood: 9 } }; delete s.chests; delete s.upgrades; delete s.mount; delete s.travel; delete s.paving; }
   const w = S.loadWorld(JSON.stringify(old));
+  assert.equal(S.chest(w.settlers[0], w.markets[0]).wood, 9, 'what was in the locker is in the chest');
   for (let n = 0; n < 1500; n++) S.step(w);
-  assert.equal(w.v, 2); assert.ok(w.settlers.every((s) => Number.isFinite(s.x) && Number.isFinite(s.coins)));
+  assert.equal(w.v, 3); assert.ok(w.settlers.every((s) => Number.isFinite(s.x) && Number.isFinite(s.coins)));
 });
