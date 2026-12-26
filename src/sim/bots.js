@@ -329,6 +329,7 @@ function tradeSurplus(w, s, m, go, keep) {
     if (gift && !ITEMS[id].slot && !go('give', { id, n: gift })) n -= gift;
     if (n <= 0) continue;
     const mult = (M.price[id] ??= between(w, 1.3, 2.6)), rivals = w.listings.filter((l) => l.m === m.id && l.item === id).length;
+    if (mult < 1.12 && ITEMS[id].slot && !s.task && !go('recycle', { id, n })) { M.price[id] = 1.5; continue; }   // nobody wants it, but its parts are good
     if (mult < 1.12 || rivals > 2 || go('list', { id, n, price: Math.max(ITEMS[id].value, Math.round(ITEMS[id].value * mult * 10) / 10) })) go('sell', { id, n });
     if (mult < 1.12) M.price[id] = 1.5;
   }

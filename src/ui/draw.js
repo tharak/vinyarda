@@ -1,7 +1,7 @@
 // Everything on the map is drawn here, with no image files.
 import { SIZE, NODES, BUILDINGS, ANIMALS, SQUARE, HP } from '../sim/data.js';
 import { WATER, SAND, GRASS, FOREST, HILL, zoneAt } from '../sim/world.js';
-import { power, load, room, riding, treasure, level, market, cannotBuild, cannotPile, swingTime, craftTime } from '../sim/sim.js';
+import { power, load, room, riding, treasure, level, market, cannotBuild, cannotPile, swingTime, craftTime, recycleTime } from '../sim/sim.js';
 
 const GROUND = { [WATER]: [62, 150, 166], [SAND]: [232, 208, 148], [GRASS]: [158, 190, 98], [FOREST]: [112, 156, 78], [HILL]: [177, 167, 148] };
 const TUNICS = ['#2f6f8f', '#8a4f9e', '#c77d2b', '#3d7d57', '#a8475a', '#5a62a8', '#8b6a3e', '#2f8a84', '#b0563a', '#6a7a35'];
@@ -218,7 +218,7 @@ function drawHat(g, id) {
 const fishing = (w, s) => s.task?.k === 'gather' && !s.moving && w.kind[s.task.i] > 5 && !!s.eq.rod;
 const tunicOf = (s, me) => (me ? '#d6402f' : TUNICS[hash(s.id * 97) % TUNICS.length]);
 function drawPerson(g, w, s, me, t) {
-  const h = hash(s.id * 97), step = s.moving ? Math.sin(t * 12 + s.id) : 0, T = s.task, angling = fishing(w, s), work = T && !s.moving && !angling && ['gather', 'fight', 'skin', 'craft', 'build'].includes(T.k);
+  const h = hash(s.id * 97), step = s.moving ? Math.sin(t * 12 + s.id) : 0, T = s.task, angling = fishing(w, s), work = T && !s.moving && !angling && ['gather', 'fight', 'skin', 'craft', 'recycle', 'build'].includes(T.k);
   ell(g, 0.03, 0.02, 0.26, 0.09, '#23302b44');
   if (me) { g.strokeStyle = '#ffffff'; g.lineWidth = 0.06; g.beginPath(); g.ellipse(0, 0.02, 0.38, 0.15, 0, 0, 7); g.stroke(); }
   g.save(); g.scale(s.dir < 0 ? -1 : 1, 1); g.translate(0, -Math.abs(step) * 0.05);
@@ -450,7 +450,7 @@ function drawLabels(V, w, me, ui, t, seen, piles) {
   for (const a of w.animals) if (!a.dead && a.hp < ANIMALS[a.k].hp && seen(a)) { const [x, y] = at(a.x, a.y - 1); bar(x, y, a.hp / ANIMALS[a.k].hp, '#d6402f'); }
   const T = me.task;
   if (T && T.t > 0 && !me.moving) {
-    const full = T.k === 'gather' ? swingTime(me, NODES[w.kind[T.i]]?.gives ?? 'wood') : T.k === 'skin' ? swingTime(me, 'hide') : T.k === 'craft' ? craftTime(me, T.id) : T.k === 'build' ? BUILDINGS[T.b].time : T.k === 'open' ? 3 : 1;
+    const full = T.k === 'gather' ? swingTime(me, NODES[w.kind[T.i]]?.gives ?? 'wood') : T.k === 'skin' ? swingTime(me, 'hide') : T.k === 'craft' ? craftTime(me, T.id) : T.k === 'recycle' ? recycleTime(me, T.id) : T.k === 'build' ? BUILDINGS[T.b].time : T.k === 'open' ? 3 : 1;
     const [x, y] = at(me.x, me.y + 0.42); bar(x, y, T.t / full, '#ffd97a');
   }
 }

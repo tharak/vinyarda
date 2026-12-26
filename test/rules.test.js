@@ -467,8 +467,8 @@ test('a level adds up professions and dread, and only the total can be seen', as
   const { a } = pair();
   assert.equal(S.level(a), 1);
   for (const k of Object.keys(a.skills)) a.skills[k] = 50;
-  assert.equal(S.level(a), 55);
-  a.shadow = 0.5; assert.equal(S.level(a), 55 + D.DREAD / 2);
+  assert.equal(S.level(a), 60);
+  a.shadow = 0.5; assert.equal(S.level(a), 60 + D.DREAD / 2);
   const { describe } = await import('../src/ui/panels.js'), { w, b } = pair();
   b.shadow = 1;
   const card = describe(w, w.settlers[0], { k: 'settler', id: b.id });
@@ -508,7 +508,7 @@ test('a save from before the square moves houses off it and loses none', () => {
   old.v = 4;
   for (const [n, [x, y]] of [[-4, -1], [3, 1], [-3, -3], [7, 2]].entries()) old.buildings.push({ id: 9000 + n, k: 'house', x: m.x + x, y: m.y + y, owner: a.id, market: m.id, look: 1 });
   const l = S.loadWorld(JSON.stringify(old)), far = l.buildings.find((b) => b.id === 9003);
-  assert.equal(l.v, 8); assert.equal(l.buildings.length, old.buildings.length);
+  assert.equal(l.v, 9); assert.equal(l.buildings.length, old.buildings.length);
   assert.deepEqual([far.x, far.y], [m.x + 7, m.y + 2]);
   for (const b of l.buildings) for (const o of Object.values(D.SQUARE)) assert.ok(Math.hypot(m.x + o.x - b.x, m.y + o.y - b.y) >= 1.8, b.id);
   assert.equal(new Set(l.buildings.map((b) => `${b.x},${b.y}`)).size, l.buildings.length);
@@ -584,7 +584,7 @@ test('a save from before piles gives everyone one, and keeps all they own', () =
   const w = S.createWorld(4), old = JSON.parse(S.saveWorld(w));
   old.v = 5; for (const s of old.settlers) { delete s.piles; s.chests = { [old.markets[0].id]: { wood: 3 } }; }
   const l = S.loadWorld(JSON.stringify(old));
-  assert.equal(l.v, 8); assert.equal(spots(l).length, l.settlers.length);
+  assert.equal(l.v, 9); assert.equal(spots(l).length, l.settlers.length);
   assert.ok(l.settlers.every((s) => S.chest(s, l.markets[0]).wood === 3));
   assert.deepEqual(JSON.parse(S.saveWorld(S.loadWorld(S.saveWorld(l)))).settlers.map((s) => s.piles), l.settlers.map((s) => s.piles));
 });
@@ -658,7 +658,7 @@ test('in an old save most settlers move away, and every coin is still accounted 
   const purse = me.coins, set = w.bids.filter((b) => b.by === me.id).reduce((a, b) => a + b.n * b.price, 0), had = S.count(me.chests[m.id], 'block'), old = JSON.parse(S.saveWorld(w));
   old.v = 7; delete old.econ.burned.left; assert.ok(old.camps.length > 1);
   const l = S.loadWorld(JSON.stringify(old)), you = l.settlers.find((s) => !s.mind), books = () => Object.values(l.econ.made).reduce((a, b) => a + b) - Object.values(l.econ.burned).reduce((a, b) => a + b);
-  assert.equal(l.v, 8); assert.equal(l.settlers.length, 4); assert.equal(l.camps.length, 1); assert.ok(l.econ.burned.left > 0);
+  assert.equal(l.v, 9); assert.equal(l.settlers.length, 4); assert.equal(l.camps.length, 1); assert.ok(l.econ.burned.left > 0);
   assert.ok(Math.abs(S.circulating(l) - books()) < 0.01); assert.equal(you.coins, purse + set, 'your offers come back to you');
   assert.ok(!l.buildings.some((b) => b.k === 'forge')); assert.equal(S.count(you.chests[m.id], 'block'), had + 14, 'you get the stone of your forge back'); assert.ok(l.buildings.some((b) => b.id === 90002), 'their houses stay');
   assert.ok(!you.daily.list.some((q) => q.k === 'defeat')); assert.ok(l.animals.every((a) => a.k !== 'goblin' || l.camps.some((c) => c.id === a.camp)));
@@ -703,4 +703,23 @@ test('taking goods out, or a beast that fills the bag, is told apart', () => {
   const { x, y } = wild(w), deer = { id: w.nextId++, k: 'deer', x, y, hp: 0, dead: true, left: 1, gone: w.t + 999, test: true };
   place(a, x + 0.5, y); a.inv = { wood: 29 }; w.animals.push(deer); ok(S.act(w, a.id, 'hunt', { id: deer.id })); for (let n = 0; n < 20 && a.task?.k === 'skin'; n++) run(1);
   assert.equal(a.task?.k, 'haul', 'the last hide of a beast fills it too');
+});
+
+test('recycling takes gear apart, and never pays as well as the thing itself', () => {
+  const gear = Object.keys(D.RECIPES).filter((id) => D.RECIPES[id].slot), parts = (id) => Object.entries(D.RECIPES[id].in).reduce((a, [k, n]) => a + ITEMS[k].value * n, 0);
+  assert.ok(gear.length > 15);
+  for (const id of gear) assert.ok(D.SALVAGE[1] * parts(id) < 0.75 * ITEMS[id].value, id);
+  const { w, a, m, run } = pair();
+  Object.assign(a, wild(w)); a.inv = { plank: 2, copper_axe: 1, rod: 40 };
+  no(S.act(w, a.id, 'recycle', { id: 'plank' }), /wear or wield/); no(S.act(w, a.id, 'recycle', { id: 'copper_axe' }), /Recycling 5/); no(S.act(w, a.id, 'recycle', { id: 'copper_sword' }), /Recycling 12/); no(S.act(w, a.id, 'recycle', { id: 'rod' }), /too full/);
+  // Forty rods, out in the wild with a pack on: about a third of the parts, and some skill.
+  a.eq.bag = 'pack'; ok(S.act(w, a.id, 'recycle', { id: 'rod', n: 99 })); run(200);
+  assert.equal(a.task, null); assert.equal(S.count(a.inv, 'rod'), 0); assert.ok(a.skills.recycling > 15); assert.match(w.feed.at(-1).text, /40 × fishing rod apart and saved/);
+  const planks = S.count(a.inv, 'plank') - 2; assert.ok(planks > 15 && planks < 45, `${planks} of 80 planks`); assert.ok(S.count(a.inv, 'line') > 4 && S.count(a.inv, 'line') < 26);
+  // What you wear is left alone. Beside your goods, they count, and the parts find room there.
+  a.eq.axe = 'copper_axe'; a.inv = {}; no(S.act(w, a.id, 'recycle', { id: 'copper_axe' }), /You have no/);
+  place(a, m.x, m.y + 1); a.inv = { stone: 80 }; a.chests[m.id] = { copper_axe: 3 }; a.skills.recycling = 100; ok(S.act(w, a.id, 'recycle', { id: 'copper_axe', n: 3 })); run(20);
+  assert.equal(S.count(a.chests[m.id], 'copper_axe'), 0); assert.equal(a.eq.axe, 'copper_axe'); assert.ok(S.count(a.chests[m.id], 'copper_bar') >= 1); assert.equal(S.load(a), 80);
+  const old = JSON.parse(S.saveWorld(w)); old.v = 8; for (const s of old.settlers) delete s.skills.recycling;
+  assert.ok(S.loadWorld(JSON.stringify(old)).settlers.every((s) => s.skills.recycling === 1));
 });

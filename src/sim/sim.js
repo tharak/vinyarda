@@ -18,7 +18,7 @@ const nameFor = (n) => { const k = n - 1 + NAMES.length, again = Math.floor(k / 
 export function createWorld(seed = 1, { settlers = D.SETTLERS, player = true } = {}) {
   const land = makeLand(seed);
   const w = {
-    v: 8, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
+    v: 9, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
     markets: [], buildings: [], settlers: [], animals: [], drops: [], quests: [], listings: [], bids: [], roads: [], camps: [], campAt: D.LAIR_FIRST,
     econ: { made: { sales: 0, cityQuests: 0, daily: 0 }, burned: { shop: 0, tax: 0, mounts: 0, chests: 0, left: 0 }, index: 1, traded: 0, days: [] },
     feed: [], deaths: 0, clock: 0,
@@ -125,7 +125,8 @@ export function loadWorld(text) {
     rest.v = 8; rest.econ.burned.left = 0;
     takeDown(rest); thinOut(rest);
   }
-  if (rest.v !== 8) throw new Error('A save from another version');
+  if (rest.v === 8) { rest.v = 9; for (const s of rest.settlers) s.skills.recycling = 1; }   // before anything could be taken apart
+  if (rest.v !== 9) throw new Error('A save from another version');
   attachLand(rest, makeLand(rest.seed));
   if (old) { tidySquares(rest); attachLand(rest, makeLand(rest.seed)); }
   rest.left = unpack(left).map((n, i) => (rest.kind[i] ? n : 0));
@@ -269,6 +270,18 @@ const skilled = (s, prof) => 1 + (s.skills[prof] - 1) / 200;
 
 export function swingTime(s, id) { const r = RAW[id]; return r.swing / ((r.tool ? power(s, r.tool) : 1) * skilled(s, r.prof)); }
 export function craftTime(s, id) { return RECIPES[id].time / skilled(s, RECIPES[id].prof); }
+export function recycleTime(s, id) { return RECIPES[id].time / 2 / skilled(s, 'recycling'); }
+export const salvage = (s) => D.SALVAGE[0] + (D.SALVAGE[1] - D.SALVAGE[0]) * Math.min(1, s.skills.recycling / 100);
+
+// Why you cannot take one of these apart, or null if you can. What you wear has to come off first.
+export function cannotRecycle(w, s, id, m = cityAt(w, s)) {
+  const r = RECIPES[id];
+  if (!r?.slot) return 'Only what you can wear or wield can be taken apart.';
+  if (s.skills.recycling < r.req) return `Taking apart ${low(id)} needs Recycling ${r.req}. You have ${s.skills.recycling}.`;
+  if (holding(s, m, id) < 1) return `You have no ${low(id)} to take apart.`;
+  return !m && load(s) - 1 + Object.values(r.in).reduce((a, b) => a + b) > room(s) ? 'Your bag is too full for the parts.' : null;
+}
+const low = (id) => ITEMS[id].name.toLowerCase();
 
 // Why you cannot make this where you stand, or null if you can. Anything can be made anywhere,
 // from what you carry. Beside a market or your own treasure, what you keep there counts too.
@@ -375,6 +388,12 @@ const ACTS = {
     const m = cityAt(w, s), why = cannotCraft(w, s, id, m);
     if (why) return why;
     s.task = { k: 'craft', id, n: whole(n) ? n : 1, t: 0, m: m?.id ?? null };
+  },
+  recycle(w, s, { id, n = 1 }) {
+    if (!whole(n)) return 'Choose how many.';
+    const m = cityAt(w, s), why = cannotRecycle(w, s, id, m);
+    if (why) return why;
+    s.task = { k: 'recycle', id, n: Math.min(n, holding(s, m, id)), m: m?.id ?? null, t: 0, done: 0, got: {} };
   },
   build(w, s, { k, x, y }) {
     const why = cannotBuild(w, s, k, x, y);
@@ -748,6 +767,24 @@ function stepSettler(w, s, dt) {
       for (const [k, q] of Object.entries(r.in)) spend(s, m, k, q);
       receive(w, s, m, T.id, r.makes ?? 1); did(w, s, 'craft', T.id, r.makes ?? 1); s.got = { id: T.id, t: w.t }; learn(w, s, r.prof, r.req);
       if (--T.n <= 0) s.task = null;
+      break;
+    }
+    case 'recycle': {
+      const m = T.m ? cityAt(w, s, s, T.m) : null, why = cannotRecycle(w, s, T.id, m), r = RECIPES[T.id];
+      if (!why) {
+        if ((T.t += dt) < recycleTime(s, T.id)) break;
+        T.t = 0;
+        spend(s, m, T.id, 1);
+        for (const [k, q] of Object.entries(r.in)) {
+          let n = 0;
+          for (let i = 0; i < q; i++) if (rand(w) < salvage(s)) n++;
+          if (n) { receive(w, s, m, k, n); put(T.got, k, n); s.got = { id: k, t: w.t }; }
+        }
+        T.done++; learn(w, s, 'recycling', r.req);
+        if (--T.n > 0) break;
+      }
+      s.task = null;
+      if (!s.mind) say(w, `${why ? `You stop. ${why} ` : ''}You took ${T.done > 1 ? `${T.done} × ` : 'one '}${low(T.id)} apart and saved ${Object.entries(T.got).map(([k, n]) => `${n} ${low(k)}`).join(', ') || 'nothing'}.`, s.id);
       break;
     }
     case 'build': {

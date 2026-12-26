@@ -35,7 +35,7 @@ const PAGES = {
     const today = me.daily?.list ?? [], far = !marketOf(w, me.x, me.y), can = Object.entries(BUILDINGS.market.in).every(([id, n]) => S.count(me.inv, id) >= n);
     return `${offersFor(w, me)}
     <h2>Carrying ${S.load(me)} of ${S.room(me)}</h2>
-    ${items.length ? `<ul class="rows">${items.map(([id, n]) => `<li><span class="grow"><b>${ITEMS[id].name}</b> × ${n}</span>${ITEMS[id].heal ? btn('Use', 'use', { id }) : ''}${ITEMS[id].slot ? btn('Wear', 'equip', { id }) : ''}<span class="dim">${num(ITEMS[id].value * n)}</span></li>`).join('')}</ul>` : '<p class="note">Your bag is empty.</p>'}
+    ${items.length ? `<ul class="rows carried">${items.map(([id, n]) => `<li><span class="grow"><b>${ITEMS[id].name}</b> × ${n}</span>${ITEMS[id].heal ? btn('Use', 'use', { id }) : ''}${S.cannotRecycle(w, me, id) ? '' : btn('Take apart', 'recycle', { id, n: 1 })}${ITEMS[id].slot ? btn('Wear', 'equip', { id }) : ''}<span class="dim">${num(ITEMS[id].value * n)}</span></li>`).join('')}</ul>` : '<p class="note">Your bag is empty.</p>'}
     ${items.length && S.cityAt(w, me) ? `<div class="acts">${btn('Put it all in my treasure', 'stowAll', { m: S.cityAt(w, me).id }, 'main')}</div>` : ''}
     ${me.paving || S.count(me.inv, 'block') || S.count(me.inv, 'plank') > 1 ? road(w, me) : ''}
     ${far && can ? '<h2>Found a city</h2><p>You carry all that a new market needs.</p><div class="acts"><button class="main" data-place="market">Choose a spot</button></div>' : ''}

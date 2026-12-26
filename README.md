@@ -75,7 +75,9 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **Crafting needs no building.** Anything can be made anywhere, from what you carry, as long as you have the skill. Beside a market or your own treasure, what you keep there counts too. Working things up on the spot also saves room: two wood make one plank. The Craft button opens a tree of every item in the game: raw materials at the root, and what is made of them on the branches. Gold means you can make it now, faded means it needs more skill. Tap an item to light up everything that goes into it.
 
-**Eleven professions, all open to everyone.** Each goes to 100 and takes time. Copper and iron occur in different regions.
+**Recycling.** Anything you can wear or wield can be taken apart again, by whoever has as much skill in Recycling as it took to make. It takes half as long as making it, and each part comes back with a chance that grows from 30% to 70%. That is never worth as much as the thing itself, but it saves buying the parts from the market at 10×. Take apart what you have outgrown, or what goblins left behind.
+
+**Twelve professions, all open to everyone.** Each goes to 100 and takes time. Copper and iron occur in different regions.
 
 ## Code
 

@@ -184,7 +184,7 @@ function useNearest() {
 
 const DOING = {
   gather: (T) => (NODES[w.kind[T.i]]?.water ? `Fishing for ${NODES[w.kind[T.i]].gives}${NODES[w.kind[T.i]].gives === 'pike' ? `, ${count(me.inv, 'bait')} bait left` : ''}` : `Gathering from the ${NODES[w.kind[T.i]]?.name.toLowerCase() ?? 'ground'}`), skin: () => 'Skinning', open: () => 'Opening the chest', fight: (T) => (T.prey ? `Hunting a ${ANIMALS[w.animals.find((a) => a.id === T.id)?.k ?? 'deer'].name.toLowerCase()}` : `Fighting ${settler(w, T.id).name}`),
-  craft: (T) => `Making ${ITEMS[T.id].name.toLowerCase()}, ${T.n} to go`, build: (T) => `Building a ${BUILDINGS[T.b].name.toLowerCase()}`, loot: () => 'Fetching a dropped bag',
+  recycle: (T) => `Taking apart ${ITEMS[T.id].name.toLowerCase()}, ${T.n} to go`, craft: (T) => `Making ${ITEMS[T.id].name.toLowerCase()}, ${T.n} to go`, build: (T) => `Building a ${BUILDINGS[T.b].name.toLowerCase()}`, loot: () => 'Fetching a dropped bag',
 };
 const set = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; };
 let last = '', held = false, card = '';

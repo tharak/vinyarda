@@ -78,7 +78,12 @@ export const PROFESSIONS = {
   woodcutting: 'Woodcutting', mining: 'Mining', herbalism: 'Herbalism', skinning: 'Skinning', fishing: 'Fishing',
   carpentry: 'Carpentry', masonry: 'Masonry', smithing: 'Blacksmithing',
   leatherworking: 'Leatherworking', cooking: 'Cooking', alchemy: 'Alchemy',
+  recycling: 'Recycling',
 };
+// Recycling takes apart anything that can be worn or wielded, in half the time it took to make.
+// Each part comes back with this chance, from no skill at all to Recycling 100. It must stay
+// well below 1, or making things and taking them apart again would be free training.
+export const SALVAGE = [0.3, 0.7];
 
 // Raw resources. value = swing / drop, the average seconds to get one, plus whatever each uses up.
 // There is a crude tool for everything but fish: for those you need a rod.
