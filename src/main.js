@@ -198,7 +198,7 @@ function refresh(now = false) {
   $('night').style.width = `${((w.t % DAY) / DAY) * 100}%`;
   const here = marketOf(w, me.x, me.y), old = here ? null : marketNear(w, me, 7);
   set('where', here ? `Safe in ${here.name}` : old && ruined(old) ? `Ruins of ${old.name}` : 'The wild'); $('where').classList.toggle('wild', !safe(w, me));
-  set('doing', me.paving ? `Laying road, ${count(me.inv, 'block')} blocks and ${count(me.inv, 'plank')} planks left` : me.moving && riding(w, me) ? `Riding your ${MOUNTS[me.mount].name.split(' ')[1]}` : DOING[me.task?.k] && !me.moving ? DOING[me.task.k](me.task) : '');
+  set('doing', me.task?.k === 'haul' ? `Taking it all to your treasure in ${w.markets.find((m) => m.id === me.task.m)?.name}` : me.paving ? `Laying road, ${count(me.inv, 'block')} blocks and ${count(me.inv, 'plank')} planks left` : me.moving && riding(w, me) ? `Riding your ${MOUNTS[me.mount].name.split(' ')[1]}` : DOING[me.task?.k] && !me.moving ? DOING[me.task.k](me.task) : '');
   const news = w.feed.filter((f) => w.t - f.t < 25 * Math.max(1, ui.speed)).slice(-3), feed = news.map((f) => f.text).join('\n');
   if ($('feed').dataset.v !== feed) { $('feed').dataset.v = feed; $('feed').replaceChildren(...news.map((f) => Object.assign(document.createElement('p'), { textContent: f.text, className: f.who === me.id ? 'mine' : '' }))); }
   if (ui.visit?.near()) ui.visit.then();

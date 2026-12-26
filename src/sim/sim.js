@@ -307,6 +307,24 @@ const need = (w, s) => marketNear(w, s) ?? null;
 const FAR = 'Stand closer to a market.', AWAY = 'Stand closer to the treasure, or to the market.', FULL = 'Your chest here is full. Upgrade it for more room.';
 const whole = (n) => Number.isInteger(n) && n > 0;
 
+// A full bag goes home by itself: to your treasure in the nearest living city, where you put in
+// all you carry. Any other command calls it off. Returns null, or a sentence saying why not.
+function haul(w, s) {
+  const live = w.markets.filter((m) => !ruined(m)), spot = (m) => s.piles[m.id] ?? { x: m.x, y: m.y + 1 };
+  const [m] = (live.length ? live : [...w.markets]).sort((a, b) => dist(spot(a), s) - dist(spot(b), s));
+  if (chestLoad(s, m) >= chestRoom(w, s, m)) return `Your bag is full, and so is your chest in ${m.name}. Upgrade it, or sell something.`;
+  const { x, y } = spot(m);
+  s.task = { k: 'haul', m: m.id, x, y, reach: 1.5 };
+  return null;
+}
+// Work has filled the bag. Settlers with a mind of their own decide for themselves.
+function filled(w, s) {
+  if (load(s) < room(s)) return false;
+  s.task = null;
+  if (!s.mind) { const why = haul(w, s); say(w, why ?? `Your bag is full. You take it to your treasure in ${market(w, s.task.m).name}.`, s.id); }
+  return true;
+}
+
 const ACTS = {
   stop(w, s) { s.task = null; },
   walk(w, s, { dx, dy }) { s.task = dx || dy ? { k: 'walk', dx, dy } : null; },
@@ -317,7 +335,7 @@ const ACTS = {
     if (!w.left[i]) return `This ${n.name.toLowerCase()} is spent. It ${n.water ? 'comes' : 'grows'} back in ${D.REGROW / DAY} days if it lies outside a city.`;
     const r = RAW[n.gives];
     if (s.skills[r.prof] < r.req) return `${n.name} needs ${D.PROFESSIONS[r.prof]} ${r.req}. You have ${s.skills[r.prof]}.`;
-    if (load(s) >= room(s)) return 'You cannot carry any more.';
+    if (load(s) >= room(s)) return s.mind ? 'You cannot carry any more.' : haul(w, s);
     if (r.tool && !power(s, r.tool)) return 'You need a fishing rod. Make one, or ask for one on the notice board.';
     if (r.uses && !count(s.inv, r.uses)) return `${r.name} bite only on ${ITEMS[r.uses].name.toLowerCase()}. Carry some with you.`;
     if (n.water) {
@@ -329,6 +347,7 @@ const ACTS = {
   hunt(w, s, { id }) {
     const a = byId(w.animals, id);
     if (!a) return 'It is gone.';
+    if (a.dead && !s.mind && load(s) >= room(s)) return haul(w, s);
     s.task = a.dead ? { k: 'skin', id, reach: 1, t: 0 } : { k: 'fight', id, prey: true, reach: 1.25 };
   },
   attack(w, s, { id }) {
@@ -661,10 +680,18 @@ function stepSettler(w, s, dt) {
 
   switch (T.k) {
     case 'go': s.task = null; break;
+    case 'haul': {
+      const m = cityAt(w, s, s, T.m), before = load(s);
+      s.task = null;
+      if (!m) { haul(w, s); break; }   // the treasure was moved while you were on your way
+      ACTS.stowAll(w, s, { m: m.id });
+      say(w, `You put ${before - load(s)} items in your treasure in ${m.name}.${load(s) ? ` There is no room for the other ${load(s)}.` : ''}`, s.id);
+      break;
+    }
     case 'gather': {
       const k = w.kind[T.i], id = NODES[k].gives, r = RAW[id];
+      if (filled(w, s)) break;
       if (!w.left[T.i]) { nextNode(w, s, k); break; }
-      if (load(s) >= room(s)) { s.task = null; break; }
       if ((r.tool && !power(s, r.tool)) || (r.uses && !count(s.inv, r.uses))) { s.task = null; if (!s.mind && r.uses && power(s, r.tool)) say(w, `You are out of ${ITEMS[r.uses].name.toLowerCase()}.`, s.id); break; }
       if (NODES[k].water) s.dir = Math.sign((T.i % SIZE) + 0.5 - s.x) || 1;
       if ((T.t += dt) < swingTime(s, id)) break;
@@ -674,12 +701,12 @@ function stepSettler(w, s, dt) {
       break;
     }
     case 'skin': {
-      if (load(s) >= room(s)) { s.task = null; break; }
+      if (filled(w, s)) break;
       if ((T.t += dt) < swingTime(s, 'hide')) break;
       T.t = 0; mark.left--;
       const id = rand(w) < 0.5 ? 'hide' : 'meat';
       put(s.inv, id, 1); did(w, s, 'gather', id); s.got = { id, t: w.t }; learn(w, s, 'skinning', 1);
-      if (mark.left <= 0) s.task = null;
+      if (mark.left <= 0 && !filled(w, s)) s.task = null;
       break;
     }
     case 'fight': {
@@ -697,7 +724,7 @@ function stepSettler(w, s, dt) {
         const n = moveItems(b.inv, s.inv, id, room(s) - load(s));
         if (n && b.by && b.by !== s.id) did(w, s, 'rob', undefined, n * ITEMS[id].value);
       }
-      s.task = null;
+      if (!filled(w, s)) s.task = null;
       break;
     }
     case 'open': {
@@ -710,6 +737,7 @@ function stepSettler(w, s, dt) {
       s.coins += coins; c.coins = 0; c.cleared = !w.animals.some((a) => a.camp === c.id);
       if (load(s) > before || coins) warm(c, s, -0.5);
       if (!s.mind) say(w, `You took ${load(s) - before} items${coins ? ` and ${Math.round(coins)} coins` : ''} from the chest in ${c.name}.${Object.keys(c.hoard).length ? ' There is more, but you cannot carry it.' : ''}`, s.id);
+      filled(w, s);
       break;
     }
     case 'craft': {

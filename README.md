@@ -27,6 +27,8 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 
 At 4× or 16×, the speed goes back to 1× when an attack on you begins or your bag fills up.
 
+When gathering, skinning or looting fills your bag, you walk to your treasure in the nearest city and put everything in. Do anything else on the way and the trip is off.
+
 ## The rules
 
 **Money is time.** One coin is one second of work with crude tools. A raw resource is worth its swing time divided by its drop rate, so copper ore at 5 seconds and 50% is worth 10. A crafted item is worth its inputs plus its crafting time. Time spent searching is left out: players judge that themselves.

@@ -8,7 +8,7 @@ import { lairsFor } from '../src/sim/goblins.js';
 import { layout, PARENT } from '../src/ui/tree.js';
 import { drawn } from '../src/ui/icons.js';
 import { dailySecond } from '../src/sim/daily.js';
-import { zoneAt, inside, findRoute, findNode, ruined, at, WATER } from '../src/sim/world.js';
+import { dist, zoneAt, inside, findRoute, findNode, ruined, at, WATER } from '../src/sim/world.js';
 
 const { ITEMS, DAY } = D;
 // Two settlers with no mind of their own, so that nothing happens unasked.
@@ -677,4 +677,30 @@ test('the craft tree shows every item once, with a picture, to the right of what
     for (const [id, up] of Object.entries(PARENT)) if (up) assert.ok(at[up].x < at[id].x);
   }
   for (const id of Object.keys(ITEMS)) assert.ok(drawn(id), `${id} has a picture`);
+});
+
+test('a full bag is carried to your treasure, and all of it put in', () => {
+  const { w, a, m, run } = pair(), n = findNode(w, m.x + 22, m.y, 1, 40);
+  const start = (inv) => { place(a, n.x + 1, n.y); a.inv = inv; w.left[n.i] = 6; ok(S.act(w, a.id, 'gather', { i: n.i })); };
+  start({ stone: 28 }); for (let n = 0; n < 60 && a.task?.k === 'gather'; n++) run(1);
+  assert.equal(a.task?.k, 'haul'); assert.equal(S.load(a), 30); assert.ok(w.feed.some((f) => /bag is full/.test(f.text)));
+  run(60); assert.equal(S.load(a), 0); assert.deepEqual(a.chests[m.id], { stone: 28, wood: 2 }); assert.equal(a.task, null);
+  assert.ok(a.piles[m.id] && dist(a, a.piles[m.id]) < 6, 'and there you stay');
+  // Anything else you do calls it off, and tapping a tree with a full bag starts it again.
+  start({ stone: 29, salve: 1 }); assert.equal(a.task.k, 'haul'); run(3); ok(S.act(w, a.id, 'go', { x: n.x, y: n.y })); run(20); assert.equal(S.load(a), 30);
+  // A pile that lies elsewhere by now is still where you go.
+  start({ stone: 30 }); const p = S.pileSpot(w, a, m, { x: m.x - 6, y: m.y + 4 }); a.piles[m.id] = p; ok(S.act(w, a.id, 'gather', { i: n.i })); run(60);
+  assert.equal(S.load(a), 0); assert.ok(dist(a, p) < 2);
+  // Only what fits goes in. After that you are told, and stay where you are.
+  a.chests[m.id] = { stone: 70 }; start({ wood: 30 }); run(60); assert.equal(S.chestLoad(a, m), 80); assert.equal(S.load(a), 20); assert.match(w.feed.at(-1).text, /no room for the other 20/);
+  place(a, n.x + 1, n.y); a.inv = { wood: 30 }; no(S.act(w, a.id, 'gather', { i: n.i }), /so is your chest/); assert.equal(a.task, null);
+});
+
+test('taking goods out, or a beast that fills the bag, is told apart', () => {
+  const { w, a, m, run } = pair();
+  a.chests[m.id] = { wood: 60 }; place(a, m.x, m.y + 1); ok(S.act(w, a.id, 'fetch', { id: 'wood', n: 30 })); run(5);
+  assert.equal(S.load(a), 30, 'what you take out to build with stays with you'); assert.equal(a.task, null);
+  const { x, y } = wild(w), deer = { id: w.nextId++, k: 'deer', x, y, hp: 0, dead: true, left: 1, gone: w.t + 999, test: true };
+  place(a, x + 0.5, y); a.inv = { wood: 29 }; w.animals.push(deer); ok(S.act(w, a.id, 'hunt', { id: deer.id })); for (let n = 0; n < 20 && a.task?.k === 'skin'; n++) run(1);
+  assert.equal(a.task?.k, 'haul', 'the last hide of a beast fills it too');
 });
