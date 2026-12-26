@@ -4,7 +4,7 @@
 
 A prototype of a settler MMO with no NPCs and no ready-made cities. Players feed a market, and the market makes a city. When they stop, it becomes a ruin that anyone can bring back.
 
-This version is played alone in the browser. The other 23 settlers are simulated, and use the same commands and rules as you.
+This version is played alone in the browser. The other three settlers are simulated, and use the same commands and rules as you.
 
 ## Play
 
@@ -18,7 +18,9 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 |---|---|---|
 | Walk | Tap the ground, or press and hold | WASD, arrows |
 | Gather, hunt, loot | Tap it | E for the nearest |
-| Trade, craft, quests | Tap the market | |
+| Trade, quests, build | Tap its building on the square | |
+| Craft, anywhere | The Craft button | C |
+| Bag, map | Tap yourself, tap the small map | B, M |
 | Attack a settler | Tap them, then Attack | |
 | Zoom | Wheel | |
 
@@ -32,7 +34,7 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 
 **Zones are a weighted Voronoi.** Each market is a cone as tall as its reach, and each tile belongs to the tallest cone over it. A strong city pushes back a weak neighbour and can swallow it. New markets must stand 6 tiles beyond every zone.
 
-**A neglected city becomes a ruin.** Once almost no supplies are left, the market has no zone and protects nobody. It still trades and still offers city quests, and giving to it brings the zone back. Buildings outside every zone stop working and look abandoned until a zone covers them again. Chests stay as they are.
+**A neglected city becomes a ruin.** Once almost no supplies are left, the market has no zone and protects nobody. It still trades and still offers city quests, and giving to it brings the zone back. Houses outside every zone look abandoned until a zone covers them again. Chests stay as they are.
 
 **Everyone sees who holds the city up.** A leaderboard ranks gifts, which count until upkeep uses them up. It brings no powers.
 
@@ -40,7 +42,7 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 
 **Mounts.** Any living city sells a riding horse (60% faster, 3,000 coins) and a swift courser (100% faster, 50,000 coins). A mount is never lost. You ride once you are under way, and not while swimming, laying road or just after being hurt.
 
-**The square.** Every city has the same six places around its cross, and each opens one page: market, notice board, workshop, builder's yard, town hall and lookout. You must be there to use them. Your bag and the map open from anywhere. Nothing else can be built on the square.
+**The square.** Every city has the same five places around its cross, and each opens one page: market, notice board, builder's yard, town hall and lookout. You must be there to use them. Your bag and the map open from anywhere. Nothing else can be built on the square.
 
 **Treasure.** What each settler owns in a city lies there as a pile of coins of its own, with its worth written under it: the goods kept there and, in the city they call home, their coins. It appears with the first of either and grows with its worth. Its owner can move it to any free spot inside the zone, as often as they like, and can put things in and take them out beside it as well as at the market. Close to where you work saves walking. It is also closer for goblins, who go to the pile itself, and of two alike prefer the nearer one. If the zone shrinks, the pile stays where it is.
 
@@ -54,7 +56,7 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 
 **Daily quests.** Everyone gets a new set each game day, paid in new coins as soon as they are done. All of them pay the same.
 
-**Goblins.** After two days of peace, lairs appear in the wild, up to three at a time. Goblins leave them to steal from cities: mostly from the market's shelves, though not every chest is safe from them. They carry it to the chest in their lair, which anyone can open. A goblin killed on the way drops its sack. Kill them all and empty the chest, and the lair is gone.
+**Goblins.** After two days of peace, lairs appear in the wild: one for every eight settlers, and never more than three. Goblins leave them to steal from cities: mostly from the market's shelves, though not every chest is safe from them. They carry it to the chest in their lair, which anyone can open. A goblin killed on the way drops its sack. Kill them all and empty the chest, and the lair is gone.
 
 **Greed and fear.** A goblin attacks only when its greed outweighs its fear. Its greed grows with what you carry. Its fear is the strength of the settlers it faces, counting weapons, armour and health, shared out among the goblins beside it, so numbers count on both sides. The same goes for raids: they stay away from a city with enough people in it. A goblin that is badly frightened drops its sack, or throws down goods from the lair, and runs. Inside a zone goblins fight only those who strike them first.
 
@@ -66,6 +68,8 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 
 **Fishing.** Shoals lie in the water close to shore. Unlike other work it cannot be done with crude tools: you need a rod, made from planks and a fishing line of hide. Then you cast from dry land, or from a bridge. Trout bite for anyone. Pike need Fishing 30 and bait, one for each fish; a piece of meat makes four. Better rods of copper and iron catch faster. Fish count as food for the city and make good meals. A shoal is spent and comes back like everything else, and a bridge laid over one drives it away for good.
 
+**Crafting needs no building.** Anything can be made anywhere, from what you carry, as long as you have the skill. Beside a market or your own treasure, what you keep there counts too. Working things up on the spot also saves room: two wood make one plank. The Craft button opens a tree of every item in the game: raw materials at the root, and what is made of them on the branches. Gold means you can make it now, faded means it needs more skill. Tap an item to light up everything that goes into it.
+
 **Eleven professions, all open to everyone.** Each goes to 100 and takes time. Copper and iron occur in different regions.
 
 ## Code
@@ -76,14 +80,14 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 | `src/sim/sim.js` | The rules. `act()` is the only way anyone does anything, `step()` moves time on. |
 | `src/sim/world.js` | Terrain, resources, zones and finding the way |
 | `src/sim/bots.js` | How the simulated settlers decide |
-| `src/ui/` | Drawing, and the pages that open over the map |
+| `src/ui/` | Drawing, and the pages that open over the map. `tree.js` lays the craft tree out from the recipes, `icons.js` draws the items |
 | `src/main.js` | Clock, controls and saving |
 
 `src/sim/` never touches the page and runs in Node, so a server could run it as it is, with players sending the same commands over the network.
 
 ```
 npm test                     # the rules, the zones, and eight days of a world running by itself
-npm run simulate -- 40 1 2   # 40 days of worlds 1 and 2, one line a day
+npm run simulate -- 40 1 2   # 40 days of worlds 1 and 2 with 120 settlers, one line a day
 ```
 
 `vendor/` holds the Caprasimo and Figtree fonts (OFL), with their licences.

@@ -5,7 +5,7 @@ import { rand, pick, between, dist, findNode, findRoute, heightAt, ruined, insid
 import { hoardValue, bond } from './goblins.js';
 import * as S from './sim.js';
 
-const LIKES = ['woodcutting', 'mining', 'skinning', 'mining', 'herbalism', 'fishing', 'woodcutting', 'skinning'];
+const LIKES = ['herbalism', 'woodcutting', 'mining', 'skinning', 'fishing', 'mining', 'woodcutting', 'skinning'];   // the first three simulated settlers have one trade each
 const TOOL = { woodcutting: ['axe', 'copper_axe', 'iron_axe'], mining: ['pick', 'copper_pick', 'iron_pick'], skinning: ['knife', 'copper_knife', 'iron_knife'], fishing: ['rod', 'rod', 'copper_rod', 'iron_rod'] };
 const PRACTICE = { smithing: 'copper_bar', leatherworking: 'leather', carpentry: 'plank', masonry: 'block', cooking: 'cooked_meat', alchemy: 'salve' };
 const NODE_OF = {};
@@ -160,6 +160,7 @@ function atMarket(w, s, m, go) {
   for (const [id, b] of Object.entries(MOUNTS)) if (s.coins > b.price * 1.4 && (!s.mount || MOUNTS[s.mount].speed < b.speed)) go('mount', { id });
   if (w.t > M.lookAt) { M.lookAt = w.t + 150; if (considerMoving(w, s, m, go)) return; }
 
+  if (M.site && w.t - (M.siteAt ?? 0) > 900) { M.site = null; M.goal = null; }   // it is not working out, so let someone else try
   if (!M.goal || w.t - M.goalAt > 1300) { M.goal = chooseGoal(w, s, m); M.goalAt = w.t; }
   const keep = {}, plan = { used: {}, needs: {}, train: null };
   keepFor(M.goal, keep);
@@ -192,15 +193,15 @@ function chooseGoal(w, s, m) {
   if (!s.eq.bag) make('bag');
   if (M.site) return { k: 'market' };
   if (!S.housesIn(w, s, m)) wants.push({ k: 'build', b: 'house' });
-  if (M.builder) for (const b of ['forge', 'tannery']) if (!S.hasStation(w, m, b)) wants.push({ k: 'build', b });
   const next = CHESTS[S.chestLevel(w, s, m) + 1];
   if (next?.in && s.coins > next.coins * 1.2) wants.push({ k: 'chest', in: next.in });
   if (!s.eq.weapon) make('copper_sword');
   if (!s.eq.armor) make('leather_armor');
   const better = tool && s.eq[tool[0]] && tool[tool.lastIndexOf(s.eq[tool[0]]) + 1];
-  if (better && (!RECIPES[better].station || S.hasStation(w, m, RECIPES[better].station))) make(better);
-  if (S.hasStation(w, m, 'forge')) { if (s.eq.weapon === 'copper_sword' && rand(w) < 0.4) make('iron_sword'); }
-  if (S.hasStation(w, m, 'tannery') && s.eq.bag === 'bag') make('pack');
+  const close = (id) => s.skills[RECIPES[id].prof] >= RECIPES[id].req - 12;   // no use dreaming of iron on the first day
+  if (better && close(better)) make(better);
+  if (s.eq.weapon === 'copper_sword' && close('iron_sword') && rand(w) < 0.4) make('iron_sword');
+  if (s.eq.bag === 'bag' && close('pack')) make('pack');
   if (rand(w) < (M.builder ? 0.35 : s.coins > 3000 ? 0.12 : 0)) { const road = planRoad(w, s, m); if (road) return road; }
   if (!s.eq.vanity && s.coins > 900 && rand(w) < 0.3) return { k: 'item', id: VANITY[s.id % VANITY.length] };
   if (!wants.length || rand(w) < 0.2) return { k: 'work' };
@@ -285,7 +286,6 @@ function acquire(w, s, m, go, id, n, plan) {
     return false;
   }
   if (s.skills[r.prof] < r.req) { ask(w, s, m, go, id, short, 1.7); plan.train = r.prof; return false; }
-  if (r.station && !S.hasStation(w, m, r.station)) return false;
   let ready = true;
   short = Math.ceil(short / (r.makes ?? 1));
   for (const [k, q] of Object.entries(r.in)) {
@@ -404,7 +404,7 @@ function considerMoving(w, s, m, go) {
       const score = richness(w, x, y) - r / 80;
       if (score > most) { most = score; site = { x, y }; }
     }
-    if (site) { M.site = site; M.goal = { k: 'market' }; M.goalAt = w.t; }
+    if (site) { M.site = site; M.siteAt = w.t; M.goal = { k: 'market' }; M.goalAt = w.t; }
   }
   return false;
 }

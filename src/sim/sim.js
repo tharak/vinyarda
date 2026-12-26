@@ -4,21 +4,23 @@
 import * as D from './data.js';
 import { rand, pick, between, at, inside, dist, makeLand, reachOf, ruined, heightAt, drawZones, zoneAt, marketOf, findNode, findRoute, castFrom, groundSpeed, WATER, HILL, FOREST } from './world.js';
 import { think, makeMind } from './bots.js';
-import { goblinSecond, stepGoblin, felled, struck, warm, bond } from './goblins.js';
+import { goblinSecond, stepGoblin, felled, struck, warm, bond, lairsFor } from './goblins.js';
 import { dailySecond, did } from './daily.js';
 
 const { ITEMS, RAW, RECIPES, SUPPLIES, BUILDINGS, NODES, ANIMALS, SLOTS, DAY, SIZE } = D;
 const NAMES = ['Ada', 'Bram', 'Cato', 'Dilys', 'Emre', 'Fenna', 'Goran', 'Hanae', 'Ilse', 'Jory', 'Kofi', 'Lumi', 'Mirek', 'Nadia', 'Oswin', 'Petra', 'Quill', 'Rosa', 'Sunniva', 'Tomas', 'Uma', 'Viktor', 'Wren', 'Xanthe', 'Yusuf', 'Zelda'];
 const TOWNS = ['Landing', 'Millbrook', 'Harrowgate', 'Eastmere', 'Quarry Hill', 'Fernley', 'Saltmarsh', 'Oxford Bend', 'Highcairn', 'Longmeadow', 'Copperton', 'Wolfden', 'Ashby', 'Thornwick', 'Greywater', 'Foxhollow'];
 
+const nameFor = (n) => { const k = n - 1 + NAMES.length, again = Math.floor(k / NAMES.length); return NAMES[k % NAMES.length] + (again > 1 ? ` ${again}` : ''); };
+
 // ---------------------------------------------------------------- creation
 
 export function createWorld(seed = 1, { settlers = D.SETTLERS, player = true } = {}) {
   const land = makeLand(seed);
   const w = {
-    v: 7, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
+    v: 8, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
     markets: [], buildings: [], settlers: [], animals: [], drops: [], quests: [], listings: [], bids: [], roads: [], camps: [], campAt: D.LAIR_FIRST,
-    econ: { made: { sales: 0, cityQuests: 0, daily: 0 }, burned: { shop: 0, tax: 0, mounts: 0, chests: 0 }, index: 1, traded: 0, days: [] },
+    econ: { made: { sales: 0, cityQuests: 0, daily: 0 }, burned: { shop: 0, tax: 0, mounts: 0, chests: 0, left: 0 }, index: 1, traded: 0, days: [] },
     feed: [], deaths: 0, clock: 0,
   };
   attachLand(w, land);
@@ -26,7 +28,7 @@ export function createWorld(seed = 1, { settlers = D.SETTLERS, player = true } =
   for (const k of Object.keys(SUPPLIES)) first.supplies[k] = 110;
   for (let n = 0; n < settlers; n++) {
     const a = rand(w) * 6.28, r = between(w, 1.5, 4) + (n > 3 ? 3.5 : 0);   // a few on the square, the rest around it
-    const s = addSettler(w, first.x + Math.cos(a) * r, first.y + Math.sin(a) * r, player && n === 0 ? 'You' : NAMES[(n - 1 + NAMES.length) % NAMES.length], first.id);
+    const s = addSettler(w, first.x + Math.cos(a) * r, first.y + Math.sin(a) * r, player && n === 0 ? 'You' : nameFor(n), first.id);
     if (!player || n) s.mind = makeMind(w, n);
   }
   refreshZones(w);
@@ -118,11 +120,12 @@ export function loadWorld(text) {
   const bare = rest.v === 5;   // before everyone's treasure had a place of its own
   if (bare) { rest.v = 6; for (const s of rest.settlers) s.piles = {}; }
   const dull = rest.v === 6;   // before there were fish
-  if (dull) {
-    rest.v = 7;
-    rest.settlers.forEach((s, n) => { s.skills.fishing = 1; if (s.mind && n % 8 === 5) Object.assign(s.mind, { likes: 'fishing', goal: null }); });
+  if (dull) { rest.v = 7; for (const s of rest.settlers) s.skills.fishing = 1; }
+  if (rest.v === 7) {   // when 23 others played along, and some crafts needed a forge or a tannery
+    rest.v = 8; rest.econ.burned.left = 0;
+    takeDown(rest); thinOut(rest);
   }
-  if (rest.v !== 7) throw new Error('A save from another version');
+  if (rest.v !== 8) throw new Error('A save from another version');
   attachLand(rest, makeLand(rest.seed));
   if (old) { tidySquares(rest); attachLand(rest, makeLand(rest.seed)); }
   rest.left = unpack(left).map((n, i) => (rest.kind[i] ? n : 0));
@@ -131,6 +134,41 @@ export function loadWorld(text) {
   refreshZones(rest);
   if (bare) for (const s of rest.settlers) keepPiles(rest, s);
   return rest;
+}
+
+// Forges and tanneries are gone. Whoever built one gets the materials back.
+function takeDown(w) {
+  const parts = { forge: { block: 14, plank: 6, copper_bar: 4 }, tannery: { plank: 14, block: 6, leather: 6 } };
+  for (const b of w.buildings) if (parts[b.k]) for (const [id, n] of Object.entries(parts[b.k])) { const s = settler(w, b.owner), m = market(w, b.market); if (s && m) put(chest(s, m), id, n); }
+  w.buildings = w.buildings.filter((b) => !parts[b.k]);
+  for (const s of w.settlers) if (parts[s.task?.b]) s.task = null;
+}
+// Most of the simulated settlers move away: those who stay live with the player if any do, and
+// differ in their trade. The others take their coins and goods along. Their houses stay behind.
+function thinOut(w) {
+  const me = w.settlers.find((s) => !s.mind), stay = new Set(me ? [me] : []), left = w.settlers.filter((s) => s.mind);
+  while (stay.size < D.SETTLERS && left.length) {
+    const fit = (s) => (s.home === me?.home ? 2 : 0) + ([...stay].some((o) => o.mind?.likes === s.mind.likes) ? 0 : 1);
+    left.sort((a, b) => fit(b) - fit(a)); stay.add(left.shift());
+  }
+  const gone = new Set(left.map((s) => s.id));
+  for (const q of [...w.quests]) if (gone.has(q.by)) endQuest(w, q);
+  for (const b of [...w.bids]) if (gone.has(b.by) || gone.has(b.to)) endBid(w, b);
+  w.listings = w.listings.filter((l) => !gone.has(l.by));
+  w.econ.burned.left += left.reduce((a, s) => a + s.coins, 0);
+  w.settlers = w.settlers.filter((s) => stay.has(s));
+  for (const m of w.markets) for (const id of gone) delete m.given[id];
+  for (const s of w.settlers) {
+    s.task = null; s.foe = null;
+    if (s.daily) s.daily.list = s.daily.list.filter((q) => q.k !== 'defeat' || !gone.has(q.id));
+    if (s.mind) Object.assign(s.mind, { trip: null, goal: null });
+  }
+  // Fewer settlers, fewer lairs. The ones the player has had to do with stay longest.
+  const known = (c) => (me ? Math.abs(c.bond[me.id] ?? 0) * 2 + (c.seen[me.id] ? 1 : 0) : 0), away = [...w.camps].sort((a, b) => known(b) - known(a)).slice(lairsFor(w));
+  for (const c of away) w.econ.burned.left += c.coins + w.animals.reduce((a, o) => a + (o.camp === c.id ? o.coins ?? 0 : 0), 0);
+  w.animals = w.animals.filter((a) => !away.some((c) => c.id === a.camp));
+  w.camps = w.camps.filter((c) => !away.includes(c));
+  for (const a of w.animals) { a.foe = null; if (a.mark) a.mark = null; }
 }
 
 // ---------------------------------------------------------------- small helpers
@@ -209,7 +247,7 @@ function spend(s, m, id, n) { const a = Math.min(n, count(s.inv, id)); put(s.inv
 function receive(w, s, m, id, n) {   // pockets first, then the chest
   const a = Math.min(n, Math.max(0, room(s) - load(s)));
   if (a) put(s.inv, id, a);
-  if (n > a) put(chest(s, m), id, n - a);
+  if (n > a && m) put(chest(s, m), id, n - a);
 }
 const spaceFor = (w, s, m) => Math.max(0, room(s) - load(s)) + Math.max(0, chestRoom(w, s, m) - chestLoad(s, m));
 
@@ -232,7 +270,16 @@ const skilled = (s, prof) => 1 + (s.skills[prof] - 1) / 200;
 export function swingTime(s, id) { const r = RAW[id]; return r.swing / ((r.tool ? power(s, r.tool) : 1) * skilled(s, r.prof)); }
 export function craftTime(s, id) { return RECIPES[id].time / skilled(s, RECIPES[id].prof); }
 
-export function hasStation(w, m, k) { return w.buildings.some((b) => b.k === k && zoneAt(w, b.x, b.y) === w.markets.indexOf(m) + 1); }
+// Why you cannot make this where you stand, or null if you can. Anything can be made anywhere,
+// from what you carry. Beside a market or your own treasure, what you keep there counts too.
+export function cannotCraft(w, s, id, m = cityAt(w, s)) {
+  const r = RECIPES[id];
+  if (!r) return 'There is no such recipe.';
+  if (s.skills[r.prof] < r.req) return `${r.name} needs ${D.PROFESSIONS[r.prof]} ${r.req}. You have ${s.skills[r.prof]}.`;
+  let used = 0;
+  for (const [k, q] of Object.entries(r.in)) { if (holding(s, m, k) < q) return `You need ${q} ${ITEMS[k].name.toLowerCase()}.`; used += q; }
+  return !m && load(s) - used + (r.makes ?? 1) > room(s) ? 'Your bag is too full for that.' : null;
+}
 
 export function say(w, text, who = null) { w.feed.push({ t: w.t, text, who }); if (w.feed.length > 60) w.feed.shift(); }
 
@@ -271,7 +318,7 @@ const ACTS = {
     const r = RAW[n.gives];
     if (s.skills[r.prof] < r.req) return `${n.name} needs ${D.PROFESSIONS[r.prof]} ${r.req}. You have ${s.skills[r.prof]}.`;
     if (load(s) >= room(s)) return 'You cannot carry any more.';
-    if (r.tool && !power(s, r.tool)) return 'You need a fishing rod. Make one at the workshop, or ask for one on the notice board.';
+    if (r.tool && !power(s, r.tool)) return 'You need a fishing rod. Make one, or ask for one on the notice board.';
     if (r.uses && !count(s.inv, r.uses)) return `${r.name} bite only on ${ITEMS[r.uses].name.toLowerCase()}. Carry some with you.`;
     if (n.water) {
       const p = castFrom(w, s, i);
@@ -306,13 +353,9 @@ const ACTS = {
     if (said && !s.mind) say(w, said[1], s.id);
   },
   craft(w, s, { id, n = 1 }) {
-    const r = RECIPES[id], m = need(w, s);
-    if (!r) return 'There is no such recipe.';
-    if (!m) return 'Craft beside a market.';
-    if (s.skills[r.prof] < r.req) return `${r.name} needs ${D.PROFESSIONS[r.prof]} ${r.req}. You have ${s.skills[r.prof]}.`;
-    if (r.station && !hasStation(w, m, r.station)) return `${m.name} has no working ${BUILDINGS[r.station].name.toLowerCase()}.`;
-    for (const [k, q] of Object.entries(r.in)) if (holding(s, m, k) < q) return `You need ${q} ${ITEMS[k].name.toLowerCase()}.`;
-    s.task = { k: 'craft', id, n, t: 0, m: m.id };
+    const m = cityAt(w, s), why = cannotCraft(w, s, id, m);
+    if (why) return why;
+    s.task = { k: 'craft', id, n: whole(n) ? n : 1, t: 0, m: m?.id ?? null };
   },
   build(w, s, { k, x, y }) {
     const why = cannotBuild(w, s, k, x, y);
@@ -320,7 +363,7 @@ const ACTS = {
     s.task = { k: 'build', b: k, x, y, reach: 1.8, t: 0 };
   },
   equip(w, s, { id }) {
-    const slot = ITEMS[id]?.slot, m = need(w, s);
+    const slot = ITEMS[id]?.slot, m = cityAt(w, s);
     if (!slot) return 'You cannot wear that.';
     if (holding(s, m, id) < 1) return 'You do not have one.';
     const old = s.eq[slot];
@@ -670,8 +713,8 @@ function stepSettler(w, s, dt) {
       break;
     }
     case 'craft': {
-      const r = RECIPES[T.id], m = market(w, T.m);
-      if (dist(s, m) > D.TRADE_RANGE + 0.5 || Object.entries(r.in).some(([k, q]) => holding(s, m, k) < q)) { s.task = null; break; }
+      const r = RECIPES[T.id], m = T.m ? cityAt(w, s, s, T.m) : null, why = cannotCraft(w, s, T.id, m);
+      if (why) { s.task = null; if (!s.mind) say(w, `You stop. ${why}`, s.id); break; }
       if ((T.t += dt) < craftTime(s, T.id)) break;
       T.t = 0;
       for (const [k, q] of Object.entries(r.in)) spend(s, m, k, q);
@@ -846,5 +889,5 @@ function cityQuests(w, m) {
 
 function summary(w) {
   const { made, burned, index, traded } = w.econ;
-  return { coins: Math.round(circulating(w)), made: Math.round(made.sales + made.cityQuests + made.daily), burned: Math.round(burned.shop + burned.tax + burned.mounts + burned.chests), index: +index.toFixed(2), traded: Math.round(traded), markets: w.markets.length, reach: w.markets.map((m) => +m.reach.toFixed(1)), roads: w.roads.length, houses: w.buildings.filter((b) => b.k === 'house').length, deaths: w.deaths };
+  return { coins: Math.round(circulating(w)), made: Math.round(made.sales + made.cityQuests + made.daily), burned: Math.round(burned.shop + burned.tax + burned.mounts + burned.chests + burned.left), index: +index.toFixed(2), traded: Math.round(traded), markets: w.markets.length, reach: w.markets.map((m) => +m.reach.toFixed(1)), roads: w.roads.length, houses: w.buildings.filter((b) => b.k === 'house').length, deaths: w.deaths };
 }

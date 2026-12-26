@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import * as D from '../src/sim/data.js';
 import * as S from '../src/sim/sim.js';
 import { dares } from '../src/sim/bots.js';
+import { lairsFor } from '../src/sim/goblins.js';
+import { layout, PARENT } from '../src/ui/tree.js';
+import { drawn } from '../src/ui/icons.js';
 import { dailySecond } from '../src/sim/daily.js';
 import { zoneAt, inside, findRoute, findNode, ruined, at, WATER } from '../src/sim/world.js';
 
@@ -166,15 +169,28 @@ test('gathering empties a node, and it grows back only outside zones', () => {
   assert.ok(w.left[i] > 0, 'grew back once no zone covered it');
 });
 
-test('iron needs skill, and a working forge in the city', () => {
-  const { w, a, m, run } = pair();
-  a.inv = { iron_ore: 2, wood: 2 };
+test('iron needs skill and nothing else, not even a city', () => {
+  const { w, a, run } = pair(), p = wild(w);
+  place(a, p.x, p.y); a.inv = { iron_ore: 2, wood: 2 };
   no(S.act(w, a.id, 'craft', { id: 'iron_bar' }), /Blacksmithing 30/);
   a.skills.smithing = 30;
-  no(S.act(w, a.id, 'craft', { id: 'iron_bar' }), /forge/);
-  w.buildings.push({ id: 999, k: 'forge', x: m.x + 4, y: m.y, owner: a.id, market: m.id, look: 1 });
   ok(S.act(w, a.id, 'craft', { id: 'iron_bar' })); run(5);
-  assert.deepEqual(a.inv, { iron_bar: 1 });
+  assert.deepEqual(a.inv, { iron_bar: 1 }); assert.deepEqual(a.chests, {}, 'and it all happened in the bag');
+});
+
+test('in the wild you craft from your bag, beside your goods from those too', () => {
+  const { w, a, b, m, run } = pair(), p = wild(w); S.chest(a, m).wood = 20;
+  place(a, p.x, p.y); a.inv = { wood: 3 };
+  ok(S.act(w, a.id, 'craft', { id: 'plank', n: 5 })); run(6);
+  assert.deepEqual(a.inv, { wood: 1, plank: 1 }); assert.equal(a.task, null); assert.match(w.feed.at(-1).text, /You stop. You need 2 wood/);
+  assert.equal(S.chest(a, m).wood, 20, 'a chest far away is not touched');
+  // full to the brim: what makes more than it uses does not fit
+  a.inv = { meat: 1, wood: 29 }; no(S.act(w, a.id, 'craft', { id: 'bait' }), /too full/); a.inv = { meat: 1, wood: 26 }; ok(S.act(w, a.id, 'craft', { id: 'bait' })); run(3); assert.deepEqual(a.inv, { wood: 26, bait: 4 });
+  // beside your own pile, and not beside someone else's
+  a.piles[m.id] = { x: m.x + 9, y: m.y }; place(a, m.x + 9, m.y + 1); a.inv = {}; ok(S.act(w, a.id, 'craft', { id: 'plank' })); run(3); assert.equal(S.chest(a, m).wood, 18); assert.equal(a.inv.plank, 1);
+  place(b, m.x + 9, m.y + 1); b.inv = {}; no(S.act(w, b.id, 'craft', { id: 'plank' }), /You need 2 wood/);
+  // called away: nothing is lost
+  a.inv = { wood: 4 }; place(a, p.x, p.y); ok(S.act(w, a.id, 'craft', { id: 'plank', n: 2 })); run(1); ok(S.act(w, a.id, 'go', { x: p.x + 1, y: p.y })); run(2); assert.deepEqual(a.inv, { wood: 4 });
 });
 
 // Flat, dry ground with nothing on it, far from the market.
@@ -295,7 +311,7 @@ test('an offer on another chest sets coins aside, and the owner takes it or leav
 
 test('every recipe can be made and every building raised from raw materials', () => {
   for (const r of [...Object.values(D.RECIPES), ...Object.values(D.BUILDINGS)]) for (const id of Object.keys(r.in)) assert.ok(ITEMS[id], id);
-  for (const r of Object.values(D.RECIPES)) if (r.station) assert.ok(D.BUILDINGS[r.station]);
+  assert.deepEqual(Object.keys(D.BUILDINGS), ['house', 'market']);
   assert.ok(Object.values(D.BUILDINGS.market.in).reduce((a, b) => a + b) <= D.CARRY + ITEMS.bag.power, 'a founder can carry a market');
 });
 
@@ -492,7 +508,7 @@ test('a save from before the square moves houses off it and loses none', () => {
   old.v = 4;
   for (const [n, [x, y]] of [[-4, -1], [3, 1], [-3, -3], [7, 2]].entries()) old.buildings.push({ id: 9000 + n, k: 'house', x: m.x + x, y: m.y + y, owner: a.id, market: m.id, look: 1 });
   const l = S.loadWorld(JSON.stringify(old)), far = l.buildings.find((b) => b.id === 9003);
-  assert.equal(l.v, 7); assert.equal(l.buildings.length, old.buildings.length);
+  assert.equal(l.v, 8); assert.equal(l.buildings.length, old.buildings.length);
   assert.deepEqual([far.x, far.y], [m.x + 7, m.y + 2]);
   for (const b of l.buildings) for (const o of Object.values(D.SQUARE)) assert.ok(Math.hypot(m.x + o.x - b.x, m.y + o.y - b.y) >= 1.8, b.id);
   assert.equal(new Set(l.buildings.map((b) => `${b.x},${b.y}`)).size, l.buildings.length);
@@ -520,7 +536,7 @@ test('a treasure moves anywhere free inside the zone, and nowhere else', () => {
   let edge = 5; while (zoneAt(w, m.x + edge + 1, m.y)) edge++;
   free(m.x + edge, m.y); ok(move(m.x + edge, m.y)); assert.deepEqual(a.piles[m.id], { x: m.x + edge, y: m.y });
   no(move(m.x + edge + 1, m.y), /zone of/);
-  no(move(m.x + 4, m.y - 0.7), /square/);
+  no(move(m.x - 4, m.y - 0.7), /square/);
   free(m.x, m.y + 6); w.kind[at(m.x, m.y + 6)] = 1; w.left[at(m.x, m.y + 6)] = 3; no(move(m.x, m.y + 6), /Clear/);
   free(m.x, m.y + 6); w.road[at(m.x, m.y + 6)] = 1; no(move(m.x, m.y + 6), /road/);
   free(m.x, m.y + 6); w.ground[at(m.x, m.y + 6)] = WATER; no(move(m.x, m.y + 6), /sink/);
@@ -568,7 +584,7 @@ test('a save from before piles gives everyone one, and keeps all they own', () =
   const w = S.createWorld(4), old = JSON.parse(S.saveWorld(w));
   old.v = 5; for (const s of old.settlers) { delete s.piles; s.chests = { [old.markets[0].id]: { wood: 3 } }; }
   const l = S.loadWorld(JSON.stringify(old));
-  assert.equal(l.v, 7); assert.equal(spots(l).length, l.settlers.length);
+  assert.equal(l.v, 8); assert.equal(spots(l).length, l.settlers.length);
   assert.ok(l.settlers.every((s) => S.chest(s, l.markets[0]).wood === 3));
   assert.deepEqual(JSON.parse(S.saveWorld(S.loadWorld(S.saveWorld(l)))).settlers.map((s) => s.piles), l.settlers.map((s) => s.piles));
 });
@@ -615,10 +631,50 @@ test('a bridge can be laid over a shoal, and drives the fish away', () => {
   assert.equal(w.road[i], 1); assert.equal(w.left[i], 0); assert.equal(typeof fish(w, a, i), 'string');
 });
 
-test('a save from before there were fish gets its shoals, full, and settlers who fish', () => {
+test('a save from before there were fish gets its shoals, full', () => {
   const old = JSON.parse(S.saveWorld(S.createWorld(6)));
-  old.v = 6; for (const s of old.settlers) { delete s.skills.fishing; if (s.mind) s.mind.likes = 'mining'; }
+  old.v = 6; for (const s of old.settlers) delete s.skills.fishing;
   const l = S.loadWorld(JSON.stringify(old)); let n = 0;
   l.kind.forEach((k, i) => { if (k > 5) { n++; assert.equal(l.left[i], D.NODES[k].amount); } });
-  assert.ok(n > 40); assert.ok(l.settlers.every((s) => s.skills.fishing === 1)); assert.ok(l.settlers.filter((s) => s.mind?.likes === 'fishing').length >= 2);
+  assert.ok(n > 40); assert.ok(l.settlers.every((s) => s.skills.fishing === 1));
+});
+
+// ---------------------------------------------------------------- fewer settlers, no forges
+
+test('the game has three simulated settlers with a trade each, and one lair for them', () => {
+  const w = S.createWorld(9), bots = w.settlers.filter((s) => s.mind);
+  assert.equal(bots.length, 3); assert.equal(new Set(bots.map((s) => s.mind.likes)).size, 3); assert.equal(lairsFor(w), 1);
+  const crowd = S.createWorld(9, { settlers: D.CROWD }); assert.equal(lairsFor(crowd), D.LAIRS); assert.equal(new Set(crowd.settlers.map((s) => s.name)).size, D.CROWD, 'everyone has a name of their own');
+});
+
+test('in an old save most settlers move away, and every coin is still accounted for', () => {
+  const w = S.createWorld(12, { settlers: 24 });
+  for (let n = 0; n < 6000 * 3.5; n++) S.step(w);
+  const me = w.settlers[0], m = S.market(w, me.home), other = w.settlers[20]; me.coins += 500; w.econ.made.sales += 500;
+  w.buildings.push({ id: 90001, k: 'forge', x: m.x + 6, y: m.y + 6, owner: me.id, market: m.id, look: 1 }, { id: 90002, k: 'house', x: m.x - 6, y: m.y + 6, owner: other.id, market: m.id, look: 1 });
+  S.chest(other, m).wood = 9; other.piles[m.id] ??= { x: m.x + 9, y: m.y + 9 };
+  if (!w.bids.some((b) => b.by === me.id)) { place(me, m.x, m.y + 1); ok(S.act(w, me.id, 'bid', { to: other.id, id: 'wood', n: 2, price: 8 })); }
+  me.daily.list.push({ k: 'defeat', id: other.id, want: 1, got: 0, pay: 20, dark: true });
+  const purse = me.coins, set = w.bids.filter((b) => b.by === me.id).reduce((a, b) => a + b.n * b.price, 0), had = S.count(me.chests[m.id], 'block'), old = JSON.parse(S.saveWorld(w));
+  old.v = 7; delete old.econ.burned.left; assert.ok(old.camps.length > 1);
+  const l = S.loadWorld(JSON.stringify(old)), you = l.settlers.find((s) => !s.mind), books = () => Object.values(l.econ.made).reduce((a, b) => a + b) - Object.values(l.econ.burned).reduce((a, b) => a + b);
+  assert.equal(l.v, 8); assert.equal(l.settlers.length, 4); assert.equal(l.camps.length, 1); assert.ok(l.econ.burned.left > 0);
+  assert.ok(Math.abs(S.circulating(l) - books()) < 0.01); assert.equal(you.coins, purse + set, 'your offers come back to you');
+  assert.ok(!l.buildings.some((b) => b.k === 'forge')); assert.equal(S.count(you.chests[m.id], 'block'), had + 14, 'you get the stone of your forge back'); assert.ok(l.buildings.some((b) => b.id === 90002), 'their houses stay');
+  assert.ok(!you.daily.list.some((q) => q.k === 'defeat')); assert.ok(l.animals.every((a) => a.k !== 'goblin' || l.camps.some((c) => c.id === a.camp)));
+  for (const k of ['quests', 'listings', 'bids']) for (const o of l[k]) assert.ok(!o.by || S.settler(l, o.by));
+  for (let n = 0; n < 6000 * 1.5; n++) S.step(l);
+  assert.ok(Math.abs(S.circulating(l) - books()) < 0.01); assert.ok(l.settlers.every((s) => Number.isFinite(s.x)));
+});
+
+// ---------------------------------------------------------------- the craft tree
+
+test('the craft tree shows every item once, with a picture, to the right of what it is made of', () => {
+  for (const width of [336, 366, 700, 930, 1200]) {
+    const { at, step, width: wide, height } = layout(width), all = Object.entries(at);
+    assert.deepEqual(Object.keys(at).sort(), Object.keys(ITEMS).sort()); assert.ok(wide <= width + 0.01, `${wide} fits in ${width}`); assert.ok(step > 75, `room for a name, ${step}`);
+    for (const [a, p] of all) { assert.ok(p.x - step / 2 > -0.01 && p.x + step / 2 < wide + 0.01 && p.y > 0 && p.y < height); for (const [b, q] of all) assert.ok(a === b || Math.abs(p.x - q.x) > step - 1 || Math.abs(p.y - q.y) > 60, `${a} and ${b} overlap`); }
+    for (const [id, up] of Object.entries(PARENT)) if (up) assert.ok(at[up].x < at[id].x);
+  }
+  for (const id of Object.keys(ITEMS)) assert.ok(drawn(id), `${id} has a picture`);
 });

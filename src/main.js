@@ -26,8 +26,8 @@ function toast(text) { $('toast').textContent = text; $('toast').hidden = false;
 function send(name, args) { const why = act(w, me.id, name, args); if (why) toast(why); refresh(true); return !why; }
 
 // The panel is shut until something is tapped. On a square you must be near to use a building.
-const HERE = ['market', 'quests', 'craft', 'build', 'city'];
-function open(tab) { ui.tab = tab; ui.visit = ui.pick = null; $('panel').hidden = false; $('page').scrollTop = 0; refresh(true); }
+const HERE = ['market', 'quests', 'build', 'city'];
+function open(tab) { ui.tab = tab; ui.visit = ui.pick = null; $('panel').hidden = false; $('panel').className = tab === 'craft' ? 'wide' : ''; $('page').scrollTop = 0; refresh(true); }
 function close() { ui.tab = null; $('panel').hidden = true; }
 function visit(m, k) {
   const [dx, dy] = SQUARE[k].at;
@@ -62,6 +62,7 @@ document.addEventListener('click', (e) => {
     else { ui.placing = firstSpot(w, me, d.place); close(); toast('Tap the map to choose a spot.'); }
     refresh(true);
   } else if (d.speed) { ui.speed = +d.speed; for (const o of document.querySelectorAll('[data-speed]')) o.setAttribute('aria-pressed', o === b); }
+  else if (d.item) { ui.item = d.item; refresh(true); }
   else if (d.want) { ui.want = d.want; ui.bidN = ui.bidPrice = null; refresh(true); }
   else if (d.ask) { ui.ask = { id: d.ask, n: +d.n, each: '' }; open('quests'); $('ask-each')?.scrollIntoView({ block: 'center' }); }
   else if (d.new) { if (d.new === 'yes') { start(createWorld(Math.max(1, Math.floor(ui.seed ?? w.seed)))); write(); } ui.sure = d.new === 'ask'; refresh(true); }
@@ -135,7 +136,7 @@ addEventListener('keydown', (e) => {
   if (typing() || e.ctrlKey || e.metaKey || e.altKey) return;
   if (WAY[k]) { keys.add(k); e.preventDefault(); steer(); }
   else if (k === 'e') useNearest();
-  else if (k === 'b' || k === 'm') { const tab = k === 'b' ? 'bag' : 'world'; if (ui.tab === tab) close(); else open(tab); }
+  else if (k === 'b' || k === 'm' || k === 'c') { const tab = { b: 'bag', m: 'world', c: 'craft' }[k]; if (ui.tab === tab) close(); else open(tab); }
   else if (k === 'escape') { ui.placing = null; ui.pick = null; close(); $('intro').hidden = true; refresh(true); }
 });
 addEventListener('keyup', (e) => { if (keys.delete(e.key.toLowerCase())) steer(); });
@@ -193,11 +194,13 @@ function refresh(now = false) {
   // Leave the panel alone while someone is typing in it or pressing on it.
   if (!now && (held || ($('page').contains(document.activeElement) && typing()))) return;
   set('title', title(w, me, ui.tab, ui));
+  if (ui.tab === 'craft') ui.wide = $('page').clientWidth - ($('page').clientWidth > 1100 ? 340 : 24);   // what the tree has beside its details
   const body = page(w, me, ui);
   if (body !== last) {
-    const f = $('page').contains(document.activeElement) ? document.activeElement.id : null, top = $('page').scrollTop;
+    const f = $('page').contains(document.activeElement) ? document.activeElement.id : null, top = $('page').scrollTop, inner = [...$('page').querySelectorAll('.tree, .detail')].map((o) => o.scrollTop);
     last = body; $('page').innerHTML = body; $('page').scrollTop = top;
-    if (f) $(f)?.focus();
+    $('page').querySelectorAll('.tree, .detail').forEach((o, n) => { o.scrollTop = (n && ui.item !== ui.shown ? 0 : inner[n]) ?? 0; }); ui.shown = ui.item;
+    if (f) $(f)?.focus({ preventScroll: true });
   }
   if (ui.tab === 'world' && $('map')) drawMap($('map'), V, w, me);
 }

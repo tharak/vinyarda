@@ -3,7 +3,8 @@
 
 export const DAY = 600;            // seconds in a game day
 export const SIZE = 120;           // the world is SIZE x SIZE tiles
-export const SETTLERS = 24;        // the player and 23 simulated settlers
+export const SETTLERS = 4;         // the player and 3 simulated settlers
+export const CROWD = 120;          // settlers in npm run simulate, about as many as it can carry
 export const MARKUP = 10;          // the market sells at 10x what it pays
 
 // Reach of a market, in tiles. Each supply has diminishing returns, so a city
@@ -43,8 +44,7 @@ export const CHESTS = [
 export const SQUARE = {
   market: { name: 'Market', x: 0, y: 0, at: [0, 1.2] },
   quests: { name: 'Notice board', x: 2.7, y: 1.5, at: [2, 1.9] },
-  craft: { name: 'Workshop', x: -4, y: -0.7, at: [-3, 0] },
-  build: { name: 'Builder’s yard', x: 4, y: -0.7, at: [3, 0] },
+  build: { name: 'Builder’s yard', x: -4, y: -0.7, at: [-3, 0] },
   city: { name: 'Town hall', x: -2.6, y: -3, at: [-1.8, -1.9] },
   world: { name: 'Lookout', x: 2.5, y: -3, at: [1.8, -1.9] },
 };
@@ -120,14 +120,14 @@ export const RECIPES = {
   bag: { name: 'Leather bag', prof: 'leatherworking', req: 8, time: 8, in: { leather: 3 }, supply: 'goods', slot: 'bag', power: 20 },
   leather_armor: { name: 'Leather armour', prof: 'leatherworking', req: 15, time: 15, in: { leather: 5 }, supply: 'goods', slot: 'armor', power: 0.2 },
 
-  iron_bar: { name: 'Iron bar', prof: 'smithing', req: 30, time: 4, in: { iron_ore: 2, wood: 2 }, supply: 'goods', station: 'forge' },
-  iron_axe: { name: 'Iron axe', prof: 'smithing', req: 40, time: 12, in: { iron_bar: 2, plank: 1 }, supply: 'goods', slot: 'axe', power: 2.2, station: 'forge' },
-  iron_pick: { name: 'Iron pickaxe', prof: 'smithing', req: 40, time: 14, in: { iron_bar: 3, leather: 1 }, supply: 'goods', slot: 'pick', power: 2.2, station: 'forge' },
-  iron_knife: { name: 'Iron knife', prof: 'smithing', req: 38, time: 10, in: { iron_bar: 1, leather: 1 }, supply: 'goods', slot: 'knife', power: 2.2, station: 'forge' },
-  iron_sword: { name: 'Iron sword', prof: 'smithing', req: 45, time: 16, in: { iron_bar: 3, leather: 1 }, supply: 'goods', slot: 'weapon', power: 16, station: 'forge' },
-  mail_armor: { name: 'Mail armour', prof: 'smithing', req: 55, time: 22, in: { iron_bar: 4, leather: 3 }, supply: 'goods', slot: 'armor', power: 0.38, station: 'forge' },
-  iron_rod: { name: 'Iron-reeled rod', prof: 'smithing', req: 42, time: 14, in: { iron_bar: 2, plank: 2, line: 3 }, supply: 'goods', slot: 'rod', power: 2.2, station: 'forge' },
-  pack: { name: 'Hauler’s pack', prof: 'leatherworking', req: 35, time: 14, in: { leather: 6, copper_bar: 1 }, supply: 'goods', slot: 'bag', power: 50, station: 'tannery' },
+  iron_bar: { name: 'Iron bar', prof: 'smithing', req: 30, time: 4, in: { iron_ore: 2, wood: 2 }, supply: 'goods' },
+  iron_axe: { name: 'Iron axe', prof: 'smithing', req: 40, time: 12, in: { iron_bar: 2, plank: 1 }, supply: 'goods', slot: 'axe', power: 2.2 },
+  iron_pick: { name: 'Iron pickaxe', prof: 'smithing', req: 40, time: 14, in: { iron_bar: 3, leather: 1 }, supply: 'goods', slot: 'pick', power: 2.2 },
+  iron_knife: { name: 'Iron knife', prof: 'smithing', req: 38, time: 10, in: { iron_bar: 1, leather: 1 }, supply: 'goods', slot: 'knife', power: 2.2 },
+  iron_sword: { name: 'Iron sword', prof: 'smithing', req: 45, time: 16, in: { iron_bar: 3, leather: 1 }, supply: 'goods', slot: 'weapon', power: 16 },
+  mail_armor: { name: 'Mail armour', prof: 'smithing', req: 55, time: 22, in: { iron_bar: 4, leather: 3 }, supply: 'goods', slot: 'armor', power: 0.38 },
+  iron_rod: { name: 'Iron-reeled rod', prof: 'smithing', req: 42, time: 14, in: { iron_bar: 2, plank: 2, line: 3 }, supply: 'goods', slot: 'rod', power: 2.2 },
+  pack: { name: 'Hauler’s pack', prof: 'leatherworking', req: 35, time: 14, in: { leather: 6, copper_bar: 1 }, supply: 'goods', slot: 'bag', power: 50 },
 
   // Vanity: worth a good deal, good for nothing. It shows, to settlers and goblins alike.
   flower_crown: { name: 'Flower crown', prof: 'alchemy', req: 5, time: 12, in: { herb: 10 }, supply: 'food', slot: 'vanity', power: 0 },
@@ -158,8 +158,6 @@ export const SLOTS = {
 
 export const BUILDINGS = {
   house: { name: 'House', time: 10, in: { plank: 12, block: 8, leather: 2 }, text: `Your box in this city becomes a wooden chest with room for ${CHESTS[1].room}, which you can then upgrade.` },
-  forge: { name: 'Forge', time: 14, in: { block: 14, plank: 6, copper_bar: 4 }, text: 'Everyone in the city can work iron.' },
-  tannery: { name: 'Tannery', time: 14, in: { plank: 14, block: 6, leather: 6 }, text: 'Everyone in the city can make hauler’s packs.' },
   market: { name: 'Market', time: 20, in: { plank: 16, block: 16, copper_bar: 4, leather: 4 }, text: 'Starts a new city. Must stand well outside every other zone.' },
 };
 
@@ -189,7 +187,8 @@ export const bandLow = (id) => ITEMS[id].value;
 export const bandHigh = (id) => ITEMS[id].value * MARKUP;
 
 // Goblins. They keep a chest in each lair, fill it slowly by themselves, and raid cities.
-export const LAIRS = 3;             // how many there are at a time
+export const LAIRS = 3;             // how many there are at a time, at most...
+export const LAIR_PER = 8;          // ...and one for each so many settlers
 export const LAIR_FIRST = 2 * DAY;  // settlers get this long in peace
 export const LAIR_EVERY = 0.7 * DAY;
 export const LAIR_CLEAR = 13;       // tiles beyond every zone

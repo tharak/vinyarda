@@ -12,8 +12,9 @@ export const band = (w, c) => w.animals.filter((a) => a.camp === c.id);
 const worth = (bag) => Object.entries(bag ?? {}).reduce((a, [id, n]) => a + ITEMS[id].value * n, 0);
 export const hoardValue = (c) => worth(c.hoard) + c.coins;
 
+export const lairsFor = (w) => Math.min(D.LAIRS, Math.ceil(w.settlers.length / D.LAIR_PER));
 export function goblinSecond(w) {
-  if (w.camps.length < D.LAIRS && w.t > w.campAt) { w.campAt = w.t + D.LAIR_EVERY; settle(w); }
+  if (w.camps.length < lairsFor(w) && w.t > w.campAt) { w.campAt = w.t + D.LAIR_EVERY; settle(w); }
   for (const c of [...w.camps]) {
     for (const id in c.bond) { c.bond[id] *= Math.exp(-1 / (D.BOND_DAYS * DAY)); if (Math.abs(c.bond[id]) < 0.02) delete c.bond[id]; }
     const folk = band(w, c), guards = folk.filter((a) => a.job === 'guard');
