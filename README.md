@@ -42,7 +42,7 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 
 **The square.** Every city has the same six places around its cross, and each opens one page: market, notice board, workshop, builder's yard, town hall and lookout. You must be there to use them. Your bag and the map open from anywhere. Nothing else can be built on the square.
 
-**Treasure.** What each settler owns in a city lies there as a pile of coins of its own, with its worth written under it: the goods kept there and, in the city they call home, their coins. The pile grows with its worth. Its owner can move it to any free spot inside the zone, as often as they like, and can put things in and take them out beside it as well as at the market. Close to where you work saves walking. It is also closer for goblins, who go to the pile itself, and of two alike prefer the nearer one. If the zone shrinks, the pile stays where it is.
+**Treasure.** What each settler owns in a city lies there as a pile of coins of its own, with its worth written under it: the goods kept there and, in the city they call home, their coins. It appears with the first of either and grows with its worth. Its owner can move it to any free spot inside the zone, as often as they like, and can put things in and take them out beside it as well as at the market. Close to where you work saves walking. It is also closer for goblins, who go to the pile itself, and of two alike prefer the nearer one. If the zone shrinks, the pile stays where it is.
 
 **Levels.** Everyone's level shows over their head. Professions raise it, a level for every 10 points in all. Other settlers judge by it whom to rob and whom to run from.
 

@@ -501,8 +501,10 @@ test('a save from before the square moves houses off it and loses none', () => {
 const spots = (w) => w.settlers.flatMap((s) => Object.entries(s.piles).map(([m, p]) => ({ s, m: S.market(w, +m), ...p })));
 test('everyone has a treasure of their own on the map, on free ground inside the zone', () => {
   for (const seed of [1, 5, 9]) {
-    const w = S.createWorld(seed), all = spots(w);
-    assert.equal(all.length, w.settlers.length);
+    const w = S.createWorld(seed); assert.equal(spots(w).length, 0, 'not before they own something');
+    for (const s of w.settlers) s.coins = 5;
+    for (let n = 0; n < 11; n++) S.step(w);
+    const all = spots(w); assert.equal(all.length, w.settlers.length);
     for (const [n, p] of all.entries()) {
       assert.equal(S.cannotPile(w, p.s, p.m, p.x, p.y), null, `${seed} ${p.s.name}`);
       for (const q of all.slice(n + 1)) assert.ok(Math.hypot(p.x - q.x, p.y - q.y) >= 1.5, 'they do not overlap');
@@ -511,7 +513,8 @@ test('everyone has a treasure of their own on the map, on free ground inside the
 });
 
 test('a treasure moves anywhere free inside the zone, and nowhere else', () => {
-  const { w, a, b, m } = pair(), move = (x, y) => S.act(w, a.id, 'pile', { x, y });
+  const { w, a, b, m, run } = pair(), move = (x, y) => S.act(w, a.id, 'pile', { x, y });
+  a.coins = b.coins = 5; run(1.1);
   const free = (x, y) => { const i = at(x, y); w.ground[i] = 2; w.kind[i] = 0; w.left[i] = 0; w.road[i] = 0; };
   place(a, m.x, m.y + 1);
   let edge = 5; while (zoneAt(w, m.x + edge + 1, m.y)) edge++;
@@ -549,7 +552,7 @@ test('a treasure stays put when its city falls to ruin, and goes once it is empt
 
 test('goblins go to the treasure they are after, wherever it is moved', () => {
   const { w, a, b, m, run } = pair(), { goblin } = lairFor(w, m);
-  S.chest(a, m).plank = 50; a.coins = 1e4;
+  S.chest(a, m).plank = 50; a.coins = 1e4; run(1.1);
   const g = goblin({ job: 'raid', city: m.id });
   place(a, m.x, m.y - 1); place(b, m.x - 40, m.y); a.hp = 1;
   let moved = false, closest = 99;

@@ -1,7 +1,7 @@
 // Ties the world to the page: the clock, the controls, the panel and the save.
 import { SIZE, NODES, ITEMS, ANIMALS, BUILDINGS, MOUNTS, SQUARE, HP, DAY } from './sim/data.js';
 import { at, inside, dist, marketOf, ruined, findNode } from './sim/world.js';
-import { createWorld, step, act, saveWorld, loadWorld, settler, load, room, count, safe, day, level, riding, marketNear } from './sim/sim.js';
+import { createWorld, step, act, saveWorld, loadWorld, settler, market, pileSpot, load, room, count, safe, day, level, riding, marketNear } from './sim/sim.js';
 import { makeView, fit, drawFrame, drawMap } from './ui/draw.js';
 import { title, page, describe, placing, firstSpot, nextStep, num } from './ui/panels.js';
 
@@ -87,7 +87,11 @@ document.addEventListener('input', (e) => {
 
 function tap(px, py) {
   const p = V.toWorld(px, py);
-  if (ui.placing) { ui.placing.x = Math.floor(p.x) + 0.5; ui.placing.y = Math.floor(p.y) + 0.5; return refresh(true); }
+  if (ui.placing) {
+    const at = { x: Math.floor(p.x) + 0.5, y: Math.floor(p.y) + 0.5 }, now = me.piles[ui.placing.m], free = ui.placing.k === 'pile' && pileSpot(w, me, market(w, ui.placing.m), at);
+    Object.assign(ui.placing, free && dist(free, at) < 2.3 && dist(free, now) > 0 ? free : at);   // a pile slides to free ground close by
+    return refresh(true);
+  }
   ui.pick = ui.visit = null;
   close();
   const near = (list, r, up = 0.4) => { let best = null, top = r; for (const o of list) { const d = Math.hypot(o.x - p.x, o.y - up - p.y); if (d < top) { top = d; best = o; } } return best; };

@@ -153,7 +153,7 @@ NEAREST.sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
 // A building hides what is behind it, so a pile fits beside it or in front.
 const hides = (b, x, y) => Math.abs(x - b.x) < 2 && y - b.y > -2 && y - b.y < 1;
 const pileAt = (w, x, y, room, but = null) => { for (const s of w.settlers) for (const id in s.piles) { const p = s.piles[id]; if (p !== but && Math.hypot(p.x - x, p.y - y) < room) return s; } return null; };
-function pileBlocked(w, s, m, x, y) {
+function pileBlocked(w, s, m, x, y, room = 1.1) {
   if (!inside(x, y)) return 'That is off the map.';
   const i = at(x, y);
   if (w.ground[i] === WATER) return 'It would sink.';
@@ -161,22 +161,23 @@ function pileBlocked(w, s, m, x, y) {
   if (w.kind[i] && w.left[i]) return `Clear the ${NODES[w.kind[i]].name.toLowerCase()} first.`;
   if (w.road[i]) return 'There is a road here.';
   if (w.buildings.some((b) => hides(b, x, y))) return 'Too close to a building.';
-  const o = pileAt(w, x, y, 1.5, s.piles[m.id]);
+  const o = pileAt(w, x, y, room, s.piles[m.id]);
   return o ? (o === s ? 'Your treasure from another city lies here.' : `Too close to the treasure of ${o.name}.`) : null;
 }
-export const cannotPile = (w, s, m, x, y) => (inside(x, y) && marketOf(w, x, y) !== m ? (ruined(m) ? `${m.name} is a ruin and has no zone to put it in.` : `It must stay inside the zone of ${m.name}.`) : pileBlocked(w, s, m, x, y));
+export const cannotPile = (w, s, m, x, y, room) => (inside(x, y) && marketOf(w, x, y) !== m ? (ruined(m) ? `${m.name} is a ruin and has no zone to put it in.` : `It must stay inside the zone of ${m.name}.`) : pileBlocked(w, s, m, x, y, room));
 // The free spot nearest to a place, inside the zone if there is one.
-export function pileSpot(w, s, m, near) {
+export function pileSpot(w, s, m, near, room) {
   const x = Math.floor(near.x) + 0.5, y = Math.floor(near.y) + 0.5;
-  for (const why of [cannotPile, pileBlocked]) for (const [dx, dy] of NEAREST) if (!why(w, s, m, x + dx, y + dy)) return { x: x + dx, y: y + dy };
+  for (const why of [cannotPile, pileBlocked]) for (const [dx, dy] of NEAREST) if (!why(w, s, m, x + dx, y + dy, room)) return { x: x + dx, y: y + dy };
   return { x, y };
 }
-// A pile appears with the first thing you keep in a city, or once you live there.
+// A pile appears with the first thing you keep in a city, or your first coin at home. It
+// leaves some space around it, though its owner may later put it closer to another.
 function keepPiles(w, s) {
   for (const id of new Set([s.home, ...Object.keys(s.chests).map(Number), ...Object.keys(s.piles).map(Number)])) {
-    const m = market(w, id), keeps = m && (s.home === id || chestLoad(s, m) > 0 || (s.piles[id] && chestLevel(w, s, m) > 0));
+    const m = market(w, id), keeps = m && ((s.home === id && (s.piles[id] || s.coins >= 1)) || chestLoad(s, m) > 0 || (s.piles[id] && chestLevel(w, s, m) > 0));
     if (!keeps) delete s.piles[id];
-    else if (!s.piles[id]) { const h = w.buildings.find((b) => b.k === 'house' && b.owner === s.id && b.market === id); s.piles[id] = pileSpot(w, s, m, h ? { x: h.x, y: h.y + 1 } : { x: m.x + ((s.id * 7) % 9) - 4, y: m.y + 3 }); }
+    else if (!s.piles[id]) { const h = w.buildings.find((b) => b.k === 'house' && b.owner === s.id && b.market === id); s.piles[id] = pileSpot(w, s, m, h ? { x: h.x, y: h.y + 1 } : { x: m.x + ((s.id * 7) % 9) - 4, y: m.y + 3 }, 1.5); }
   }
 }
 // The city whose goods of o you can reach: from its market, or from beside the pile itself.
