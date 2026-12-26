@@ -42,7 +42,6 @@ export const CHESTS = [
 // page. "at" is where you stand to use it, always near enough to trade.
 export const SQUARE = {
   market: { name: 'Market', x: 0, y: 0, at: [0, 1.2] },
-  chest: { name: 'Treasure', x: -2.7, y: 1.5, at: [-2, 1.9] },
   quests: { name: 'Notice board', x: 2.7, y: 1.5, at: [2, 1.9] },
   craft: { name: 'Workshop', x: -4, y: -0.7, at: [-3, 0] },
   build: { name: 'Builder’s yard', x: 4, y: -0.7, at: [3, 0] },

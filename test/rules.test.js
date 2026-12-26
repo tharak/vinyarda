@@ -492,8 +492,80 @@ test('a save from before the square moves houses off it and loses none', () => {
   old.v = 4;
   for (const [n, [x, y]] of [[-4, -1], [3, 1], [-3, -3], [7, 2]].entries()) old.buildings.push({ id: 9000 + n, k: 'house', x: m.x + x, y: m.y + y, owner: a.id, market: m.id, look: 1 });
   const l = S.loadWorld(JSON.stringify(old)), far = l.buildings.find((b) => b.id === 9003);
-  assert.equal(l.v, 5); assert.equal(l.buildings.length, old.buildings.length);
+  assert.equal(l.v, 6); assert.equal(l.buildings.length, old.buildings.length);
   assert.deepEqual([far.x, far.y], [m.x + 7, m.y + 2]);
   for (const b of l.buildings) for (const o of Object.values(D.SQUARE)) assert.ok(Math.hypot(m.x + o.x - b.x, m.y + o.y - b.y) >= 1.8, b.id);
   assert.equal(new Set(l.buildings.map((b) => `${b.x},${b.y}`)).size, l.buildings.length);
+});
+
+const spots = (w) => w.settlers.flatMap((s) => Object.entries(s.piles).map(([m, p]) => ({ s, m: S.market(w, +m), ...p })));
+test('everyone has a treasure of their own on the map, on free ground inside the zone', () => {
+  for (const seed of [1, 5, 9]) {
+    const w = S.createWorld(seed), all = spots(w);
+    assert.equal(all.length, w.settlers.length);
+    for (const [n, p] of all.entries()) {
+      assert.equal(S.cannotPile(w, p.s, p.m, p.x, p.y), null, `${seed} ${p.s.name}`);
+      for (const q of all.slice(n + 1)) assert.ok(Math.hypot(p.x - q.x, p.y - q.y) >= 1.5, 'they do not overlap');
+    }
+  }
+});
+
+test('a treasure moves anywhere free inside the zone, and nowhere else', () => {
+  const { w, a, b, m } = pair(), move = (x, y) => S.act(w, a.id, 'pile', { x, y });
+  const free = (x, y) => { const i = at(x, y); w.ground[i] = 2; w.kind[i] = 0; w.left[i] = 0; w.road[i] = 0; };
+  place(a, m.x, m.y + 1);
+  let edge = 5; while (zoneAt(w, m.x + edge + 1, m.y)) edge++;
+  free(m.x + edge, m.y); ok(move(m.x + edge, m.y)); assert.deepEqual(a.piles[m.id], { x: m.x + edge, y: m.y });
+  no(move(m.x + edge + 1, m.y), /zone of/);
+  no(move(m.x + 4, m.y - 0.7), /square/);
+  free(m.x, m.y + 6); w.kind[at(m.x, m.y + 6)] = 1; w.left[at(m.x, m.y + 6)] = 3; no(move(m.x, m.y + 6), /Clear/);
+  free(m.x, m.y + 6); w.road[at(m.x, m.y + 6)] = 1; no(move(m.x, m.y + 6), /road/);
+  free(m.x, m.y + 6); w.ground[at(m.x, m.y + 6)] = WATER; no(move(m.x, m.y + 6), /sink/);
+  free(m.x, m.y + 6); b.piles[m.id] = { x: m.x + 1, y: m.y + 6 }; no(move(m.x, m.y + 6), new RegExp(b.name));
+  b.piles[m.id] = { x: m.x - 6, y: m.y }; ok(move(m.x, m.y + 6));
+  a.inv = { plank: 99, block: 99, leather: 99 };
+  no(S.act(w, a.id, 'build', { k: 'house', x: m.x, y: m.y + 6 }), /Move it first/);
+  place(a, m.x - 40, m.y); no(move(m.x, m.y + 7), /closer/);
+});
+
+test('a treasure can be used where it lies, and offers on it made there, far from the market', () => {
+  const { w, a, b, m } = pair(), x = m.x + 9, y = m.y;
+  a.piles[m.id] = { x, y }; a.inv = { wood: 5 }; a.home = m.id;
+  place(a, m.x + 6, m.y); ok(S.act(w, a.id, 'stowAll')); assert.deepEqual(a.chests[m.id], { wood: 5 });
+  ok(S.act(w, a.id, 'fetch', { id: 'wood', n: 2, m: m.id })); assert.equal(a.inv.wood, 2);
+  no(S.act(w, a.id, 'sell', { id: 'wood', n: 1 }), /market/);
+  b.coins = 100; place(b, x + 1, y); ok(S.act(w, b.id, 'bid', { to: a.id, id: 'wood', n: 1, price: 10, m: m.id }));
+  place(b, x + 6, y); no(S.act(w, b.id, 'bid', { to: a.id, id: 'wood', n: 1, price: 10, m: m.id }), /closer/);
+});
+
+test('a treasure stays put when its city falls to ruin, and goes once it is empty elsewhere', () => {
+  const { w, a, m, run } = pair();
+  a.piles[m.id] = { x: m.x + 5, y: m.y + 2 };
+  for (const k in m.supplies) m.supplies[k] = 0;
+  run(2); assert.ok(ruined(m)); assert.deepEqual(a.piles[m.id], { x: m.x + 5, y: m.y + 2 });
+  place(a, m.x + 5, m.y + 3); no(S.act(w, a.id, 'pile', { x: m.x + 6, y: m.y + 5 }), /ruin/);
+  a.home = -1; a.chests = {}; run(1.1); assert.equal(a.piles[m.id], undefined);
+});
+
+test('goblins go to the treasure they are after, wherever it is moved', () => {
+  const { w, a, b, m, run } = pair(), { goblin } = lairFor(w, m);
+  S.chest(a, m).plank = 50; a.coins = 1e4;
+  const g = goblin({ job: 'raid', city: m.id });
+  place(a, m.x, m.y - 1); place(b, m.x - 40, m.y); a.hp = 1;
+  let moved = false, closest = 99;
+  for (let n = 0; n < 1500 && !g.sack; n++) {
+    a.shadow = 1; a.hp = 1; run(0.1);
+    if (g.mark && !moved) { moved = true; Object.assign(a.piles[m.id], S.pileSpot(w, a, m, { x: m.x, y: m.y + 6 })); }
+    closest = Math.hypot(g.x - a.piles[m.id].x, g.y - a.piles[m.id].y);
+  }
+  assert.ok(moved && g.sack, 'it got there'); assert.ok(closest < 1.5, `it was ${closest} away`); assert.equal(g.sack.plank, 10);
+});
+
+test('a save from before piles gives everyone one, and keeps all they own', () => {
+  const w = S.createWorld(4), old = JSON.parse(S.saveWorld(w));
+  old.v = 5; for (const s of old.settlers) { delete s.piles; s.chests = { [old.markets[0].id]: { wood: 3 } }; }
+  const l = S.loadWorld(JSON.stringify(old));
+  assert.equal(l.v, 6); assert.equal(spots(l).length, l.settlers.length);
+  assert.ok(l.settlers.every((s) => S.chest(s, l.markets[0]).wood === 3));
+  assert.deepEqual(JSON.parse(S.saveWorld(S.loadWorld(S.saveWorld(l)))).settlers.map((s) => s.piles), l.settlers.map((s) => s.piles));
 });

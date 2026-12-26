@@ -110,15 +110,20 @@ function raid(w, c, guards) {
   if (!best) return;
   const greed = Math.max(0, ...w.settlers.filter((s) => bait(s, best.m, c)).map((s) => s.shadow));
   c.raidAt = w.t + (between(w, 0.8, 1.4) * DAY) / (1 + greed);
-  for (const a of guards.slice(0, best.n)) Object.assign(a, { job: 'raid', city: best.m.id, via: null, t: 0 });
+  for (const a of guards.slice(0, best.n)) Object.assign(a, { job: 'raid', city: best.m.id, mark: null, via: null, t: 0 });
 }
 
 const tell = (w, m, text) => { for (const s of w.settlers) if (!s.mind && (s.home === m.id || S.marketNear(w, s, m.reach) === m)) S.say(w, text, s.id); };
 
+// Whose treasure to go for. Only a hoarder's gives way to them, everyone else's stays shut, and
+// of two alike they take the one that is closer to the edge of the city they came in by.
+function choose(w, a, m, c) {
+  const pull = (o) => bait(o, m, c) / (6 + dist(o.piles[m.id], a));
+  return w.settlers.filter((o) => o.piles[m.id] && bait(o, m, c) && rand(w) < o.shadow).sort((p, q) => pull(q) - pull(p))[0]?.id ?? null;
+}
+
 function steal(w, a, m) {
-  const c = lair(w, a.camp), sack = {};
-  // Only a hoarder's chest gives way to them. Everyone else's stays shut.
-  const s = w.settlers.filter((o) => bait(o, m, c) && rand(w) < o.shadow).sort((p, q) => bait(q, m, c) - bait(p, m, c))[0];
+  const c = lair(w, a.camp), sack = {}, s = a.mark ? S.settler(w, a.mark) : null;
   const from = s ? s.chests[m.id] ?? {} : m.shelf;
   for (let n = 0; n < D.SACK && Object.keys(from).length; n++) { const id = pick(w, Object.keys(from)); S.put(from, id, -1); S.put(sack, id, 1); }
   if (!Object.keys(sack).length && !s) for (let n = 0; n < D.SACK; n++) {   // nothing on the shelves, so into the city's stores
@@ -131,7 +136,7 @@ function steal(w, a, m) {
   c.raids = (c.raids ?? 0) + 1;
   for (const o of w.settlers) if (!o.mind && (o === s || o.home === m.id)) c.seen[o.id] = true;
   const what = [...Object.entries(sack).map(([id, n]) => `${n} ${ITEMS[id].name.toLowerCase()}`), ...(a.coins ? [`${a.coins} coins`] : [])].join(', ') || 'nothing';
-  if (s && !s.mind) S.say(w, `A goblin from ${c.name} broke into your chest in ${m.name} and took ${what}.`, s.id);
+  if (s && !s.mind) S.say(w, `A goblin from ${c.name} got into your treasure in ${m.name} and took ${what}.`, s.id);
   else tell(w, m, `A goblin from ${c.name} is running off with goods from ${m.name}.`);
 }
 
@@ -184,14 +189,19 @@ export function stepGoblin(w, a, dt) {
     else { if (w.t - a.hitAt > 1.2) { a.hitAt = w.t; S.hurtSettler(w, s, KIND.dmg * between(w, 0.7, 1.3), a); } return; }
   }
   if (a.job === 'raid') {
-    const m = S.market(w, a.city), x = m.x + D.SQUARE.chest.x - 0.6 + (a.id % 4) * 0.4, y = m.y + D.SQUARE.chest.y + 0.4;
+    const m = S.market(w, a.city), rich = a.mark && S.settler(w, a.mark);
     if (ruined(m)) { a.job = 'home'; a.via = null; return; }
+    if (rich && !(rich.piles[m.id] && bait(rich, m, c))) a.mark = null;
+    // To the pile they are after, wherever it lies now, or else to the market stalls.
+    const p = a.mark ? rich.piles[m.id] : { x: m.x, y: m.y + 0.6 }, x = p.x - 0.6 + (a.id % 4) * 0.4, y = p.y + 0.4;
+    if (a.aim !== x + y * SIZE) { a.aim = x + y * SIZE; a.via = null; }
     if (dist(a, { x, y }) > 0.4) {
       if (!a.t && S.safe(w, a)) {   // at the border they count heads once more
         const dares = cityGreed(w, m, c) > cityFear(w, m, Math.max(1, w.animals.filter((o) => o.camp === a.camp && o.job === 'raid').length)), news = w.t - (c.alarm ?? -99) > 60;
         if (news) { c.alarm = w.t; tell(w, m, dares ? `Goblins are in ${m.name}!` : `Goblins came close to ${m.name}, but did not dare come in.`); }
         if (!dares) { for (const o of w.animals) if (o.camp === a.camp && o.job === 'raid') { o.job = 'home'; o.via = null; } return; }
-        a.t = 0.01;
+        a.t = 0.01; a.mark = choose(w, a, m, c);
+        if (a.mark) return;
       }
       return walk(x, y, KIND.speed);
     }

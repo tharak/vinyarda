@@ -16,7 +16,7 @@ const TOWNS = ['Landing', 'Millbrook', 'Harrowgate', 'Eastmere', 'Quarry Hill', 
 export function createWorld(seed = 1, { settlers = D.SETTLERS, player = true } = {}) {
   const land = makeLand(seed);
   const w = {
-    v: 5, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
+    v: 6, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
     markets: [], buildings: [], settlers: [], animals: [], drops: [], quests: [], listings: [], bids: [], roads: [], camps: [], campAt: D.LAIR_FIRST,
     econ: { made: { sales: 0, cityQuests: 0, daily: 0 }, burned: { shop: 0, tax: 0, mounts: 0, chests: 0 }, index: 1, traded: 0, days: [] },
     feed: [], deaths: 0, clock: 0,
@@ -30,6 +30,7 @@ export function createWorld(seed = 1, { settlers = D.SETTLERS, player = true } =
     if (!player || n) s.mind = makeMind(w, n);
   }
   refreshZones(w);
+  for (const s of w.settlers) keepPiles(w, s);
   for (let n = 0; n < 500 && w.animals.length < D.ANIMAL_CAP * 0.8; n++) spawnAnimal(w, true);
   return w;
 }
@@ -79,7 +80,7 @@ function addMarket(w, x, y, founder) {
 }
 
 function addSettler(w, x, y, name, home) {
-  const s = { id: w.nextId++, name, x, y, hp: D.HP, coins: 0, inv: {}, eq: {}, chests: {}, upgrades: {}, skills: {}, home, task: null, hurtAt: -99, hitAt: 0, healAt: -99, kills: 0, deaths: 0, dir: 1, moving: false, mount: null, travel: 0, paving: false, shadow: 0, daily: null };
+  const s = { id: w.nextId++, name, x, y, hp: D.HP, coins: 0, inv: {}, eq: {}, chests: {}, upgrades: {}, piles: {}, skills: {}, home, task: null, hurtAt: -99, hitAt: 0, healAt: -99, kills: 0, deaths: 0, dir: 1, moving: false, mount: null, travel: 0, paving: false, shadow: 0, daily: null };
   for (const p of Object.keys(D.PROFESSIONS)) s.skills[p] = 1;
   w.settlers.push(s);
   return s;
@@ -114,12 +115,15 @@ export function loadWorld(text) {
   }
   const old = rest.v === 4;   // before the square had buildings on it
   if (old) rest.v = 5;
-  if (rest.v !== 5) throw new Error('A save from another version');
+  const bare = rest.v === 5;   // before everyone's treasure had a place of its own
+  if (bare) { rest.v = 6; for (const s of rest.settlers) s.piles = {}; }
+  if (rest.v !== 6) throw new Error('A save from another version');
   attachLand(rest, makeLand(rest.seed));
   if (old) { tidySquares(rest); attachLand(rest, makeLand(rest.seed)); }
   rest.left = unpack(left).map((n, i) => (rest.kind[i] ? n : 0));
   for (let i = 0; i < spent.length; i += 2) rest.spentAt[spent[i]] = spent[i + 1];
   refreshZones(rest);
+  if (bare) for (const s of rest.settlers) keepPiles(rest, s);
   return rest;
 }
 
@@ -141,6 +145,46 @@ export const chestLoad = (s, m) => Object.values(s.chests[m.id] ?? {}).reduce((a
 export const carriedValue = (s) => Object.entries(s.inv).reduce((a, [k, n]) => a + ITEMS[k].value * n, 0) + Object.values(s.eq).reduce((a, k) => a + (k ? ITEMS[k].value : 0), 0);
 // What a settler keeps in a city. Coins lie in the city they call home.
 export const treasure = (s, m) => Object.entries(s.chests[m.id] ?? {}).reduce((a, [k, n]) => a + ITEMS[k].value * n, 0) + (s.home === m.id ? s.coins : 0);
+// ---- piles. Everyone's treasure in a city lies there as a pile of its own, and its owner
+// decides where. s.piles holds the spots by city.
+const NEAREST = [];
+for (let dy = -18; dy <= 18; dy++) for (let dx = -18; dx <= 18; dx++) NEAREST.push([dx, dy, Math.hypot(dx, dy)]);
+NEAREST.sort((a, b) => a[2] - b[2] || a[1] - b[1] || a[0] - b[0]);
+// A building hides what is behind it, so a pile fits beside it or in front.
+const hides = (b, x, y) => Math.abs(x - b.x) < 2 && y - b.y > -2 && y - b.y < 1;
+const pileAt = (w, x, y, room, but = null) => { for (const s of w.settlers) for (const id in s.piles) { const p = s.piles[id]; if (p !== but && Math.hypot(p.x - x, p.y - y) < room) return s; } return null; };
+function pileBlocked(w, s, m, x, y) {
+  if (!inside(x, y)) return 'That is off the map.';
+  const i = at(x, y);
+  if (w.ground[i] === WATER) return 'It would sink.';
+  if (w.markets.some((o) => onSquare(o, x, y, 1.6))) return 'Leave the market square clear.';
+  if (w.kind[i] && w.left[i]) return `Clear the ${NODES[w.kind[i]].name.toLowerCase()} first.`;
+  if (w.road[i]) return 'There is a road here.';
+  if (w.buildings.some((b) => hides(b, x, y))) return 'Too close to a building.';
+  const o = pileAt(w, x, y, 1.5, s.piles[m.id]);
+  return o ? (o === s ? 'Your treasure from another city lies here.' : `Too close to the treasure of ${o.name}.`) : null;
+}
+export const cannotPile = (w, s, m, x, y) => (inside(x, y) && marketOf(w, x, y) !== m ? (ruined(m) ? `${m.name} is a ruin and has no zone to put it in.` : `It must stay inside the zone of ${m.name}.`) : pileBlocked(w, s, m, x, y));
+// The free spot nearest to a place, inside the zone if there is one.
+export function pileSpot(w, s, m, near) {
+  const x = Math.floor(near.x) + 0.5, y = Math.floor(near.y) + 0.5;
+  for (const why of [cannotPile, pileBlocked]) for (const [dx, dy] of NEAREST) if (!why(w, s, m, x + dx, y + dy)) return { x: x + dx, y: y + dy };
+  return { x, y };
+}
+// A pile appears with the first thing you keep in a city, or once you live there.
+function keepPiles(w, s) {
+  for (const id of new Set([s.home, ...Object.keys(s.chests).map(Number), ...Object.keys(s.piles).map(Number)])) {
+    const m = market(w, id), keeps = m && (s.home === id || chestLoad(s, m) > 0 || (s.piles[id] && chestLevel(w, s, m) > 0));
+    if (!keeps) delete s.piles[id];
+    else if (!s.piles[id]) { const h = w.buildings.find((b) => b.k === 'house' && b.owner === s.id && b.market === id); s.piles[id] = pileSpot(w, s, m, h ? { x: h.x, y: h.y + 1 } : { x: m.x + ((s.id * 7) % 9) - 4, y: m.y + 3 }); }
+  }
+}
+// The city whose goods of o you can reach: from its market, or from beside the pile itself.
+export function cityAt(w, s, o = s, id = null) {
+  const can = w.markets.filter((m) => dist(m, s) <= D.TRADE_RANGE || (o.piles[m.id] && dist(o.piles[m.id], s) <= D.TRADE_RANGE));
+  return (id ? can.find((m) => m.id === id) : can.sort((a, b) => dist(a, s) - dist(b, s))[0]) ?? null;
+}
+
 // The number over everyone's head: what their professions add up to, and one thing more.
 export const level = (s) => Math.floor(Object.values(s.skills).reduce((a, b) => a + b, 0) / 10) + Math.round(s.shadow * D.DREAD);
 export const safe = (w, o) => zoneAt(w, o.x, o.y) > 0;
@@ -206,7 +250,7 @@ function refreshZones(w) { for (const m of w.markets) m.reach = reachOf(m); draw
 
 // Each command returns null when it is done or started, or a sentence saying why not.
 const need = (w, s) => marketNear(w, s) ?? null;
-const FAR = 'Stand closer to a market.', FULL = 'Your chest here is full. Upgrade it for more room.';
+const FAR = 'Stand closer to a market.', AWAY = 'Stand closer to the treasure, or to the market.', FULL = 'Your chest here is full. Upgrade it for more room.';
 const whole = (n) => Number.isInteger(n) && n > 0;
 
 const ACTS = {
@@ -362,10 +406,11 @@ const ACTS = {
   },
   // Chests are open to be looked into. Bid for what is in one, with the coins set
   // aside, and its owner can answer from anywhere: the goods never leave the city.
-  bid(w, s, { to, id, n, price }) {
-    const m = need(w, s), o = settler(w, to);
-    if (!m) return FAR;
+  bid(w, s, { to, id, n, price, m: city }) {
+    const o = settler(w, to);
     if (!o || o === s) return 'That is not someone else’s chest.';
+    const m = cityAt(w, s, o, city);
+    if (!m) return AWAY;
     if (!ITEMS[id] || !whole(n) || count(o.chests[m.id], id) < n) return 'There are not that many in the chest.';
     if (!(price >= D.bandLow(id) && price <= D.bandHigh(id))) return `Offer from ${D.bandLow(id)} to ${D.bandHigh(id)} for each.`;
     if (s.coins < price * n) return `That needs ${Math.ceil(price * n)} coins set aside.`;
@@ -398,25 +443,25 @@ const ACTS = {
     else return 'That is not yours.';
   },
 
-  stow(w, s, { id, n }) {
-    const m = need(w, s);
-    if (!m) return FAR;
+  stow(w, s, { id, n, m: city }) {
+    const m = cityAt(w, s, s, city);
+    if (!m) return AWAY;
     const free = chestRoom(w, s, m) - chestLoad(s, m);
     if (free <= 0) return FULL;
     moveItems(s.inv, chest(s, m), id, Math.min(n, free));
   },
-  stowAll(w, s) {
-    const m = need(w, s);
-    if (!m) return FAR;
+  stowAll(w, s, { m: city }) {
+    const m = cityAt(w, s, s, city);
+    if (!m) return AWAY;
     for (const [id, n] of Object.entries(s.inv)) {
       const free = chestRoom(w, s, m) - chestLoad(s, m);
       if (free <= 0) return FULL;
       moveItems(s.inv, chest(s, m), id, Math.min(n, free));
     }
   },
-  upgrade(w, s) {
-    const m = need(w, s);
-    if (!m) return FAR;
+  upgrade(w, s, { m: city }) {
+    const m = cityAt(w, s, s, city);
+    if (!m) return AWAY;
     const why = cannotUpgrade(w, s, m);
     if (why) return why;
     const next = D.CHESTS[chestLevel(w, s, m) + 1];
@@ -425,12 +470,23 @@ const ACTS = {
     s.upgrades[m.id] = (s.upgrades[m.id] ?? 0) + 1;
     say(w, `${s.name} now ${s.mind ? 'has' : 'have'} ${/^[aeiou]/i.test(next.name) ? 'an' : 'a'} ${next.name.toLowerCase()} in ${m.name}.`, s.id);
   },
-  fetch(w, s, { id, n }) {
-    const m = need(w, s);
-    if (!m) return FAR;
+  fetch(w, s, { id, n, m: city }) {
+    const m = cityAt(w, s, s, city);
+    if (!m) return AWAY;
     const free = room(s) - load(s);
     if (free <= 0) return 'You cannot carry any more.';
     moveItems(chest(s, m), s.inv, id, Math.min(n, free));
+  },
+  // Your treasure goes wherever you want it inside the zone.
+  pile(w, s, { x, y, m: city }) {
+    const m = cityAt(w, s, s, city), p = m && s.piles[m.id];
+    if (!m) return AWAY;
+    if (!p) return `You keep nothing in ${m.name}.`;
+    x = Math.floor(x) + 0.5; y = Math.floor(y) + 0.5;
+    const why = cannotPile(w, s, m, x, y);
+    if (why) return why;
+    if (w.animals.some((a) => a.camp && a.mark === s.id && a.city === m.id && dist(a, p) < 1.5)) return 'A goblin has its hands in it.';
+    p.x = x; p.y = y;
   },
   settle(w, s) { const m = need(w, s); if (!m) return FAR; s.home = m.id; },
   mount(w, s, { id }) {
@@ -452,7 +508,10 @@ const ACTS = {
 
 export function act(w, id, name, args = {}) {
   const s = settler(w, id);
-  return s && Object.hasOwn(ACTS, name) ? ACTS[name](w, s, args) ?? null : 'You cannot do that.';
+  if (!s || !Object.hasOwn(ACTS, name)) return 'You cannot do that.';
+  const why = ACTS[name](w, s, args) ?? null;
+  if (!why) keepPiles(w, s);
+  return why;
 }
 
 function endQuest(w, q) { w.quests.splice(w.quests.indexOf(q), 1); if (q.by) settler(w, q.by).coins += q.each * (q.want - q.got); }
@@ -484,6 +543,8 @@ export function cannotBuild(w, s, k, x, y) {
   } else {
     if (!here) return `A ${b.name.toLowerCase()} must stand inside a city’s zone.`;
     if (onSquare(here, x, y, 1.8)) return 'Leave the market square clear.';
+    const o = w.settlers.find((p) => Object.values(p.piles).some((q) => hides({ x, y }, q.x, q.y)));
+    if (o) return o === s ? 'Your treasure lies here. Move it first.' : `The treasure of ${o.name} lies here.`;
   }
   if (w.kind[at(x, y)] && w.left[at(x, y)]) return `Clear the ${NODES[w.kind[at(x, y)]].name.toLowerCase()} first.`;
   if (w.road[at(x, y)]) return 'There is a road here.';
@@ -617,7 +678,7 @@ function stepSettler(w, s, dt) {
 export const pavable = (w, i) => !w.road[i] && !w.left[i] && (!w.kind[i] || w.kind[i] === 1 || w.kind[i] === 5);
 function pave(w, s) {
   const i = at(s.x, s.y);
-  if (!pavable(w, i)) return;
+  if (!pavable(w, i) || pileAt(w, s.x, s.y, 0.7)) return;
   const wet = w.ground[i] === WATER, [[id, n]] = Object.entries(wet ? D.ROAD.water : D.ROAD.land);
   if (count(s.inv, id) < n) {
     s.paving = false;
@@ -636,6 +697,8 @@ function finishBuilding(w, s, k, x, y) {
     const m = addMarket(w, x, y, s.id);
     for (const [id, q] of Object.entries(BUILDINGS.market.in)) gift(w, s, m, id, q * 0.5);
     s.home = m.id; refreshZones(w);
+    // Whatever lay here before, perhaps from a ruin close by, is put down beside the new square.
+    for (const o of w.settlers) for (const id in o.piles) if (onSquare(m, o.piles[id].x, o.piles[id].y, 1.6)) { const p = o.piles[id]; delete o.piles[id]; o.piles[id] = pileSpot(w, o, market(w, +id), p); }
     say(w, `${s.name} founded ${m.name}.`, s.id);
   } else {
     w.buildings.push({ id: w.nextId++, k, x, y, owner: s.id, market: here.id, look: 1, born: w.t });
@@ -747,8 +810,9 @@ function everySecond(w) {
   // Nothing grows back inside a city.
   for (let n = 0; n < 160; n++) {
     const i = Math.floor(rand(w) * SIZE * SIZE);
-    if (w.kind[i] && !w.left[i] && !w.zone[i] && w.t - w.spentAt[i] > D.REGROW) w.left[i] = NODES[w.kind[i]].amount;
+    if (w.kind[i] && !w.left[i] && !w.zone[i] && w.t - w.spentAt[i] > D.REGROW && !pileAt(w, (i % SIZE) + 0.5, Math.floor(i / SIZE) + 0.5, 0.7)) w.left[i] = NODES[w.kind[i]].amount;
   }
+  for (const s of w.settlers) keepPiles(w, s);
   spawnAnimal(w);
   goblinSecond(w);
   dailySecond(w);

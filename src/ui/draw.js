@@ -1,7 +1,7 @@
 // Everything on the map is drawn here, with no image files.
 import { SIZE, NODES, BUILDINGS, ANIMALS, SQUARE, HP } from '../sim/data.js';
 import { WATER, SAND, GRASS, FOREST, HILL, zoneAt } from '../sim/world.js';
-import { power, load, room, riding, treasure, level, cannotBuild, swingTime, craftTime } from '../sim/sim.js';
+import { power, load, room, riding, treasure, level, market, cannotBuild, cannotPile, swingTime, craftTime } from '../sim/sim.js';
 
 const GROUND = { [WATER]: [62, 150, 166], [SAND]: [232, 208, 148], [GRASS]: [158, 190, 98], [FOREST]: [112, 156, 78], [HILL]: [177, 167, 148] };
 const TUNICS = ['#2f6f8f', '#8a4f9e', '#c77d2b', '#3d7d57', '#a8475a', '#5a62a8', '#8b6a3e', '#2f8a84', '#b0563a', '#6a7a35'];
@@ -156,10 +156,22 @@ function drawStation(g, k, m, t) {
   if (old > 0.55) ivy(g, [[-0.45, -0.2, 0.2], [0.5, -0.5, 0.18], [0.1, 0, 0.14]]);
 }
 
-// Your treasure: the more it is worth, the bigger the pile.
-function drawPile(g, value) {
-  const size = value < 1 ? 0 : Math.min(1, Math.log10(1 + value) / 5), a = 0.24 + size * 0.75, h = size * size * 1.15;
-  ell(g, 0.04, 0.06, a + 0.22, 0.2 + size * 0.1, '#23302b33'); ell(g, 0, 0.03, a + 0.16, 0.17 + size * 0.1, '#8a4f2b'); ell(g, 0, 0.02, a + 0.08, 0.13 + size * 0.09, '#a5663a');
+// A treasure: the more it is worth, the bigger the pile. It lies on a cloth of its owner's colour.
+const heap = (value) => (value < 1 ? 0 : Math.min(1, (value / 60000) ** 0.3));
+const PILE = { l: 1.5, t: 1.75, w: 3, h: 2.4 }, sprites = new Map();
+function pileSprite(V, value, cloth) {   // hundreds of coins, so each kind of pile is drawn once and kept
+  const scale = V.tile * V.dpr, step = Math.ceil(heap(value) * 40), key = `${step} ${value >= 20000 ? 2 : value >= 5000 ? 1 : 0} ${cloth}`;
+  if (sprites.scale !== scale || sprites.size > 200) { sprites.clear(); sprites.scale = scale; }
+  if (!sprites.has(key)) {
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = Math.ceil(PILE.w * scale); c.height = Math.ceil(PILE.h * scale);
+    g.scale(scale, scale); g.translate(PILE.l, PILE.t); drawPile(g, value, step / 40, cloth); sprites.set(key, c);
+  }
+  return sprites.get(key);
+}
+function drawPile(g, value, size, cloth) {
+  const a = 0.24 + size * 0.75, h = size ** 1.3 * 1.15;
+  ell(g, 0.04, 0.06, a + 0.22, 0.2 + size * 0.1, '#23302b33'); ell(g, 0, 0.03, a + 0.16, 0.17 + size * 0.1, mix(cloth, '#23302b', 0.35)); ell(g, 0, 0.02, a + 0.1, 0.14 + size * 0.09, cloth);
   if (!size) return;
   g.fillStyle = '#c9862b'; g.beginPath(); g.moveTo(-a, 0.05); g.quadraticCurveTo(-a * 0.55, -h * 0.55, -a * 0.14, -h); g.quadraticCurveTo(0, -h * 1.08, a * 0.14, -h); g.quadraticCurveTo(a * 0.55, -h * 0.55, a, 0.05); g.quadraticCurveTo(0, 0.05 + 0.16 + size * 0.12, -a, 0.05); g.fill();
   const n = Math.round(6 + size * 70);
@@ -193,6 +205,7 @@ function drawHat(g, id) {
   else { g.fillStyle = '#6a4b3a'; g.beginPath(); g.moveTo(-0.2, 0.12); g.quadraticCurveTo(-0.27, -0.26, 0.02, -0.25); g.quadraticCurveTo(0.2, -0.24, 0.17, -0.08); g.quadraticCurveTo(-0.02, -0.14, -0.06, 0.14); g.fill(); g.strokeStyle = '#e8d6b0'; g.lineWidth = 0.04; g.lineCap = 'round'; g.beginPath(); for (const k of [-1, 1]) { g.moveTo(k * 0.07 - 0.02, -0.23); g.lineTo(k * 0.17 - 0.02, -0.48); g.moveTo(k * 0.12 - 0.02, -0.35); g.lineTo(k * 0.25 - 0.02, -0.4); } g.stroke(); }
 }
 
+const tunicOf = (s, me) => (me ? '#d6402f' : TUNICS[hash(s.id * 97) % TUNICS.length]);
 function drawPerson(g, w, s, me, t) {
   const h = hash(s.id * 97), step = s.moving ? Math.sin(t * 12 + s.id) : 0, T = s.task, work = T && !s.moving && ['gather', 'fight', 'skin', 'craft', 'build'].includes(T.k);
   ell(g, 0.03, 0.02, 0.26, 0.09, '#23302b44');
@@ -202,7 +215,7 @@ function drawPerson(g, w, s, me, t) {
   box(g, '#4a3a2e', -0.13, -0.2, 0.1, 0.2 + step * 0.05); box(g, '#4a3a2e', 0.03, -0.2, 0.1, 0.2 - step * 0.05);
   const full = load(s) / room(s);
   if (full > 0.08 || s.eq.bag) ell(g, -0.24, -0.42, 0.1 + full * 0.14, 0.13 + full * 0.14, s.eq.bag ? '#9b6b3a' : '#c9b68a');
-  const tunic = me ? '#d6402f' : TUNICS[h % TUNICS.length], mail = s.eq.armor;
+  const tunic = tunicOf(s, me), mail = s.eq.armor;
   poly(g, tunic, -0.2, -0.16, -0.17, -0.56, 0.17, -0.56, 0.2, -0.16);
   if (mail) box(g, mail === 'mail_armor' ? '#a7adb5' : '#7d5732', -0.17, -0.52, 0.34, 0.22);
   ell(g, 0, -0.72, 0.18, 0.18, SKIN[(h >> 5) % SKIN.length]);
@@ -315,11 +328,11 @@ function smoothed(V, o, dt) {
 
 export function drawFrame(V, w, me, ui, t, dt) {
   const { g } = V;
-  if (V.world !== w) { V.world = w; V.land = paintLand(w); V.seen.clear(); V.tintAt = -1; }
+  if (V.world !== w) { V.world = w; V.land = paintLand(w); V.seen.clear(); V.tintAt = -1; V.away = false; }
   if (Math.abs(w.t - V.tintAt) > 0.9 || V.tintAt < 0) { V.tint = paintTint(w, V.tint); V.tintAt = w.t; if (V.seen.size > 800) V.seen.clear(); }
   V.tile = (V.w < 520 ? 34 : 42) * V.zoom;
   const eye = smoothed(V, me, dt);
-  V.x = eye.x; V.y = eye.y - 0.4;
+  look(V, eye, ui.placing, dt);
   g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
   g.fillStyle = 'rgb(62,150,166)'; g.fillRect(0, 0, V.w, V.h);
   g.setTransform(V.dpr * V.tile, 0, 0, V.dpr * V.tile, V.dpr * (V.w / 2 - V.x * V.tile), V.dpr * (V.h / 2 - V.y * V.tile));
@@ -349,8 +362,12 @@ export function drawFrame(V, w, me, ui, t, dt) {
   }
   for (const m of w.markets) if (seen(m, 6)) {
     all.push({ x: m.x, y: m.y, f: () => drawMarket(g, m, t) });
-    for (const [k, o] of Object.entries(SQUARE)) if (k !== 'market') all.push({ x: m.x + o.x, y: m.y + o.y, f: () => (k === 'chest' ? drawPile(g, treasure(me, m)) : drawStation(g, k, m, t)) });
+    for (const [k, o] of Object.entries(SQUARE)) if (k !== 'market') all.push({ x: m.x + o.x, y: m.y + o.y, f: () => drawStation(g, k, m, t) });
   }
+  const piles = [];
+  for (const s of w.settlers) for (const id in s.piles) if (seen(s.piles[id])) { const m = market(w, +id), p = s.piles[id]; piles.push({ s, m, p, value: treasure(s, m) }); }
+  const lay = (x, y, value, s) => { const c = pileSprite(V, value, tunicOf(s, s === me)); g.drawImage(c, x - PILE.l, y - PILE.t, c.width / (V.tile * V.dpr), c.height / (V.tile * V.dpr)); };
+  for (const o of piles) all.push({ x: o.p.x, y: o.p.y, f: () => lay(0, 0, o.value, o.s) });
   for (const b of w.buildings) if (seen(b)) all.push({ x: b.x, y: b.y + 0.3, f: () => drawBuilding(g, b) });
   for (const d of w.drops) if (seen(d)) all.push({ x: d.x, y: d.y, f: () => { ell(g, 0.04, 0, 0.3, 0.1, '#23302b44'); ell(g, 0, -0.15, 0.26, 0.2, '#9b6b3a'); box(g, '#d6402f', -0.1, -0.37, 0.2, 0.08); } });
   for (const a of w.animals) if (seen(a)) { const p = smoothed(V, a, dt); all.push({ x: p.x, y: p.y, f: () => (a.camp ? drawGoblin(g, a, t) : drawAnimal(g, a, t)) }); }
@@ -360,16 +377,32 @@ export function drawFrame(V, w, me, ui, t, dt) {
   for (const o of all) { g.save(); g.translate(o.x, o.y); o.f(); g.restore(); }
 
   if (ui.placing) {
-    const p = ui.placing, why = cannotBuild(w, me, p.k, p.x, p.y);
-    g.globalAlpha = 0.65; g.save(); g.translate(p.x, p.y + 0.3);
-    if (p.k === 'market') drawMarket(g, { look: 1 }, t); else drawBuilding(g, { k: p.k, id: 0, look: 1 });
+    const p = ui.placing, pile = p.k === 'pile' && market(w, p.m), why = pile ? cannotPile(w, me, pile, p.x, p.y) : cannotBuild(w, me, p.k, p.x, p.y);
+    g.globalAlpha = 0.65; g.save(); g.translate(p.x, p.y + (pile ? 0 : 0.3));
+    if (pile) lay(0, 0, treasure(me, pile), me);
+    else if (p.k === 'market') drawMarket(g, { look: 1 }, t); else drawBuilding(g, { k: p.k, id: 0, look: 1 });
     g.restore(); g.globalAlpha = 1;
     g.strokeStyle = why ? '#d6402f' : '#ffffff'; g.lineWidth = 0.08; g.strokeRect(p.x - 1, p.y - 1, 2, 2);
   }
-  drawLabels(V, w, me, ui, t, seen);
+  drawLabels(V, w, me, ui, t, seen, piles);
 }
 
-function drawLabels(V, w, me, ui, t, seen) {
+// The map follows you, except while you choose a spot: then it follows the spot.
+const within = (v, a, b) => Math.max(a, Math.min(b, v));
+function look(V, eye, spot, dt) {
+  const hw = V.w / V.tile / 2, hh = V.h / V.tile / 2;
+  const x = spot ? within(V.x, spot.x - hw * 0.4, spot.x + hw * 0.4) : eye.x, y = spot ? within(V.y, spot.y - hh * 0.1, spot.y + hh * 0.4) : eye.y - 0.4;
+  if (spot) V.away = true;
+  if (V.away) {
+    const k = 1 - Math.exp(-dt * 7);
+    V.x += (x - V.x) * k; V.y += (y - V.y) * k;
+    if (spot || Math.hypot(V.x - x, V.y - y) > 0.03) return;
+    V.away = false;
+  }
+  V.x = x; V.y = y;
+}
+
+function drawLabels(V, w, me, ui, t, seen, piles) {
   const { g } = V, at = (x, y) => [V.w / 2 + (x - V.x) * V.tile, V.h / 2 + (y - V.y) * V.tile];
   g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
   g.textAlign = 'center'; g.lineJoin = 'round';
@@ -377,11 +410,16 @@ function drawLabels(V, w, me, ui, t, seen) {
   const bar = (x, y, f, c) => { g.fillStyle = INK; g.fillRect(x - 19, y - 3, 38, 6); g.fillStyle = c; g.fillRect(x - 18, y - 2, 36 * Math.max(0, Math.min(1, f)), 4); };
   for (const m of w.markets) if (seen(m, 4)) { const [x, y] = at(m.x, m.y - 2.75); g.font = '20px Caprasimo, serif'; g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.strokeText(m.name, x, y); g.fillStyle = m.reach === 0 ? '#6d6a60' : '#b52f20'; g.fillText(m.name, x, y); }
   for (const c of w.camps) if (seen(c, 4)) { const [x, y] = at(c.x, c.y - 1.75); g.font = '17px Caprasimo, serif'; g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.strokeText(c.name, x, y); g.fillStyle = '#4b3a5c'; g.fillText(c.name, x, y); }
-  // What each building is, once you are near enough to use it, and what your treasure is worth.
+  // What each building is, once you are near enough to use it, and what each treasure is worth.
   for (const m of w.markets) if (Math.hypot(m.x - me.x, m.y - me.y) < 8) for (const [k, o] of Object.entries(SQUARE)) {
     if (k === 'market') continue;
     const [x, y] = at(m.x + o.x, m.y + o.y + 0.52);
-    if (k === 'chest') word(ui.num(treasure(me, m)), x, y + 4, 16, '#ffd97a'); else word(o.name, x, y, 13);
+    word(o.name, x, y, 13);
+  }
+  for (const { s, p, value } of piles) if (s === me || (value >= 1 && Math.hypot(p.x - me.x, p.y - me.y) < 7)) {
+    const [x, y] = at(p.x, p.y + 0.52);
+    word(ui.num(value), x, y + (s === me ? 4 : 1), s === me ? 16 : 13, '#ffd97a');
+    if (s !== me) word(s.name, x, y + 14, 12);
   }
   for (const s of w.settlers) if (seen(s)) {
     const p = V.seen.get(s.id) ?? s, [x, y] = at(p.x, p.y - (s.moving && riding(w, s) ? 1.6 : 1.05));

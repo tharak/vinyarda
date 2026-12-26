@@ -6,7 +6,8 @@ import { bond, fearOf, greedOf } from '../sim/goblins.js';
 import * as S from '../sim/sim.js';
 
 const { ITEMS, RECIPES, SUPPLIES, BUILDINGS, PROFESSIONS, SLOTS } = D;
-export const title = (w, me, k) => (k === 'bag' ? 'Your bag' : k === 'chest' ? 'Your treasure' : k === 'world' ? 'The world' : k === 'market' ? `${S.marketNear(w, me)?.name} market` : D.SQUARE[k].name);
+const pileTitle = (w, me, ui) => (ui.look === me.id ? 'Your treasure' : `${S.settler(w, ui.look).name}’s treasure`);
+export const title = (w, me, k, ui) => (k === 'bag' ? 'Your bag' : k === 'pile' ? pileTitle(w, me, ui) : k === 'world' ? 'The world' : k === 'market' ? `${S.marketNear(w, me)?.name} market` : D.SQUARE[k].name);
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const num = (n) => (n >= 10000 ? `${+(n / 1000).toFixed(n >= 100000 ? 0 : 1)}k` : (Math.round(n * 10) / 10).toLocaleString('en', { maximumFractionDigits: n < 100 ? 1 : 0 }));
@@ -65,15 +66,15 @@ const PAGES = {
     const shelf = Object.entries(m.shelf).filter(([id]) => ITEMS[id]);
     const buyable = [...new Set([...others.map((l) => l.item), ...shelf.map(([id]) => id)])].sort((a, b) => ITEMS[a].name.localeCompare(ITEMS[b].name));
     return `<h2>What you hold in ${m.name}</h2>
-    <p class="note">Carried, or in your chest here.</p>
+    <p class="note">Carried, or in your treasure here.</p>
     ${ids.length ? `<ul class="rows">${ids.map((id) => {
       const a = S.count(me.inv, id), b = S.count(box, id), open = ui.sel === id, n = Math.max(1, Math.min(a + b, ui.qty ?? a + b)), v = ITEMS[id].value, price = ui.price ?? Math.round(v * 20) / 10;
-      return `<li class="${open ? 'open' : ''}"><button class="pick" data-sel="${id}" aria-expanded="${open}"><b>${ITEMS[id].name}</b><span class="dim">${a ? `${a} carried` : ''}${a && b ? ', ' : ''}${b ? `${b} in chest` : ''}</span></button>
+      return `<li class="${open ? 'open' : ''}"><button class="pick" data-sel="${id}" aria-expanded="${open}"><b>${ITEMS[id].name}</b><span class="dim">${a ? `${a} carried` : ''}${a && b ? ', ' : ''}${b ? `${b} in your treasure` : ''}</span></button>
       ${open ? `<div class="sheet"><label>How many <input id="qty" type="number" inputmode="numeric" min="1" max="${a + b}" value="${n}"></label>
         <div class="acts">${btn(`Give to ${m.name}`, 'give', { id, n: '#qty' }, 'main')}${btn(`Sell for ${num(v)} each`, 'sell', { id, n: '#qty' })}</div>
         <label>Or ask settlers for <input id="price" type="number" inputmode="decimal" min="${v}" max="${v * D.MARKUP}" step="0.1" value="${price}"> each</label>
         <div class="acts">${btn('Put up for sale', 'list', { id, n: '#qty', price: '#price' })}<span class="dim">From ${num(v)} to ${num(v * D.MARKUP)}</span></div>
-        <div class="acts">${a ? btn('Put in chest', 'stow', { id, n: '#qty' }) : ''}${b ? btn('Take from chest', 'fetch', { id, n: '#qty' }) : ''}${ITEMS[id].slot ? btn('Wear', 'equip', { id }) : ''}</div></div>` : ''}</li>`;
+        <div class="acts">${a ? btn('Put in treasure', 'stow', { id, n: '#qty' }) : ''}${b ? btn('Take from treasure', 'fetch', { id, n: '#qty' }) : ''}${ITEMS[id].slot ? btn('Wear', 'equip', { id }) : ''}</div></div>` : ''}</li>`;
     }).join('')}</ul>` : '<p class="note">Nothing yet.</p>'}
     ${mine.length ? `<h2>Your offers</h2><ul class="rows">${mine.map((l) => `<li><span class="grow"><b>${ITEMS[l.item].name}</b> × ${l.n}</span>${coin(l.price)}${btn('Take back', 'cancel', { offer: l.id })}</li>`).join('')}</ul>` : ''}
     <h2>For sale in ${m.name}</h2>
@@ -87,26 +88,21 @@ const PAGES = {
     ${ruined(m) ? '<p class="note">Only a living city keeps stables.</p>' : `<ul class="rows tall">${Object.entries(D.MOUNTS).map(([id, b]) => { const has = me.mount && D.MOUNTS[me.mount].speed >= b.speed; return `<li><div class="grow"><b>${b.name}</b><div class="dim">Travels ${Math.round((b.speed - 1) * 100)}% faster than on foot</div></div>${has ? `<span class="dim">${me.mount === id ? 'Yours' : 'Yours is faster'}</span>` : btn(num(b.price), 'mount', { id }, 'price', me.coins < b.price)}</li>`; }).join('')}</ul><p class="note">A mount is yours for good, even if you die. You ride on your own once you are under way, unless you swim, lay road or were just hurt.</p>`}`;
   },
 
-  chest(w, me, ui) {
-    const m = S.marketNear(w, me), home = me.home === m.id;
+  pile(w, me, ui) {
+    const m = S.market(w, ui.at), home = me.home === m.id;
+    if (ui.look !== me.id) return another(w, me, ui, S.settler(w, ui.look), m);
     const elsewhere = w.markets.filter((o) => o !== m && (S.treasure(me, o) || S.chestLevel(w, me, o)));
-    const far = elsewhere.length ? `<h2>Elsewhere</h2><ul class="rows tall">${elsewhere.map((o) => `<li><div class="grow"><b>${o.name}</b><div class="dim">Worth ${coin(S.treasure(me, o))}, ${tiles(dist(o, me))} away</div></div>${btn('Walk there', 'go', { x: o.x, y: o.y + 1.4 })}</li>`).join('')}</ul>` : '';
+    const far = elsewhere.length ? `<h2>Elsewhere</h2><ul class="rows tall">${elsewhere.map((o) => `<li><div class="grow"><b>${o.name}</b><div class="dim">Worth ${coin(S.treasure(me, o))}, ${tiles(dist(o, me))} away</div></div>${btn('Walk there', 'go', me.piles[o.id] ? { x: me.piles[o.id].x + 1, y: me.piles[o.id].y } : { x: o.x, y: o.y + 1.4 })}</li>`).join('')}</ul>` : '';
     const level = S.chestLevel(w, me, m), now = D.CHESTS[level], next = D.CHESTS[level + 1], used = S.chestLoad(me, m), box = Object.entries(S.chest(me, m)).sort((a, b) => ITEMS[a[0]].name.localeCompare(ITEMS[b[0]].name)), bag = Object.entries(me.inv);
-    const others = w.settlers.filter((s) => s !== me && S.treasure(s, m) >= 1).sort((a, b) => S.treasure(b, m) - S.treasure(a, m)), look = others.find((s) => s.id === ui.look);
     return `${offersFor(w, me)}
     <h2 class="big">${num(S.treasure(me, m))}</h2>
     <p>${home ? `That is ${num(me.coins)} in coins, and the rest in goods.` : `That is in goods. Your coins lie in ${S.market(w, me.home).name}, the city you call home.`} Your ${now.name.toLowerCase()} holds ${used} of ${now.room} things. No settler can take any of it, even if you die, but everyone can see it and make you an offer.</p>${meter(used / now.room, 'wide')}
-    ${bag.length ? `<div class="acts">${btn('Put in everything I carry', 'stowAll', {}, 'main', used >= now.room)}</div><ul class="rows">${bag.map(([id, n]) => `<li><span class="grow"><b>${ITEMS[id].name}</b> × ${n} <span class="dim">carried</span></span>${btn('Put in', 'stow', { id, n })}</li>`).join('')}</ul>` : ''}
-    ${box.length ? `<h2>Inside</h2><ul class="rows">${box.map(([id, n]) => `<li><span class="grow"><b>${ITEMS[id].name}</b> × ${n}</span>${n > 1 ? btn('Take 1', 'fetch', { id, n: 1 }) : ''}${btn(n > 1 ? 'Take all' : 'Take', 'fetch', { id, n })}</li>`).join('')}</ul>` : '<p class="note">No goods here yet.</p>'}
+    <div class="acts">${bag.length ? btn('Put in everything I carry', 'stowAll', { m: m.id }, 'main', used >= now.room) : ''}${ruined(m) ? '' : '<button data-place="pile">Move it</button>'}</div>
+    ${bag.length ? `<ul class="rows">${bag.map(([id, n]) => `<li><span class="grow"><b>${ITEMS[id].name}</b> × ${n} <span class="dim">carried</span></span>${btn('Put in', 'stow', { id, n, m: m.id })}</li>`).join('')}</ul>` : ''}
+    ${box.length ? `<h2>Inside</h2><ul class="rows">${box.map(([id, n]) => `<li><span class="grow"><b>${ITEMS[id].name}</b> × ${n}</span>${n > 1 ? btn('Take 1', 'fetch', { id, n: 1, m: m.id }) : ''}${btn(n > 1 ? 'Take all' : 'Take', 'fetch', { id, n, m: m.id })}</li>`).join('')}</ul>` : '<p class="note">No goods here yet.</p>'}
     ${!next ? '<p class="note">This is the largest chest there is.</p>' : !level ? `<h2>Next: ${next.name}, room for ${next.room}</h2><p>Build a house in ${m.name} and your box becomes a proper chest. After that you can keep upgrading it.</p>` : `<h2>Next: ${next.name}, room for ${next.room}</h2>
       <ul class="rows">${Object.entries(next.in).map(([id, n]) => { const have = S.holding(me, m, id); return `<li><span class="grow ${have >= n ? 'ok' : 'short'}"><b>${ITEMS[id].name}</b> ${Math.min(have, n)} of ${n}</span>${have < n ? `<button data-ask="${id}" data-n="${n - have}">Ask for ${n - have}</button>` : ''}</li>`; }).join('')}<li><span class="grow ${me.coins >= next.coins ? 'ok' : 'short'}"><b>Coins</b> ${num(next.coins)}</span></li></ul>
-      <div class="acts">${btn('Upgrade', 'upgrade', {}, 'main', !!S.cannotUpgrade(w, me, m))}<span class="dim">The goods and the coins are used up.</span></div>`}
-    <h2>Others’ treasure in ${m.name}</h2>
-    ${others.length ? `<ul class="rows">${others.map((s) => {
-      const open = look === s, items = Object.entries(s.chests[m.id] ?? {}).sort((a, b) => ITEMS[b[0]].value * b[1] - ITEMS[a[0]].value * a[1]), it = open && s.chests[m.id]?.[ui.want] ? ui.want : null, v = it && ITEMS[it].value, has = it && s.chests[m.id][it], n = Math.max(1, Math.min(has || 1, ui.bidN ?? 1)), price = ui.bidPrice ?? Math.round((v || 1) * 20) / 10;
-      return `<li class="${open ? 'open' : ''}"><button class="pick" data-look="${s.id}" aria-expanded="${open}"><b>${esc(s.name)}</b><span class="dim">Worth ${num(S.treasure(s, m))}</span></button>
-      ${open ? `<div class="sheet"><div class="acts">${items.map(([id, q]) => `<button data-want="${id}" aria-pressed="${it === id}">${ITEMS[id].name} × ${q}</button>`).join('')}</div>${it ? `<label>How many <input id="bid-n" type="number" inputmode="numeric" min="1" max="${has}" value="${n}"></label><label>Offer for each <input id="bid-price" type="number" inputmode="decimal" min="${v}" max="${v * D.MARKUP}" step="0.1" value="${price}"></label><div class="acts">${btn('Make the offer', 'bid', { to: s.id, id: it, n: '#bid-n', price: '#bid-price' }, 'main')}<span class="dim"><span id="bid-sum">${num(n * price)}</span> coins are set aside. From ${num(v)} to ${num(v * D.MARKUP)} each</span></div>` : `<span class="dim">${items.length ? 'Pick something to make an offer for it.' : 'Nothing but coins.'}</span>`}</div>` : ''}</li>`;
-    }).join('')}</ul>` : '<p class="note">Nobody else has anything here.</p>'}
+      <div class="acts">${btn('Upgrade', 'upgrade', { m: m.id }, 'main', !!S.cannotUpgrade(w, me, m))}<span class="dim">The goods and the coins are used up.</span></div>`}
     ${far}`;
   },
 
@@ -176,6 +172,17 @@ function road(w, me) {
     ${me.paving ? `<div class="acts">${w.markets.filter((o) => dist(o, me) > 4).sort((a, b) => dist(a, me) - dist(b, me)).slice(0, 3).map((o) => btn(`Towards ${o.name}`, 'go', { x: o.x, y: o.y + 1.4 })).join('')}</div>` : ''}`;
 }
 
+// What someone else keeps, and what you would pay for it.
+function another(w, me, ui, s, m) {
+  const items = Object.entries(s.chests[m.id] ?? {}).sort((a, b) => ITEMS[b[0]].value * b[1] - ITEMS[a[0]].value * a[1]), it = s.chests[m.id]?.[ui.want] ? ui.want : null, v = it && ITEMS[it].value, has = it && s.chests[m.id][it];
+  const n = Math.max(1, Math.min(has || 1, ui.bidN ?? 1)), price = ui.bidPrice ?? Math.round((v || 1) * 20) / 10;
+  return `<h2 class="big">${num(S.treasure(s, m))}</h2>
+    <p>${s.home === m.id ? `That is ${num(s.coins)} in coins, and the rest in goods.` : 'That is all in goods.'} You cannot take any of it, but you can offer coins for the goods.</p>
+    ${items.length ? `<h2>Inside</h2><div class="acts">${items.map(([id, q]) => `<button data-want="${id}" aria-pressed="${it === id}">${ITEMS[id].name} × ${q}</button>`).join('')}</div>` : '<p class="note">There are no goods in it.</p>'}
+    ${it ? `<div class="sheet"><label>How many <input id="bid-n" type="number" inputmode="numeric" min="1" max="${has}" value="${n}"></label><label>Offer for each <input id="bid-price" type="number" inputmode="decimal" min="${v}" max="${v * D.MARKUP}" step="0.1" value="${price}"></label><div class="acts">${btn('Make the offer', 'bid', { to: s.id, id: it, n: '#bid-n', price: '#bid-price', m: m.id }, 'main')}<span class="dim"><span id="bid-sum">${num(n * price)}</span> coins are set aside. From ${num(v)} to ${num(v * D.MARKUP)} each</span></div></div>` : items.length ? '<p class="note">Pick something to make an offer for it.</p>' : ''}
+    ${offersFor(w, me)}`;
+}
+
 // Where a settler you are looking for can be found, as far as anyone can tell.
 function whereabouts(w, me, o) {
   const m = marketOf(w, o.x, o.y);
@@ -220,6 +227,10 @@ export function firstSpot(w, me, k) {
 
 // Shown while a spot for a building is being chosen on the map.
 export function placing(w, me, p) {
+  if (p.k === 'pile') {
+    const m = S.market(w, p.m), now = me.piles[p.m], same = !now || (now.x === p.x && now.y === p.y), why = S.cannotPile(w, me, m, p.x, p.y);
+    return { title: 'A new place for your treasure', text: same ? `Tap anywhere inside the zone of ${m.name}.` : why ?? 'This spot is fine.', action: `<div class="acts"><button class="main" data-place="yes"${why || same ? ' disabled' : ''}>Put it here</button><button data-place="no">Leave it</button></div>` };
+  }
   const why = S.cannotBuild(w, me, p.k, p.x, p.y);
   return { title: `A spot for the ${BUILDINGS[p.k].name.toLowerCase()}`, text: why ?? 'This spot is fine.', action: `<div class="acts"><button class="main" data-place="yes"${why ? ' disabled' : ''}>Build here</button><button data-place="no">Not now</button></div>` };
 }

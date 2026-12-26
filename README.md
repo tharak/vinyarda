@@ -40,15 +40,15 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 
 **Mounts.** Any living city sells a riding horse (60% faster, 3,000 coins) and a swift courser (100% faster, 50,000 coins). A mount is never lost. You ride once you are under way, and not while swimming, laying road or just after being hurt.
 
-**The square.** Every city has the same seven places around its cross, and each opens one page: market, treasure, notice board, workshop, builder's yard, town hall and lookout. You must be there to use them. Your bag and the map open from anywhere. Nothing else can be built on the square.
+**The square.** Every city has the same six places around its cross, and each opens one page: market, notice board, workshop, builder's yard, town hall and lookout. You must be there to use them. Your bag and the map open from anywhere. Nothing else can be built on the square.
 
-**Treasure.** What you own in a city lies on its square as a pile of coins with its worth written under it: the goods you keep there and, in the city you call home, your coins. The pile grows with its worth.
+**Treasure.** What each settler owns in a city lies there as a pile of coins of its own, with its worth written under it: the goods kept there and, in the city they call home, their coins. The pile grows with its worth. Its owner can move it to any free spot inside the zone, as often as they like, and can put things in and take them out beside it as well as at the market. Close to where you work saves walking. It is also closer for goblins, who go to the pile itself, and of two alike prefer the nearer one. If the zone shrinks, the pile stays where it is.
 
 **Levels.** Everyone's level shows over their head. Professions raise it, a level for every 10 points in all. Other settlers judge by it whom to rob and whom to run from.
 
 **Chests.** Everyone's goods in each city go in a chest, starting as a borrowed box with room for 80. A house there makes it a wooden chest for 280. Six upgrades follow, up to 4,000, and each uses up goods from all six crafts and from 500 to 80,000 coins. Every city's chest is upgraded separately.
 
-**Chests are open to look into.** No settler can take from another chest, but anyone at that market can offer coins for what is inside. The coins are set aside, and the owner accepts or declines from anywhere.
+**Chests are open to look into.** No settler can take from another chest, but anyone beside it, or at that market, can offer coins for what is inside. The coins are set aside, and the owner accepts or declines from anywhere.
 
 **Vanity.** Five pieces of headwear can be crafted. They do nothing but look good. Like everything worn, they fall where the wearer dies. Whoever finds them can wear them, and that includes goblins, who also find a settler in finery more tempting. Goblins and beasts never attack each other.
 

@@ -148,6 +148,9 @@ function onTrip(w, s, m, go) {
 // ---------------------------------------------------------------- at the market
 
 function atMarket(w, s, m, go) {
+  // Whoever has a house here wants their treasure in front of it.
+  const h = w.buildings.find((b) => b.k === 'house' && b.owner === s.id && b.market === m.id);
+  if (h && s.mind.near !== h.id) { s.mind.near = h.id; go('pile', { m: m.id, ...S.pileSpot(w, s, m, { x: h.x, y: h.y + 1 }) }); }
   const M = s.mind;
   for (const [id, n] of Object.entries(s.inv)) if (go('stow', { id, n }) || S.count(s.inv, id)) { if (S.count(s.inv, id)) go('sell', { id, n: S.count(s.inv, id) }); }
   for (const id of Object.keys(s.chests[m.id] ?? {})) {

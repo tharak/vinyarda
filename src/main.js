@@ -26,13 +26,20 @@ function toast(text) { $('toast').textContent = text; $('toast').hidden = false;
 function send(name, args) { const why = act(w, me.id, name, args); if (why) toast(why); refresh(true); return !why; }
 
 // The panel is shut until something is tapped. On a square you must be near to use a building.
-const HERE = ['market', 'chest', 'quests', 'craft', 'build', 'city'];
+const HERE = ['market', 'quests', 'craft', 'build', 'city'];
 function open(tab) { ui.tab = tab; ui.visit = ui.pick = null; $('panel').hidden = false; $('page').scrollTop = 0; refresh(true); }
 function close() { ui.tab = null; $('panel').hidden = true; }
 function visit(m, k) {
   const [dx, dy] = SQUARE[k].at;
   if (marketNear(w, me) === m) { if (dist(me, { x: m.x + dx, y: m.y + dy }) > 1.6) send('go', { x: m.x + dx, y: m.y + dy }); return open(k); }
-  if (send('go', { x: m.x + dx, y: m.y + dy })) ui.visit = { m, k, task: me.task };
+  if (send('go', { x: m.x + dx, y: m.y + dy })) ui.visit = { near: () => marketNear(w, me) === m, then: () => open(k), task: me.task };
+}
+// A treasure is used where it lies, yours and everyone else's.
+const beside = (s, m, r = 1.9) => !!s?.piles[m] && dist(me, s.piles[m]) < r;
+function visitPile(s, m) {
+  const then = () => { Object.assign(ui, { look: s.id, at: m, want: null, bidN: null, bidPrice: null }); open('pile'); }, p = s.piles[m];
+  if (beside(s, m)) return then();
+  if (send('go', { x: Math.min(SIZE - 0.5, p.x + 1.1), y: p.y + 0.1 })) ui.visit = { near: () => beside(s, m, 1.5), then, task: me.task };
 }
 
 const field = (v) => (typeof v === 'string' && v[0] === '#' ? Number($(v.slice(1))?.value) : v);
@@ -49,12 +56,12 @@ document.addEventListener('click', (e) => {
   else if (b.id === 'shut') close();
   else if (d.sel) { ui.sel = ui.sel === d.sel ? null : d.sel; ui.qty = ui.price = null; refresh(true); }
   else if (d.place) {
-    if (d.place === 'yes') { const p = ui.placing; if (send('build', p)) ui.placing = null; }
+    if (d.place === 'yes') { const p = ui.placing; if (send(p.k === 'pile' ? 'pile' : 'build', p)) ui.placing = null; }
     else if (d.place === 'no') ui.placing = null;
+    else if (d.place === 'pile') { ui.placing = { k: 'pile', m: ui.at, ...me.piles[ui.at] }; close(); }
     else { ui.placing = firstSpot(w, me, d.place); close(); toast('Tap the map to choose a spot.'); }
     refresh(true);
   } else if (d.speed) { ui.speed = +d.speed; for (const o of document.querySelectorAll('[data-speed]')) o.setAttribute('aria-pressed', o === b); }
-  else if (d.look) { ui.look = ui.look === +d.look ? null : +d.look; ui.want = ui.bidN = ui.bidPrice = null; refresh(true); }
   else if (d.want) { ui.want = d.want; ui.bidN = ui.bidPrice = null; refresh(true); }
   else if (d.ask) { ui.ask = { id: d.ask, n: +d.n, each: '' }; open('quests'); $('ask-each')?.scrollIntoView({ block: 'center' }); }
   else if (d.new) { if (d.new === 'yes') { start(createWorld(Math.max(1, Math.floor(ui.seed ?? w.seed)))); write(); } ui.sure = d.new === 'ask'; refresh(true); }
@@ -91,12 +98,15 @@ function tap(px, py) {
     const dx = p.x - m.x - o.x, dy = p.y - m.y - o.y;
     if (k !== 'market' && Math.abs(dx) < (k === 'city' ? 1.15 : 0.95) && dy < 0.7 && dy > (['city', 'world'].includes(k) ? -2.4 : -1.4)) return visit(m, k);
   }
+  const pile = near(w.settlers.flatMap((s) => Object.entries(s.piles).map(([m, o]) => ({ s, m: +m, x: o.x, y: o.y }))), 0.75, 0.15);
+  if (pile) return visitPile(pile.s, pile.m);
   if (beast) return send('hunt', { id: beast.id });
   if (drop) return send('loot', { id: drop.id });
   const lair = near(w.camps, 1.3, 0.3);
   if (lair) { ui.pick = { k: 'lair', id: lair.id }; return refresh(true); }
+  const off = (o) => (o ? Math.hypot(o.x - p.x, o.y - 0.4 - p.y) : 99);   // whoever is closest to the finger
+  if (off(me) < 0.5 && off(me) <= off(other)) return open('bag');
   if (other) { ui.pick = { k: 'settler', id: other.id }; return; }
-  if (Math.hypot(me.x - p.x, me.y - 0.4 - p.y) < 0.5) return open('bag');
   const m = near(w.markets, 1.9, 0.6);
   if (m) return visit(m, 'market');
   // A tall tree is often tapped above its own tile, so look one tile down as well.
@@ -137,6 +147,8 @@ function useNearest() {
   if (beast) return send('hunt', { id: beast.id });
   const lair = w.camps.find((c) => dist(c, me) < 3);
   if (lair) { ui.pick = { k: 'lair', id: lair.id }; return refresh(true); }
+  const [mine] = Object.keys(me.piles).filter((id) => beside(me, id));
+  if (mine) return visitPile(me, +mine);
   const m = marketNear(w, me);
   if (m) return visit(m, Object.keys(SQUARE).sort((a, b) => Math.hypot(m.x + SQUARE[a].at[0] - me.x, m.y + SQUARE[a].at[1] - me.y) - Math.hypot(m.x + SQUARE[b].at[0] - me.x, m.y + SQUARE[b].at[1] - me.y))[0]);
   const n = [1, 2, 3, 4, 5].map((k) => findNode(w, me.x, me.y, k, 4)).filter(Boolean).sort((a, b) => a.d - b.d)[0];
@@ -164,9 +176,9 @@ function refresh(now = false) {
   set('doing', me.paving ? `Laying road, ${count(me.inv, 'block')} blocks and ${count(me.inv, 'plank')} planks left` : me.moving && riding(w, me) ? `Riding your ${MOUNTS[me.mount].name.split(' ')[1]}` : DOING[me.task?.k] && !me.moving ? DOING[me.task.k](me.task) : '');
   const news = w.feed.filter((f) => w.t - f.t < 25 * Math.max(1, ui.speed)).slice(-3), feed = news.map((f) => f.text).join('\n');
   if ($('feed').dataset.v !== feed) { $('feed').dataset.v = feed; $('feed').replaceChildren(...news.map((f) => Object.assign(document.createElement('p'), { textContent: f.text, className: f.who === me.id ? 'mine' : '' }))); }
-  if (ui.visit && marketNear(w, me) === ui.visit.m) open(ui.visit.k);
+  if (ui.visit?.near()) ui.visit.then();
   else if (ui.visit && me.task !== ui.visit.task) ui.visit = null;
-  if (HERE.includes(ui.tab) && !marketNear(w, me)) close();
+  if ((HERE.includes(ui.tab) && !marketNear(w, me)) || (ui.tab === 'pile' && !beside(settler(w, ui.look), ui.at, 3.4))) close();
   const step = ui.tab || ui.placing ? '' : nextStep(w, me);
   if ($('hint').dataset.v !== step) { $('hint').dataset.v = step; $('hint').innerHTML = step; $('hint').hidden = !step; }
   const p = ui.placing ? placing(w, me, ui.placing) : ui.pick && describe(w, me, ui.pick), html = p ? `<b>${p.title}</b><p>${p.text}</p>${p.action ?? ''}` : '';
@@ -176,7 +188,7 @@ function refresh(now = false) {
   if (!ui.tab) return;
   // Leave the panel alone while someone is typing in it or pressing on it.
   if (!now && (held || ($('page').contains(document.activeElement) && typing()))) return;
-  set('title', title(w, me, ui.tab));
+  set('title', title(w, me, ui.tab, ui));
   const body = page(w, me, ui);
   if (body !== last) {
     const f = $('page').contains(document.activeElement) ? document.activeElement.id : null, top = $('page').scrollTop;
