@@ -34,13 +34,13 @@ The world is shown in 3D, seen from above. Where that is not possible you get th
 
 Skills, items, actions and tabs show their names beside their pictures. Everything else is a picture or a number, and explains itself when you hold it.
 
-The red button always shows what it would do: chop, mine, fish, hunt, loot, open the building or treasure you stand at, or hit back at whoever attacks you. A ring on the ground marks what it means. It never picks a fight with another settler by itself. Its picture is the item it uses, such as your axe beside a tree or the stone that a quest on the notice board asks for.
+The red button always shows what it would do: chop, mine, fish, hunt, loot, open the building, house or treasure you stand at, or hit back at whoever attacks you. A ring on the ground marks what it means. It never picks a fight with another settler by itself. Its picture is the item it uses, such as your axe beside a tree or the stone that a quest on the notice board asks for.
 
-Up to three small buttons beside it change with the place too. They deliver to quests, give the city what it runs short of, put your bag in your treasure, wear a better tool from your bag, heal you, offer a lair a gift, or make something from what you carry. What the place asks for comes first. The small sign on a button tells what the thing is for: a scroll for a quest, a castle for the city, an anvil for something to make. On a keyboard they are 1, 2 and 3.
+Up to three small buttons beside it change with the place too. They deliver to quests, give the city what it runs short of, put your bag in your treasure, wear a better tool from your bag, heal you, offer the folk of a tower a gift, claim the tower, call your folk along, or make something from what you carry. What the place asks for comes first. The small sign on a button tells what the thing is for: a scroll for a quest, a castle for the city, an anvil for something to make. On a keyboard they are 1, 2 and 3.
 
 While you gather, craft or carry a full bag home, the ▶▶ button makes time run 8 times as fast. It goes back to normal by itself when the work ends, when an attack on you begins, or when your bag fills up.
 
-When gathering, skinning or looting fills your bag, you walk to your treasure in the nearest city and put everything in. Do anything else on the way and the trip is off.
+When gathering, skinning or looting fills your bag, you walk to your treasure in the nearest city, or at your base, and put everything in. Do anything else on the way and the trip is off.
 
 ## The rules
 
@@ -60,13 +60,15 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **Mounts.** Any living city sells a riding horse (60% faster, 3,000 coins) and a swift courser (100% faster, 50,000 coins). A mount is never lost. You ride once you are under way, and not while swimming, laying road or just after being hurt.
 
-**The square.** Every city has the same five places around its cross, and each opens one page: market, notice board, builder's yard, town hall and lookout. You must be there to use them. Your character and the map open from anywhere. Nothing else can be built on the square.
+**The square.** Every city has the same five places around its cross, and each opens one page: market, notice board, builder's yard, town hall and lookout. They are for those who have no house there yet. Your character and the map open from anywhere. Nothing else can be built on the square.
+
+**Your house does everything the square does.** At its door you find your treasure, the market, the quests, building, the state of the city and the map. You can take a house down and get back all it was built from.
 
 **Treasure.** What each settler owns in a city lies there as a pile of coins of its own, with its worth written under it: the goods kept there and, in the city they call home, their coins. It appears with the first of either and grows with its worth. Its owner can move it to any free spot inside the zone, as often as they like, and can put things in and take them out beside it as well as at the market. Close to where you work saves walking. It is also closer for raiders, who go to the pile itself, and of two alike prefer the nearer one. If the zone shrinks, the pile stays where it is.
 
 **Levels.** Everyone's level shows over their head. Professions raise it, a level for every 10 points in all. Other settlers judge by it whom to rob and whom to run from.
 
-**Chests.** Everyone's goods in each city go in a chest, starting as a borrowed box with room for 80. A house there makes it a wooden chest for 280. Six upgrades follow, up to 4,000, and each uses up goods from nearly every craft and from 500 to 80,000 coins. Every city's chest is upgraded separately.
+**Chests.** Everyone's goods in each city go in a chest, starting as a borrowed box with room for 80. A house there makes it a wooden chest for 280. Six upgrades follow, up to 4,000, and each uses up goods from nearly every craft and from 500 to 80,000 coins. A city holds nothing greater than the first of them, the bound chest for 500. The rest can only be had at a tower of your own. Every place's chest is upgraded separately.
 
 **Chests are open to look into.** Anyone beside one, or at that market, can offer coins for what is inside. The coins are set aside, and the owner accepts or declines from anywhere. Whoever stands beside it can also try to steal.
 
@@ -74,11 +76,11 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **Stolen goods are marked** with whose they were, wherever they end up, and so is anything made from them. They are as good as any other, but honest hands get only half the price for them, and pay only half for them at the market. Notice boards will not take them. What is yours you can take back in the same way, and it is no longer marked once you hold it.
 
-**Vanity.** Crowns, caps, masks and rings do nothing but look good and be worth a lot. There is a crown and a ring for every metal, each made from the one before. Like everything worn, they fall where the wearer dies. Whoever finds them can wear them, and that includes the folk of the lairs, who also find a settler in finery more tempting. They and the beasts never attack each other.
+**Vanity.** Crowns, caps, masks and rings do nothing but look good and be worth a lot. There is a crown and a ring for every metal, each made from the one before. Like everything worn, they fall where the wearer dies. Whoever finds them can wear them, and that includes the folk of the towers, who also find a settler in finery more tempting. They and the beasts never attack each other.
 
 **Daily quests.** Everyone gets a new set each game day, paid in new coins as soon as they are done. All of them pay the same.
 
-**Lairs.** After two days of peace, lairs appear in the wild, one at a time and the weakest first. In time there is one for each of six races, and two in a crowded world. Each has its folk, its own way of living and a chest that anyone can open. Kill them all and empty the chest, and the lair is gone, until others come.
+**Twelve towers** stand spread over the land from the first day, in the same places whenever you start the same land. Great treasure is only ever gathered beside them, so that is where the monsters settle. After two days of peace they arrive, one band at a time and the weakest first: in time one of each of six races, and two in a crowded world. Each has its folk, its own way of living and a chest that anyone can open. Kill them all and empty the chest, and the tower stands empty until others come. The map shows every tower, and who holds those you have been near.
 
 | | How many | Where | What they do |
 |---|---|---|---|
@@ -89,15 +91,29 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 | Trolls | 2 | Far out | Guard their cave. Slow, and each blow counts. Their hide can be taken |
 | Dragon | 1 | Furthest out | Guards the largest hoard there is. It fears nobody. Its hide can be taken |
 
-**Raids.** Goblins, kobolds and orcs leave their lairs to steal from cities: mostly from the market's shelves, though not every chest is safe from them. They carry it to the chest in their lair. One that is killed on the way drops its sack. No one from a lair follows you far from it.
+**Raids.** Goblins, kobolds and orcs leave their towers to steal from cities: mostly from the market's shelves, though not every chest is safe from them. They carry it to the chest at their tower. One that is killed on the way drops its sack. Nobody from a tower follows you far from it.
 
-**Greed and fear.** They attack only when greed outweighs fear. Greed grows with what you carry. Fear is the strength of the settlers they face, counting weapons, armour and health, shared out among those beside them, so numbers count on both sides. The same goes for raids: they stay away from a city with enough people in it. Badly frightened, they drop their sack, or throw down goods from the lair, and run. Inside a zone they fight only those who strike them first. The dead and dragons know no fear.
+**The stronger take the richer tower.** Every other day or so a band looks around for a tower that holds much more than its own and whose folk are weaker. Then all of them set out for it, with everything they own on their backs, and whoever stops them on the way can have it. Monsters never fight each other: when the stronger arrive, the weaker leave, and move into the tower that has just been left.
 
-**Each lair remembers you.** Gifts win its folk over: first they stop starting fights with you, then they leave your chests alone. The stronger they are, the more it takes. Hitting them, killing them or opening their chest turns them against you. Either way it fades over days.
+**Greed and fear.** They attack only when greed outweighs fear. Greed grows with what you carry. Fear is the strength of the settlers they face, counting weapons, armour and health, shared out among those beside them, so numbers count on both sides. The same goes for raids: they stay away from a city with enough people in it. Badly frightened, they drop their sack, or throw down goods from their chest, and run. Inside a zone they fight only those who strike them first. The dead and dragons know no fear.
+
+**Each band remembers you.** Gifts win its folk over: first they stop starting fights with you, then they leave your chests alone. The stronger they are, the more it takes. Hitting them, killing them or opening their chest turns them against you. Either way it fades over days.
+
+**A tower of your own.** There are three ways to one, and nobody can hold two.
+
+- **Fear.** When you alone are as strong as all its folk together, they do as you say. The bar on the tower's card shows how close you are. Weapons, armour and health count, and so do the folk you bring along. The dead and dragons cannot be frightened.
+- **Gold.** Pay them. Goblins ask 500 coins and a dragon 7,500, and friends ask half. The dead want nothing.
+- **Walk in,** if nobody lives there.
+
+Its folk then serve you. They guard it, and when you call, most of them come along and stand by you against other settlers. An empty tower of yours can be filled again with folk for hire. Another settler can frighten them away from you, or pay them as long as you have no living base there, and a stronger band can take the tower itself. Without a house beside it your folk forget you after a day.
+
+**A base.** Build your house within 8 tiles of your tower and it becomes a base. It has everything a city has, at your own door: treasure, market, quests, and a zone that grows with what you give and takes the same upkeep. Your home moves there, coins and all. The zone keeps beasts out and its walls make the tower harder to take, but it gives no peace: other settlers can fight in there, which is why its border glows like embers. If the tower falls, the house falls with it, a quarter of what you kept there is gone, and the rest lies open.
+
+**Cast out.** Whoever strikes a settler who did them no wrong is cast out at once, by every city. Their house comes down, and they get back what it was built from. They cannot trade, put anything in or build in any city, though they can still take out what is theirs. No zone protects them, and anyone may strike them without blame. They need a tower, and the folk of theirs go on raiding cities, which they stop doing for any other settler. The cities take them back after a day without another such deed, once enough is forgotten. Now and then somebody is cast out who never struck a blow. Striking back is no crime: for a day after someone attacks you, you may strike them without blame.
 
 **Beasts.** Deer run, boars fight back and wolves attack. In the woods further out live bears, which leave you alone until you strike one, and beyond them wargs, which do not. Both keep well away from cities.
 
-**Extraction rules outside.** Settlers cannot fight each other inside a zone. Outside, whoever dies drops everything carried and worn, and anyone can take it. Dying never costs you coins, chests, mounts or crude tools.
+**Extraction rules outside.** Settlers cannot fight each other inside a city's zone, unless one of them is cast out. Outside, whoever dies drops everything carried and worn, and anyone can take it. Dying never costs you coins, chests, mounts or crude tools.
 
 **Land runs out.** Nodes are used up and grow back after 3 days, but never inside a zone. Wildlife keeps away from zones and people.
 
@@ -122,14 +138,14 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 | `src/sim/data.js` | Every number: items, recipes, buildings, prices, upkeep. Start here to change balance. |
 | `src/sim/sim.js` | The rules. `act()` is the only way anyone does anything, `step()` moves time on. |
 | `src/sim/world.js` | Terrain, resources, zones and finding the way |
-| `src/sim/lairs.js` | The six races: raids, greed, fear and friendship |
+| `src/sim/towers.js` | The towers, the six races and who holds what: raids, greed, fear, friendship, claims and marches |
 | `src/sim/bots.js` | How the simulated settlers decide |
 | `src/ui/` | The pages that open over the map. `tree.js` lays the craft tree out from the recipes, `icons.js` draws the items |
 | `src/ui/say.js` | Which pictures and names stand for which message |
 | `src/ui/wave.js` | A zone growing: gauges, light, waves and the border moving out |
 | `src/ui/aim.js` | What the buttons on the right do: the closest thing for the red one, and the best offers for the small ones |
 | `src/ui3d/` | The world in 3D. `view.js` holds the camera, the light of the hour, the taps and what stands where. `ground.js` makes hills, shores and water, `nature.js`, `town.js` and `figures.js` model everything on them from simple shapes that `clay.js` provides, `light.js` lets lamps and fires glow, `air.js` does smoke and sparks. There are no model files |
-| `src/ui/draw.js` | The flat view, and what both views share. It is drawn layer by layer, with sun, shade and night. All of it is drawn by code, there are no image files: `land.js` paints ground, water and roads, `nature.js` trees, rocks and crystals, `town.js` the keep, houses, treasure, rune stones and old ruins, `folk.js` people, beasts and goblins, `foes.js` the other races and their lairs, `paint.js` holds the brushes |
+| `src/ui/draw.js` | The flat view, and what both views share. It is drawn layer by layer, with sun, shade and night. All of it is drawn by code, there are no image files: `land.js` paints ground, water and roads, `nature.js` trees, rocks and crystals, `town.js` the keep, houses, towers, treasure, rune stones and old ruins, `folk.js` people, beasts and goblins, `foes.js` the other races and how they live, `paint.js` holds the brushes |
 | `src/ui/skin.js` | Draws the oak and the vellum behind the panels when the game starts |
 | `src/main.js` | Clock, controls and saving |
 

@@ -102,7 +102,7 @@ export const RAW = {
   mithril_ore: { name: 'Mithril ore', swing: 8, drop: 0.08, prof: 'mining', req: 78, tool: 'pick', supply: 'goods' },
   herb: { name: 'Herbs', swing: 3, drop: 0.5, prof: 'herbalism', req: 1, tool: null, supply: 'food' },
   hide: { name: 'Hide', swing: 4, drop: 0.5, prof: 'skinning', req: 1, tool: 'knife', supply: 'goods' },
-  // Tougher hides come from tougher beasts, and the last two from what lives in lairs.
+  // Tougher hides come from tougher beasts, and the last two from what holds towers.
   bear_hide: { name: 'Bear hide', swing: 5, drop: 0.4, prof: 'skinning', req: 18, tool: 'knife', from: 'bear', supply: 'goods' },
   warg_hide: { name: 'Warg hide', swing: 6, drop: 0.3, prof: 'skinning', req: 38, tool: 'knife', from: 'warg', supply: 'goods' },
   troll_hide: { name: 'Troll hide', swing: 9, drop: 0.3, prof: 'skinning', req: 56, tool: 'knife', from: 'troll', supply: 'goods' },
@@ -230,7 +230,7 @@ export const ANIMALS = {
   wolf: { name: 'Wolf', hp: 34, speed: 3.9, dmg: 7, sight: 5, temper: 'attacks', swings: 5, away: 22 },
   bear: { name: 'Bear', hp: 70, speed: 3.4, dmg: 10, sight: 0, temper: 'fights back', swings: 9, away: 30, shy: 10, most: 36, hide: 'bear_hide' },
   warg: { name: 'Warg', hp: 62, speed: 3.6, dmg: 9, sight: 4.5, temper: 'attacks', swings: 6, away: 50, shy: 28, most: 24, hide: 'warg_hide' },
-  // The folk of the lairs, see RACES and lairs.js. They and the beasts go for settlers, never for each other.
+  // The folk who hold towers, see RACES and towers.js. They and the beasts go for settlers, never for each other.
   goblin: { name: 'Goblin', hp: 30, speed: 3.2, dmg: 5, sight: 5 },
   kobold: { name: 'Kobold', hp: 18, speed: 3.6, dmg: 3, sight: 5 },
   skeleton: { name: 'Skeleton', hp: 42, speed: 2.5, dmg: 8, sight: 6 },
@@ -255,26 +255,43 @@ export function stolenId(id, owner) {
 }
 export function recallStolen(text) { for (const [, id, owner] of text.matchAll(/"([a-z_]+)~(\d+)"/g)) if (ITEMS[id]) stolenId(id, +owner); }
 
-// Lairs. Their folk keep a chest there and fill it slowly by themselves. Some raid cities, the others only guard
-// what they have. `band` is how many live in one lair, `far` how many tiles it lies from the nearest city, at least
-// and at most. `nerve` divides the strength they see in others and `greed` is what they have by nature; the fearless
-// never look at either. `cost` is how many coins' worth of gifts wins them over; without it nothing does. `keeps` is
-// what they bring home, until the chest is worth `rich`. A fallen one is replaced after `breed` seconds.
+// Towers. They stand where they always stood, and great treasure is only ever gathered beside them. Bands of
+// monsters settle around them and keep what they bring home in the chest there; a stronger band drives out a
+// weaker one, and a settler can make a tower their own too, see towers.js.
+export const TOWERS = 12;
+export const TOWER_APART = 34;      // tiles between any two, if the land allows it
+export const TOWER_AWAY = 24;       // and from where everyone starts
+export const BASE_RANGE = 8;        // how far from a tower the house may stand that makes it a base
+export const BASE_START = 25;       // of each supply that a new base has
+export const CLAIM_LIFE = DAY;      // how long folk obey someone who has no living house at their tower
+export const HIRE = 2.5;            // times the cost of winning them over: what a band asks to change its master
+export const CITY_CHEST = 2;        // the largest chest that a city holds: greater ones stand only beside towers
+export const ESCORT = 0.6;          // how many of a band come along with their master
+export const COVET_EVERY = 2 * DAY;   // how often a band looks for a better tower than its own...
+export const COVET = 1.4;           // ...which has to hold this many times what theirs does, and so much more:
+export const COVET_MORE = 200;
+export const WALLS = 1.5;           // how much each tile that a base reaches counts against them
+export const PLUNDER = 0.25;        // what part of a master's treasure is gone when their tower falls
+
+// The bands. Some raid cities, the others only guard what they have. `band` is how many live at one tower, `far` how
+// many tiles from the nearest city they like to live, at least and at most. `nerve` divides the strength they see in
+// others and `greed` is what they have by nature; the fearless never look at either. `cost` is how many coins' worth
+// of gifts wins them over; without it nothing does. `keeps` is what they bring home, until the chest is worth `rich`.
+// A fallen one is replaced after `breed` seconds.
 const COMMON = Object.keys(RAW).filter((id) => RAW[id].req <= 1);
 export const RACES = {
   goblin: { many: 'goblins', band: 5, far: [13, 50], nerve: 1, greed: 1, raids: true, cost: 200, breed: 60, rich: 300, keeps: COMMON },
   kobold: { many: 'kobolds', band: 7, far: [15, 55], nerve: 0.6, greed: 1.2, raids: true, cost: 150, breed: 45, rich: 300, keeps: ['copper_ore', 'copper_ore', 'tin_ore', 'stone'] },
-  skeleton: { many: 'skeletons', band: 5, far: [22, 65], fearless: true, breed: 90, rich: 500, keeps: ['silver_ore', 'copper_ring', 'copper_sword', 'stone'] },
+  skeleton: { many: 'skeletons', band: 5, far: [22, 65], nerve: 1.6, fearless: true, breed: 90, rich: 500, keeps: ['silver_ore', 'copper_ring', 'copper_sword', 'stone'] },
   orc: { many: 'orcs', band: 4, far: [32, 80], nerve: 2, greed: 1.2, raids: true, cost: 500, breed: 120, rich: 700, keeps: ['iron_ore', 'warg_hide', 'meat', 'tin_ore'] },
   troll: { many: 'trolls', band: 2, far: [40, 95], nerve: 5, greed: 1.4, cost: 800, breed: 300, rich: 900, keeps: ['bear_hide', 'iron_ore', 'silver_ore', 'meat'] },
-  dragon: { many: 'dragons', band: 1, far: [55, 140], fearless: true, greed: 2, cost: 3000, breed: 2 * DAY, rich: 3000, keeps: ['gold_ore', 'silver_ore', 'mithril_ore', 'gold_ring'] },
+  dragon: { many: 'dragons', band: 1, far: [55, 140], nerve: 18, fearless: true, greed: 2, cost: 3000, breed: 2 * DAY, rich: 3000, keeps: ['gold_ore', 'silver_ore', 'mithril_ore', 'gold_ring'] },
 };
-export const LAIR_PER = 40;         // one lair of each race for each so many settlers...
-export const LAIR_MOST = 2;         // ...but no more than this many
-export const LAIR_FIRST = 2 * DAY;  // settlers get this long in peace
-export const LAIR_EVERY = 0.7 * DAY;
-export const LAIR_CLEAR = 13;       // tiles beyond every zone
-export const LAIR_WORK = 0.01;      // things each brings home a second
+export const BAND_PER = 40;         // one band of each race for each so many settlers...
+export const BAND_MOST = 2;         // ...but no more than this many
+export const BAND_FIRST = 2 * DAY;  // settlers get this long in peace
+export const BAND_EVERY = 0.7 * DAY;
+export const BAND_WORK = 0.01;      // things each brings home a second
 export const SACK = 10;             // items a raider can carry off
 // They attack only when greed outweighs fear. Fear is the strength they face, shared out
 // among those of them there: an unarmed settler counts 1, one in iron and mail about 4.
@@ -293,7 +310,7 @@ export const DAILY_PAY = 20;        // for every kind alike: nobody has to be pa
 
 // Riches cast a shadow. Nothing in the game ever says so; players are meant to work it
 // out. It runs from 0 to 1, creeps up on whoever hoards and lifts slowly once they spend.
-// See daily.js and lairs.js for what it does.
+// See daily.js and towers.js for what it does.
 export const SHADOW_FROM = 2000;    // wealth, in coins, at which it begins...
 export const SHADOW_FULL = 40000;   // ...and at which it is complete
 export const SHADOW_RISE = DAY;     // seconds to close most of the gap
@@ -302,3 +319,10 @@ export const CORRUPT = 0.25;       // from here on nobody asks them where they g
 export const THEFT_WEIGHT = 1500;  // stealing this many coins' worth would bring it all at once
 export const LOOT_HALF = 250;      // and keeping this much of other people's goods pulls halfway there
 export const DREAD = 40;            // levels it adds to what everyone sees over your head
+// Whoever strikes first is an outcast at once, and so is whoever has grown too dark. No city keeps the peace for
+// them, trades with them or lets them live there. It passes a day after the last time, once enough has lifted.
+export const OUTCAST = 0.75;
+export const WELCOME = 0.3;
+export const DEED = 0.2;            // what the first blow at someone who did nothing brings down on you...
+export const MURDER = 0.3;          // ...and what killing them adds
+export const WRONGED = DAY;         // for this long they may strike back without blame

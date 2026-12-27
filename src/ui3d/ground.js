@@ -62,9 +62,9 @@ export function makeGround(w, land, scene) {
   // The square of a city lies level.
   const level = () => {
     high.set(raw);
-    for (const m of w.markets) {
+    for (const m of [...w.markets.filter((o) => !o.tower), ...w.towers.map((c) => ({ x: c.x, y: c.y - 1, r: 6.5 }))]) {   // and so does the ground a tower stands on
       let sum = 0; for (let n = 0; n < 12; n++) sum += Math.max(0.05, raw[Math.round((m.y + Math.sin(n) * 3 + PAD) * FINE) * W + Math.round((m.x + Math.cos(n) * 3 + PAD) * FINE)]);
-      m.flat = sum / 12; const r = 10; for (let j = Math.floor((m.y - r + PAD) * FINE); j <= (m.y + r + PAD) * FINE; j++) for (let i = Math.floor((m.x - r + PAD) * FINE); i <= (m.x + r + PAD) * FINE; i++) if (i >= 0 && j >= 0 && i < W && j < W) { const d = Math.hypot(i / FINE - PAD - m.x + 0.4, j / FINE - PAD - m.y + 0.6), t = 1 - ease(5.7, 9.5, d), k = j * W + i; if (t > 0 && raw[k] > SEA - 0.2) high[k] = high[k] + (m.flat - high[k]) * t; }
+      m.flat = sum / 12; const r = m.r ?? 10; for (let j = Math.floor((m.y - r + PAD) * FINE); j <= (m.y + r + PAD) * FINE; j++) for (let i = Math.floor((m.x - r + PAD) * FINE); i <= (m.x + r + PAD) * FINE; i++) if (i >= 0 && j >= 0 && i < W && j < W) { const d = Math.hypot(i / FINE - PAD - m.x + 0.4, j / FINE - PAD - m.y + 0.6), t = 1 - ease(m.r ? 3.6 : 5.7, r - 0.5, d), k = j * W + i; if (t > 0 && raw[k] > SEA - 0.2) high[k] = high[k] + (m.flat - high[k]) * t; }
       delete m.flat;
     }
     for (let k = 0; k < high.length; k++) deep[k] = clamp((SEA - high[k]) / 2.4 + 0.25) * 255;
@@ -140,7 +140,7 @@ export function makeGround(w, land, scene) {
 
   // Once in a while: has a city been founded, a road laid, a zone moved?
   G.keep = (V) => {
-    const cities = w.markets.map((m) => `${m.x},${m.y}`).join(); if (cities !== G.cities) { const first = !G.cities; G.cities = cities; level(); for (let k = 0; k < deep.length; k++) floor.image.data[k * 4] = deep[k]; floor.needsUpdate = true; if (!first) for (const m of list) shape(m.geometry, m.cx, m.cy); G.changed = (G.changed ?? 0) + 1; }
+    const cities = w.markets.filter((m) => !m.tower).map((m) => `${m.x},${m.y}`).join(); if (cities !== G.cities) { const first = !G.cities; G.cities = cities; level(); for (let k = 0; k < deep.length; k++) floor.image.data[k * 4] = deep[k]; floor.needsUpdate = true; if (!first) for (const m of list) shape(m.geometry, m.cx, m.cy); G.changed = (G.changed ?? 0) + 1; }
     const look = `${V.tinted} ${w.roads.length} ${w.buildings.length}`; if (look === G.seen || !V.dots) return; G.seen = look;
     const { state: s } = G, d = V.dots.data; for (let i = 0; i < SIZE * SIZE; i++) { s[i * 4] = Math.min(255, d[i * 4 + 3] * 2.6); s[i * 4 + 1] = Math.max(0, d[i * 4 + 3] - 84); s[i * 4 + 2] = w.road[i] && w.ground[i] !== WATER ? 255 : 0; }
     for (const b of w.buildings) s[(Math.floor(b.y) * SIZE + Math.floor(b.x)) * 4 + 2] = 190;

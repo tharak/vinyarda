@@ -41,6 +41,8 @@ test('all who live in lairs have a body and a home, and lie down when they die',
     if (k === 'dragon') { const p = dragonPuppet(); dressDragon(p, { id: 3 }); coil(p, 1, 3, { foe: true, turn: -1 }); coil(p, 1, 3, { dead: true }); sound(k, p.mesh.geometry, 3400); continue; }
     const p = folkPuppet(k); for (let id = 0; id < 12; id++) for (const more of [{}, { sack: { wood: 1 }, hat: 'gold_crown' }]) { dressFolk(p, { k, id, ...more }); const b = sound(`${k} ${id}`, p.mesh.geometry, 2700); assert.ok(Math.abs(b.min.y) < 0.1, `${k} does not stand on the ground`); } for (const how of ['walk', 'stand', 'hit']) pose(p, how, 2.1, 7, { turn: -0.8 }); fallen(p); assert.ok(a);
   }
+  for (const k of ['spire', 'beacon', 'broken', 'horned']) for (const fire of [null, 'gold', 'fell', 'cold']) sound(`tower with a ${k}`, town.spireOf(k, fire, fire && '#a02a22')(), 4200);
+  for (const full of [true, false]) sound('yard', town.yard(full)(), 3400);
   for (const k of ['goblin', 'kobold', 'skeleton', 'orc', 'troll', 'dragon']) for (const full of [true, false]) sound(`lair of ${k}`, town.den(k, full)(), 3400);
 });
 

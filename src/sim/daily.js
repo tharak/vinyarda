@@ -1,8 +1,8 @@
 // Daily quests, and the shadow that riches cast on them. The poor are asked to work.
 // The rich are asked, more and more often, to turn on their neighbours.
 import * as D from './data.js';
-import { rand, pick, between, at, inside, dist, heightAt, ruined, WATER } from './world.js';
-import { couldBeat } from './lairs.js';
+import { rand, pick, between, at, inside, dist, heightAt, ruined, zoneAt, WATER } from './world.js';
+import { couldBeat } from './towers.js';
 import * as S from './sim.js';
 
 const { ITEMS, RAW, RECIPES, DAY } = D;
@@ -33,7 +33,8 @@ export function dailySecond(w) {
     // Riches pull at everyone. Stolen goods do from the very first.
     const rich = Math.max(0, Math.min(1, Math.log(Math.max(1, wealth(w, s)) / D.SHADOW_FROM) / span)), loot = booty(w, s), pull = 1 - (1 - rich) * (1 - loot / (loot + D.LOOT_HALF));
     s.shadow += (pull - s.shadow) / (pull > s.shadow ? D.SHADOW_RISE : D.SHADOW_FALL);
-    if (!S.safe(w, s) && rand(w) < s.shadow * 0.01) stalk(w, s);
+    if (s.shadow >= D.OUTCAST) S.castOut(w, s); else if (s.out && w.t - s.out > DAY && s.shadow < D.WELCOME) S.letIn(w, s);
+    if (!zoneAt(w, s.x, s.y) && rand(w) < s.shadow * 0.01) stalk(w, s);
   }
   for (const s of w.settlers) if (s.daily?.day !== today) s.daily = { day: today, list: deal(w, s) };
 }
@@ -63,8 +64,8 @@ function honestQuest(w, s, list) {
   const q = (k, more) => ({ k, got: 0, pay: D.DAILY_PAY, ...more });
   const raw = pick(w, Object.keys(RAW).filter((id) => !D.RACES[RAW[id].from] && s.skills[RAW[id].prof] >= RAW[id].req && (!RAW[id].tool || S.power(s, RAW[id].tool))));
   const made = pick(w, Object.keys(RECIPES).filter((id) => s.skills[RECIPES[id].prof] >= RECIPES[id].req && ITEMS[id].value <= D.DAILY_WORK * 1.5));
-  // Something they have a chance against: of the lairs only those they know of.
-  const beast = pick(w, ['boar', 'wolf', ...['bear', 'warg'].filter((k) => couldBeat(s, k, 1)), ...new Set(w.camps.filter((c) => (s.mind || c.seen[s.id]) && couldBeat(s, c.race, 2)).map((c) => c.race))]);
+  // Something they have a chance against: of those who hold towers only the ones they know of.
+  const beast = pick(w, ['boar', 'wolf', ...['bear', 'warg'].filter((k) => couldBeat(s, k, 1)), ...new Set(w.towers.filter((c) => c.race && c.master !== s.id && (s.mind || c.seen[s.id]) && couldBeat(s, c.race, 2)).map((c) => c.race))]);
   const all = [q('gather', { id: raw, want: amount(raw) }), q('craft', { id: made, want: amount(made) }), q('give', { want: D.DAILY_WORK }), q('hunt', { id: beast, want: beast === 'boar' ? 2 : 1 })];
   return pick(w, all.filter((o) => !list.some((p) => p.k === o.k)));
 }
@@ -76,7 +77,7 @@ const defeat = (w, s, o) => {
 function darkQuest(w, s, list) {
   const pay = D.DAILY_PAY, has = (k) => list.some((q) => q.k === k);
   const others = w.settlers.filter((o) => o !== s && !list.some((q) => q.k === 'defeat' && q.id === o.id));
-  const rivals = w.markets.filter((m) => m.id !== s.home && !ruined(m));
+  const rivals = w.markets.filter((m) => !m.tower && m.id !== s.home && !ruined(m));
   const kinds = [others.length && 'defeat', !has('rob') && 'rob', rivals.length && !has('strip') && 'strip'].filter(Boolean);
   if (!kinds.length) return null;
   const k = pick(w, kinds);

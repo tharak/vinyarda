@@ -2,6 +2,7 @@
 // The front of everything looks along z. `old` runs from 0, well kept, to 1, a ruin.
 import { SQUARE } from '../sim/data.js';
 import { clamp, dark, dice, hash, mix, pale } from '../ui/paint.js';
+import { EMBER } from '../ui/town.js';
 import { Clay } from './clay.js';
 
 const WOOD = '#7a5233', TIMBER = '#46301f', PLASTER = '#dcc9a0', ROCK = '#98918a', GOLD = '#e0ae3e', RED = '#a02a22', WARD = '#7ff0dc', GLASS = '#c08f45';
@@ -142,7 +143,7 @@ export const pile = (step, rich, cloth) => () => {
 };
 export function crownOn(c, tone, gem, r = 0.17) { const n = 5; c.tube(tone, 0, 0, 0, r, r * 1.04, 0.07, 10, { ends: [false, false] }); c.tube(dark(tone, 0.35), 0, 0, 0, r * 0.9, r * 0.92, 0.075, 10); for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832 + 0.3; c.with(Math.cos(a) * r, 0.05, Math.sin(a) * r, 1.5708 - a, () => { c.slice(tone, [-r * 0.5, 0, r * 0.5, 0, 0, 0.19], 0.03); c.ball(tone, 0, 0.19, 0, 0.026); c.ball(gem, 0, 0.0, 0.02, 0.028, 0.028, 0.02, { n: 5, m: 3 }); }); } }
 export const sack = () => { const c = new Clay(11); c.lathe('#9a6d42', 0, 0, [[0.14, -0.02], [0.24, 0.1], [0.2, 0.26], [0.07, 0.36], [0.12, 0.44]], 8, { round: false, low: 0.6 }); c.tube('#c9a24a', 0, 0.335, 0, 0.09, 0.09, 0.035, 8); c.box('#6b4526', 0.08, 0.08, 0.17, 0.12, 0.11, 0.08); return c.build(); };
-export const wardStone = (n) => () => { const c = new Clay(n + 70, { rough: 0.08 }); c.turn(0, n * 0.8, (n - 2) * 0.03); c.loft('#7d7a88', [[-0.3, 0.27], [0.1, 0.24], [0.62, 0.18], [0.86 + n * 0.03, 0.06]].map(([y, r]) => Array.from({ length: 6 }, (_, i) => { const a = i * 1.0472; return [Math.cos(a) * r, y, -Math.sin(a) * r * 0.72]; })), { low: 0.5 }); for (const s of [0.155, -0.155]) c.shine(1.55, () => { c.box(WARD, 0, 0.24, s, 0.035, 0.34, 0.03); c.box(WARD, 0.05 * (n % 2 ? 1 : -1), 0.4 + (n % 3) * 0.04, s, 0.1, 0.035, 0.03); if (n > 2) c.box(WARD, -0.04, 0.28, s, 0.09, 0.035, 0.03); }); c.ball('#7d7a88', 0.24, -0.02, 0.12, 0.12, 0.09, 0.1, { n: 5, m: 3, lump: 0.2 }); return c.build(); };
+export const wardStone = (n, wild) => () => { const light = wild ? EMBER[0] : WARD; const c = new Clay(n + 70, { rough: 0.08 }); c.turn(0, n * 0.8, (n - 2) * 0.03); c.loft('#7d7a88', [[-0.3, 0.27], [0.1, 0.24], [0.62, 0.18], [0.86 + n * 0.03, 0.06]].map(([y, r]) => Array.from({ length: 6 }, (_, i) => { const a = i * 1.0472; return [Math.cos(a) * r, y, -Math.sin(a) * r * 0.72]; })), { low: 0.5 }); for (const s of [0.155, -0.155]) c.shine(1.55, () => { c.box(light, 0, 0.24, s, 0.035, 0.34, 0.03); c.box(light, 0.05 * (n % 2 ? 1 : -1), 0.4 + (n % 3) * 0.04, s, 0.1, 0.035, 0.03); if (n > 2) c.box(light, -0.04, 0.28, s, 0.09, 0.035, 0.03); }); c.ball('#7d7a88', 0.24, -0.02, 0.12, 0.12, 0.09, 0.1, { n: 5, m: 3, lump: 0.2 }); return c.build(); };
 
 // ---- lairs. The chest stands in front, with a fire to the right of it.
 const BONE = '#e2d6b6', skull = (c, x, y, z, k = 1, turn = 0) => c.with(x, y, z, turn, () => { c.size(k); c.ball(BONE, 0, 0.1, 0, 0.12, 0.11, 0.12, { n: 7, m: 4, round: false }); c.box(BONE, 0, -0.02, 0.05, 0.12, 0.08, 0.1); for (const q of [-1, 1]) c.ball('#1b1014', q * 0.045, 0.09, 0.1, 0.03, 0.034, 0.02, { n: 5, m: 3 }); });
@@ -159,6 +160,40 @@ const DENS = {
   troll(c) { cave(c, '#69705f', 1.95, 1.65); for (const x of [-0.95, 1.05]) c.ball('#5f7a38', x, 1.25, -0.4, 0.5, 0.14, 0.35, { n: 6, m: 3, lump: 0.2 }); c.with(-1.55, 0, 0.55, 0, () => { c.lathe('#33323a', 0, 0, [[0.2, 0.12], [0.36, 0.28], [0.33, 0.5], [0.38, 0.56]], 9); c.shine(1.2, () => c.tube('#7fae3c', 0, 0.48, 0, 0.3, 0.3, 0.03, 9)); for (const a of [0, 2.1, 4.2]) c.limb('#33323a', [Math.cos(a) * 0.25, 0.2, Math.sin(a) * 0.25], [Math.cos(a) * 0.36, -0.05, Math.sin(a) * 0.36], 0.03, 0.03, 4); }); for (const [x, z, t] of [[-0.6, 0.8, 0.4], [0.45, 1.05, 1.9], [1.6, 0.9, 2.6], [-2.1, 0.1, 1.0]]) bone(c, x, z, t); skull(c, 1.75, 0, 0.2, 1.4, -0.4); },
   dragon(c) { const s = '#584a4c'; cave(c, s, 2.3, 2.1); for (const [x, z, h, l] of [[-2.3, -0.6, 2.2, 0.4], [-1.7, -1.3, 2.9, 0.3], [2.2, -0.8, 2.4, -0.4], [1.5, -1.5, 3.1, -0.2], [2.7, -0.1, 1.3, -0.3]]) c.loft(s, [[0.5, -0.3], [0.36, h * 0.45], [0.05, h]].map(([r, y]) => Array.from({ length: 5 }, (_, i) => [x + l * (y / h) + Math.cos(i * 1.2566) * r, y, z - Math.sin(i * 1.2566) * r])), { low: 0.45 }); c.shine(1.12, () => { c.lathe('#d9982a', 0, 0.35, [[1.35, 0], [0.9, 0.16], [0.4, 0.3], [0.02, 0.36]], 12, { round: false }); for (let n = 0; n < 60; n++) { const f = Math.sqrt(c.r()), t = c.r(6.28); c.with(Math.cos(t) * f * 1.5, 0.35 * (1 - f) + 0.02, 0.35 + Math.sin(t) * f * 1.4, t, () => { c.turn(c.r(0.6, -0.6), 0, 0); c.tube(coinTone(n), 0, 0, 0, 0.085, 0.085, 0.025, 7); }); } }); skull(c, -1.5, 0, 0.95, 1.3, 0.5); bone(c, 1.7, 1.2, 0.6); bone(c, -1.9, 0.6, 1.8); },
 };
+// ---- the towers. Nobody knows who raised them. Each kind has a crown of its own, and whoever holds one lights it and
+// hangs out their colours. `fire` is the light of those who live there, or null while it stands empty.
+const LIGHT = { fell: '#b6f04e', gold: '#ffc24d', cold: '#7fe8d8' };
+const CROWN = {
+  spire(c, s, lit) { c.tube(s, 0, 6.0, 0, 0.7, 0.66, 0.95, 10, { low: 0.7 }); for (let n = 0; n < 5; n++) c.with(0, 6.2, 0, n * 1.257, () => { c.box('#17121a', 0, 0, 0.64, 0.2, 0.5, 0.09); if (lit) c.shine(1.2, () => c.box(lit, 0, 0.04, 0.665, 0.13, 0.4, 0.07)); }); c.tube(dark(s, 0.1), 0, 6.92, 0, 0.72, 0.9, 0.12, 10); pointed(c, '#454f70', 0, 7.02, 0, 0.98, 1.7, 10); },
+  beacon(c, s, lit) {   // a great bowl of fire under a roof on pillars
+    c.lathe('#3b3640', 0, 0, [[0.2, 6.0], [0.3, 6.25], [0.62, 6.5], [0.7, 6.66], [0.6, 6.66]], 10, { round: false }); for (let n = 0; n < 5; n++) { const a = n * 1.257 + 0.3; c.limb(s, [Math.cos(a) * 0.86, 5.9, Math.sin(a) * 0.86], [Math.cos(a) * 0.8, 7.45, Math.sin(a) * 0.8], 0.085, 0.07, 6, { round: false }); } c.tube(dark(s, 0.12), 0, 7.4, 0, 0.98, 1.0, 0.14, 10); pointed(c, '#7a3b30', 0, 7.52, 0, 1.08, 1.0, 10);
+    if (lit) c.shine(1.9, () => { c.ball(lit, 0, 6.72, 0, 0.5, 0.2, 0.5, { n: 8, m: 4, lump: 0.2 }); for (let n = 0; n < 6; n++) { const a = n * 1.05; c.limb(lit, [Math.cos(a) * 0.24, 6.72, Math.sin(a) * 0.24], [Math.cos(a) * 0.1, 7.05 + (n % 3) * 0.12, Math.sin(a) * 0.1], 0.13, 0.01, 5, { round: false }); } }); else c.ball('#2a2228', 0, 6.6, 0, 0.5, 0.14, 0.5, { n: 8, m: 3, lump: 0.25 });
+  },
+  broken(c, s, lit) {   // half of it fell long ago
+    for (const [a, h, w] of [[2.3, 1.5, 0.5], [3.0, 1.9, 0.55], [3.75, 1.2, 0.5], [4.4, 0.7, 0.45], [1.7, 0.6, 0.45]]) c.with(Math.cos(a) * 0.72, 5.85, Math.sin(a) * 0.72 * 0.9, 1.5708 - a, () => c.box(s, 0, 0, 0, w, h, 0.26, { top: [0.45, 0.9], lean: 0.03 })); for (const [x, z, k] of [[1.7, 0.5, 0.42], [1.95, -0.3, 0.3], [1.45, 1.05, 0.26], [-1.75, 0.55, 0.3]]) c.ball(pale(s, 0.06), x, 0, z, k * 1.2, k, k, { n: 6, m: 4, lump: 0.2, low: 0.5 });
+    if (lit) c.shine(1.7, () => c.ball(lit, 0.1, 5.98, 0.2, 0.34, 0.24, 0.3, { n: 7, m: 4, lump: 0.25 }));
+  },
+  horned(c, s, lit) {   // tall prongs that lean towards each other, and something that hangs between them
+    for (let n = 0; n < 5; n++) { const a = n * 1.257 - 0.31, p = (r, y) => [Math.cos(a) * r, y, Math.sin(a) * r]; c.limb(dark(s, 0.12), p(0.85, 5.8), p(1.16, 6.7), 0.2, 0.17, 6, { round: false }); c.limb(dark(s, 0.12), p(1.16, 6.65), p(0.78, 8.0), 0.17, 0.015, 6, { round: false }); }
+    if (lit) c.shine(1.8, () => c.ball(lit, 0, 6.75, 0, 0.34, 0.46, 0.34, { n: 8, m: 6 })); else c.ball('#2c2833', 0, 6.35, 0, 0.32, 0.4, 0.32, { n: 8, m: 6 });
+  },
+};
+export const spireOf = (kind, fire, cloth) => () => {
+  const c = new Clay(kind.length * 13 + 2, { rough: 0.09, low: 0.6 }), s = { spire: '#8f8a95', beacon: '#9a9184', broken: '#857f86', horned: '#6d6776' }[kind], lit = LIGHT[fire], thin = kind === 'spire' ? 0.86 : 1, wide = (y) => (y < 2.1 ? 1.18 - (y - 0.45) * 0.14 : 0.93 - (y - 2.15) * 0.08) * thin;
+  c.tube(dark(s, 0.2), 0, -0.9, 0, 1.75, 1.55, 1.15, 12); c.tube(s, 0, 0.22, 0, 1.42, 1.3, 0.3, 12);
+  c.tube(s, 0, 0.45, 0, wide(0.45), wide(2.09), 1.65, 12, { low: 0.62 }); c.tube(pale(s, 0.1), 0, 2.06, 0, 1.03 * thin, 1.03 * thin, 0.12, 12); c.tube(s, 0, 2.13, 0, wide(2.15), wide(3.65), 1.5, 12, { low: 0.75 });
+  for (let n = 0; n < 28; n++) { const a = c.r(6.28), y = c.r(3.3, 0.55), r = wide(y); c.with(Math.cos(a) * r, y, Math.sin(a) * r, 1.5708 - a, () => c.box(n % 3 ? pale(s, 0.12) : dark(s, 0.16), 0, 0, -0.02, 0.26, 0.13, 0.07)); }
+  for (const a of [0.55, 2.59, 3.7, 5.73]) c.with(Math.cos(a) * 1.12, -0.3, Math.sin(a) * 1.12, 1.5708 - a, () => c.box(dark(s, 0.1), 0, 0, 0, 0.34, 1.9, 0.6, { top: [0.7, 0.25], lean: -0.16, low: 0.55 }));   // props against its foot
+  c.tube(dark(s, 0.12), 0, 3.5, 0, 0.82 * thin, 1.12, 0.34, 12); c.tube(pale(s, 0.06), 0, 3.82, 0, 1.12, 1.12, 0.14, 12); if (kind !== 'broken') for (let n = 0; n < 9; n++) c.with(Math.cos(n * 0.698) * 1.02, 3.94, Math.sin(n * 0.698) * 1.02, 1.5708 - n * 0.698, () => c.box(s, 0, 0, 0, 0.34, 0.3, 0.18));
+  // the door, up three steps
+  for (let n = 0; n < 3; n++) c.box(pale(s, 0.05 + n * 0.04), 0, -0.25, 1.62 - n * 0.2, 1.2 - n * 0.18, 0.4 + n * 0.14, 0.34); c.box(dark(s, 0.22), 0, 0.35, 1.13, 0.86, 1.2, 0.3, { top: [0.8, 1] }); c.box('#120d14', 0, 0.42, 1.22, 0.56, 0.94, 0.16, { top: [0.72, 1] }); if (lit) c.shine(0.9, () => c.box(lit, 0, 0.42, 1.225, 0.5, 0.4, 0.17, { top: [0.4, 1] }));
+  for (const [y, a] of [[1.72, 0.1], [2.75, -0.3], [2.95, 0.42], [1.5, 2.2], [2.6, -2.0]]) c.with(Math.sin(a) * wide(y), y, Math.cos(a) * wide(y), a, () => { c.box(dark(s, 0.3), 0, -0.05, -0.02, 0.25, 0.46, 0.09); c.box('#17121a', 0, 0, 0, 0.13, 0.35, 0.09); if (lit) c.shine(1.3, () => c.box(lit, 0, 0, 0.005, 0.11, 0.33, 0.09)); });
+  c.with(0, -1.92, 0, 0, () => CROWN[kind](c, s, lit));
+  if (cloth) { for (const x of [-0.56, 0.56]) banner(c, cloth, x, 3.45, 0.95, 0.42, 1.4); } else { ivy(c, -0.7, 0.1, 1.15, 0.8, 2.0); ivy(c, 0.75, 0.1, 1.05, 0.6, 1.4); }
+  return c.build();
+};
+// The yard of a tower that nobody lives at: a cold hearth, and an old chest.
+export const yard = (full) => () => { const c = new Clay(41, { rough: 0.09 }); hearth(c); c.with(-0.1, 0, 0.75, 0.1, () => { c.size(1.05); chest(c, full); }); for (const [x, z, k] of [[-1.6, 0.3, 0.2], [1.9, 0.9, 0.16], [-2.1, 1.0, 0.13]]) c.ball('#87827c', x, 0, z, k * 1.3, k, k, { n: 6, m: 4, lump: 0.2 }); return c.build(); };
 export const den = (race, full) => () => { const c = new Clay(race.length * 7, { rough: 0.09 }); DENS[race](c); hearth(c); c.with(-0.1, 0, race === 'dragon' ? 1.25 : 0.75, 0.1, () => { c.size(1.05); chest(c, full); }); return c.build(); };
 export const HEARTH = [0.95, 0.55];
 // What a craftsman works at: a block, with an anvil on it for metal.

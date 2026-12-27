@@ -1,13 +1,15 @@
 // Ties the world to the page: the clock, the controls, the panel and the save.
-import { SIZE, hideOf, NODES, ITEMS, RECIPES, ANIMALS, BUILDINGS, SQUARE, HP, DAY } from './sim/data.js';
+import { SIZE, hideOf, NODES, ITEMS, RECIPES, ANIMALS, BASE_RANGE, BUILDINGS, SQUARE, HP, DAY } from './sim/data.js';
 import { at, dist, marketOf, ruined } from './sim/world.js';
-import { createWorld, step, act, saveWorld, loadWorld, settler, market, pileSpot, load, room, stock, safe, day, level, marketNear, cannotCraft, canQueue, priceFor, swingTime, craftTime } from './sim/sim.js';
+import { towerOf } from './sim/towers.js';
+import { createWorld, step, act, saveWorld, loadWorld, settler, market, cities, doorOf, welcome, pileSpot, load, room, stock, safe, day, level, marketNear, cannotCraft, canQueue, priceFor, swingTime, craftTime } from './sim/sim.js';
 import { makeView, fit, flatten, drawMap } from './ui/draw.js';
 import { skin } from './ui/skin.js';
 import { title, page, tabsOf, subOf, describe, placing, firstSpot, nextStep, num } from './ui/panels.js';
 import { closest, handy } from './ui/aim.js';
 import { icon, sign } from './ui/icons.js';
 import { row, spoken } from './ui/say.js';
+import { TOWER_AT } from './ui/foes.js';
 import { portraitOf } from './ui/folk.js';
 
 const KEY = 'vinyarda/1', OLD_KEY = 'market-cross/1' /* the game's first name */, $ = (id) => document.getElementById(id);
@@ -55,8 +57,9 @@ const SHUT = '<button class="dismiss" data-dismiss aria-label="Dismiss">✕</but
 function toast(text) { $('toast').innerHTML = spoken(text) + SHUT; $('toast').hidden = false; toastAt = performance.now(); }
 function send(name, args) { const why = act(w, me.id, name, args); if (why) toast(why); refresh(true); return !why; }
 
-// The panel is shut until something is tapped. On a square you must be near to use a building.
-const HERE = ['market', 'quests', 'build', 'city'];
+// The panel is shut until something is tapped. Some pages stay open only as long as you are near: at a market, at your own
+// door, or beside a tower of yours that has no house yet.
+const by = () => marketNear(w, me), HERE = { market: by, quests: by, city: by, home: () => doorOf(w, me), build: () => by() ?? (towerOf(w, me) && dist(towerOf(w, me), me) <= BASE_RANGE + 3) };
 function open(tab, sub) {
   ui.tab = tab; if (sub) ui.sub[tab] = sub;
   ui.visit = ui.pick = ui.sel = ui.slot = null; $('panel').hidden = false; $('panel').className = tab === 'craft' ? 'wide' : ''; $('page').scrollTop = 0; refresh(true);
@@ -65,11 +68,15 @@ function close() { ui.tab = null; ui.cover = 0; $('panel').hidden = true; }
 const toggle = (tab, sub) => (ui.tab === tab && (!sub || subOf(me, ui) === sub) ? close() : open(tab, sub));
 function visit(m, k) {
   const [dx, dy] = SQUARE[k].at;
-  if (marketNear(w, me) === m) { if (dist(me, { x: m.x + dx, y: m.y + dy }) > 1.6) send('go', { x: m.x + dx, y: m.y + dy }); return open(k); }
+  if (marketNear(w, me) === m) { if (doorOf(w, me) !== m.id && dist(me, { x: m.x + dx, y: m.y + dy }) > 1.6) send('go', { x: m.x + dx, y: m.y + dy }); return open(k); }
   if (send('go', { x: m.x + dx, y: m.y + dy })) ui.visit = { near: () => marketNear(w, me) === m, then: () => open(k), task: me.task };
 }
-// A treasure is used where it lies, yours and everyone else's.
-const beside = (s, m, r = 1.9) => !!s?.piles[m] && dist(me, s.piles[m]) < r;
+function goHome(b) {
+  if (doorOf(w, me) === b.market) return open('home');
+  if (send('go', { x: b.x, y: b.y + 1.3 })) ui.visit = { near: () => doorOf(w, me) === b.market, then: () => open('home'), task: me.task };
+}
+// A treasure is used where it lies, yours and everyone else's. Yours also from your door.
+const beside = (s, m, r = 1.9) => (s === me && doorOf(w, me) === m) || (!!s?.piles[m] && dist(me, s.piles[m]) < r);
 function visitPile(s, m) {
   const then = () => { Object.assign(ui, { look: s.id, at: m, want: null, bidN: null, bidPrice: null }); open('pile'); }, p = s.piles[m];
   if (beside(s, m)) return then();
@@ -108,6 +115,7 @@ document.addEventListener('click', (e) => {
     if (d.do === 'go') close();
     refresh(true);
   } else if (d.open) toggle(d.open, d.sub);
+  else if ('mine' in d) visitPile(me, doorOf(w, me));
   else if (d.tab) { ui.sub[ui.tab] = d.tab; ui.sel = ui.slot = null; $('page').scrollTop = 0; refresh(true); }
   else if ('fast' in d) pace(ui.speed > 1 ? 1 : FAST);
   else if (b.id === 'act') action();
@@ -172,22 +180,23 @@ function tap(px, py) {
   if (beast?.camp && !beast.dead) { ui.pick = { k: 'folk', id: beast.id }; return refresh(true); }
   // On a square its buildings come before people, who crowd round them and cannot be fought there.
   let hall = null, front = Infinity;
-  for (const m of w.markets) for (const [k, o] of Object.entries(SQUARE)) if (k !== 'market') { const d = V.onto(px, py, k, m.x + o.x, m.y + o.y); if (d !== null && d < front) { front = d; hall = [m, k]; } }
+  for (const m of cities(w)) for (const [k, o] of Object.entries(SQUARE)) if (k !== 'market') { const d = V.onto(px, py, k, m.x + o.x, m.y + o.y); if (d !== null && d < front) { front = d; hall = [m, k]; } }
   if (hall) return visit(...hall);
   const pile = near(w.settlers.flatMap((s) => Object.entries(s.piles).map(([m, o]) => ({ s, m: +m, x: o.x, y: o.y }))), 0.75, 0.15);
   if (pile) return visitPile(pile.s, pile.m);
   if (beast) return send('hunt', { id: beast.id });
   if (drop) return send('loot', { id: drop.id });
-  const lair = near(w.camps, 1.3, 0.3);
+  const lair = near(w.towers, 1.3, 0.3) ?? w.towers.find((c) => V.onto(px, py, 'tower', c.x, c.y + TOWER_AT) !== null);
   if (lair) { ui.pick = { k: 'lair', id: lair.id }; return refresh(true); }
   const off = (o) => (o ? V.miss(px, py, o.x, o.y, 0.4) : 99);   // whoever is closest to the finger
   if (off(me) < 0.5 && off(me) <= off(other)) return open('me', 'gear');
   if (other) { ui.pick = { k: 'settler', id: other.id }; return refresh(true); }
-  const m = near(w.markets, 1.9, 0.6);
+  const m = near(cities(w), 1.9, 0.6);
   if (m) return visit(m, 'market');
   const i = V.node(px, py, w), p = V.toWorld(px, py);
   if (i >= 0) return send('gather', { i });
   const b = near(w.buildings, 1.1, 0.6);
+  if (b?.owner === me.id && marketOf(w, b.x, b.y)?.id === b.market) return goHome(b);
   if (b) { ui.pick = { k: 'building', id: b.id }; return refresh(true); }
   send('go', { x: Math.max(0.5, Math.min(SIZE - 0.5, p.x)), y: Math.max(0.5, Math.min(SIZE - 0.5, p.y)) });
 }
@@ -277,6 +286,7 @@ function action() {
   if (!o) return toast('Nothing is close enough. Walk up to something.');
   still = true; stick.from = [stick.dx, stick.dy];
   if (o.pick) { close(); ui.pick = o.pick; if (me.task?.k === 'walk') send('stop'); return refresh(true); }
+  if (o.home) { if (me.task?.k === 'walk') send('stop'); return open('home'); }
   if (o.visit) return visit(...o.visit);
   if (o.pile) return visitPile(...o.pile);
   close(); ui.pick = null;
@@ -301,6 +311,7 @@ function help(k) {
   const o = quick[k];
   if (!o || performance.now() - (document.querySelector(`[data-quick="${k}"]`).since ?? -1e9) < 300) return;
   if (o.pile) { ui.sub.pile = o.sub; return visitPile(...o.pile); }
+  if (o.place) { ui.placing = firstSpot(w, me, o.place); toast('Tap the map to choose a spot.'); return refresh(true); }
   send(...o.send); refresh(true);
 }
 
@@ -314,7 +325,7 @@ const DOING = {
   craft(T) { const rest = me.queue.filter((q) => q.id !== T.id).slice(0, 4); return { say: `Making ${low(T.id)}`, text: `Making ${low(T.id)}${more(T.n)}`, icon: T.id, n: T.n, pics: rest.map((q) => q.id).join(' '), f: T.t / craftTime(me, T.id), fast: true, queue: true }; },
   haul: (T) => homewards(T, market(w, T.m)?.name),
   // Any other walk into a city with a full bag is a way home too.
-  go: (T) => (load(me) >= room(me) && marketOf(w, T.x, T.y) ? homewards(T, marketOf(w, T.x, T.y).name) : null),
+  go: (T) => (load(me) >= room(me) && marketOf(w, T.x, T.y) && welcome(me, marketOf(w, T.x, T.y)) ? homewards(T, marketOf(w, T.x, T.y).name) : null),
   fight(T) { const a = T.prey && w.animals.find((o) => o.id === T.id); const what = ANIMALS[a?.k ?? 'deer'].name.toLowerCase(), who = !T.prey && settler(w, T.id).name; return { say: who ? `Fighting ${who}` : `Hunting ${what}`, text: who ? `Fighting ${who}` : `Hunting a ${what}`, icon: 'swords', pics: T.prey ? a?.k ?? 'deer' : 'person' }; },
   build: (T) => ({ say: 'Building', text: `Building a ${BUILDINGS[T.b].name.toLowerCase()}`, icon: T.b === 'house' ? 'house' : 'castle', f: me.moving ? 0 : T.t / BUILDINGS[T.b].time }),
   open: () => ({ say: 'Opening the chest', text: 'Opening the chest', icon: 'chest' }), loot: () => ({ say: 'Fetching a bag', text: 'Fetching a dropped bag', icon: 'sack' }), steal: (T) => ({ say: 'Stealing', text: T.m ? 'Reaching into a treasure' : 'Reaching into a bag', icon: 'hand' }),
@@ -357,7 +368,8 @@ function refresh(now = false) {
   $('bag-button').classList.toggle('full', load(me) >= room(me));
   $('hp').style.width = `${(me.hp / HP) * 100}%`; $('hp').parentElement.setAttribute('aria-label', `Health ${Math.round(me.hp)} of ${HP}`);
   const here = marketOf(w, me.x, me.y), old = here ? null : marketNear(w, me, 7), calm = safe(w, me);
-  show('where', `${calm} ${!!old && ruined(old)}`, () => sign(calm ? 'shield' : old && ruined(old) ? 'ruin' : 'swords', 20)).setAttribute('aria-label', `${here ? here.name : old && ruined(old) ? `Ruins of ${old.name}` : 'The wild'}, ${calm ? 'you are safe here' : 'nobody is safe here'}`);
+  const mark = calm ? 'shield' : here?.tower ? 'tower' : old && ruined(old) ? 'ruin' : 'swords';
+  show('where', mark, () => sign(mark, 20)).setAttribute('aria-label', `${here ? here.name : old && ruined(old) ? `Ruins of ${old.name}` : 'The wild'}, ${calm ? 'you are safe here' : here?.tower ? 'no beast comes here, but settlers can fight' : here ? 'you are cast out, and anyone may strike you' : 'nobody is safe here'}`);
   // What you are at, with a button to make time run faster while you work or carry a full bag home.
   const at = doing();
   $('work').hidden = !at?.text;
@@ -376,7 +388,7 @@ function refresh(now = false) {
   heard();
   if (ui.visit?.near()) ui.visit.then();
   else if (ui.visit && me.task !== ui.visit.task) ui.visit = null;
-  if ((HERE.includes(ui.tab) && !marketNear(w, me)) || (ui.tab === 'pile' && !beside(settler(w, ui.look), ui.at, 3.4))) close();
+  if ((HERE[ui.tab] && !HERE[ui.tab]()) || (ui.tab === 'pile' && !beside(settler(w, ui.look), ui.at, 3.4))) close();
   const step = ui.tab || ui.placing ? null : nextStep(w, me), hint = step && step.text !== me.hush ? step.html + SHUT : '';   // one you dismissed stays away
   show('hint', hint, () => hint).hidden = !hint;
   const p = ui.placing ? placing(w, me, ui.placing) : ui.pick && describe(w, me, ui.pick), html = p ? `${p.title ? `<b>${p.title}</b>` : ''}<p class="facts">${p.facts}</p>${p.action ?? ''}` : '';

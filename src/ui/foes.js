@@ -213,5 +213,11 @@ const DENS = {
 };
 const SPAN = { dragon: [3.4, 3.9, 6.8, 5.2] };
 export const denOf = (race, full, px) => picture(`den ${race} ${full}`, px, SPAN[race] ?? [3, 3.2, 6, 4.7], (g) => { g.save(); DENS[race](g, dice(race.length * 7)); g.restore(); hearth(g); g.save(); g.translate(0, 0.3); g.scale(1.05, 1.05); chest(g, full); g.restore(); }, { foot: [2.7, 0.85, 0, 0.05] });
+// The yard of a tower that nobody lives at: a cold hearth, and an old chest.
+export const yardOf = (full, px) => picture(`yard ${full}`, px, [2.4, 1.4, 4.8, 2.6], (g) => { hearth(g); for (const [x, y, k] of [[-1.5, 0.3, 1], [1.8, 0.5, 0.8], [-1.9, 0.7, 0.6]]) part(() => poly(g, '#7d7a80', x - 0.17 * k, y + 0.1 * k, x - 0.1 * k, y - 0.1 * k, x + 0.06 * k, y - 0.13 * k, x + 0.17 * k, y + 0.07 * k)); g.save(); g.translate(0, 0.3); g.scale(1.05, 1.05); chest(g, full); g.restore(); }, { foot: [0.9, 0.3, 0, 0.3] });
 // The colour of the fire in front of each, and of the light it gives.
+export const colours = { goblin: '#56703a', kobold: '#a3542f', skeleton: '#3c5a66', orc: '#a8221b', troll: '#4f6640', dragon: '#6f1420' };   // and what they hang from their tower
+// The towers themselves: what crowns each, and how far behind the yard it stands.
+export const kindOfTower = (c) => (/Needle|Spire|Watch|watch/.test(c.name) ? 'spire' : /Lantern|Beacon|candle|Tower/.test(c.name) ? 'beacon' : /Broken|Owl|Blind/.test(c.name) ? 'broken' : 'horned');
+export const TOWER_AT = -2.75;
 export const GLOW = { goblin: 'fell', kobold: 'gold', skeleton: 'cold', orc: 'gold', troll: 'fell', dragon: 'gold' };

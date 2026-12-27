@@ -157,6 +157,11 @@ h3 { font-size: 18px; line-height: 1.2; font-weight: 800; }
 .need, .asks { display: inline-grid; justify-items: center; gap: 3px; font-size: 14.5px; line-height: 1; font-variant-numeric: lining-nums tabular-nums; } .asks { position: relative; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; } .asks > .sign { position: absolute; right: -9px; top: -7px; }
 .times { margin-right: 4px; font-weight: 500; opacity: 0.85; }
 .flows li { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 32px; padding: 2px 8px; border: 1px solid #a98a5466; border-radius: 3px; background: #b98f4a26; } .flows .less b { color: var(--red); } .flows .more b { color: #275528; }
+/* The rooms of your house: all a city does, from your own door. */
+.slots.doors { grid-template-columns: repeat(3, 1fr); gap: 8px; } .slots.doors .cell { min-height: 74px; align-content: center; padding: 6px 2px 7px; }
+.acts.end { justify-content: flex-end; padding-top: 10px; border-top: 1px solid #b58c5180; }
+/* What an act would cost you, before you do it. */
+.warn { display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border: 1px solid #a02a2280; border-radius: 4px; background: #a02a221f; }
 .mood { display: inline-flex; align-items: center; gap: 5px; } .mood .bar { flex: none; width: 96px; min-height: 22px; padding: 0 5px; } .bar.red > i { background: linear-gradient(#d6604a, #97231a); }
 button > .sign, button > svg { vertical-align: middle; } .acts button, .rows button, .room button, .plan button, .queue button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 46px; padding: 0 10px; font-variant-numeric: lining-nums tabular-nums; } .rows button, .room button { flex: none; } .acts .cell { width: 54px; padding: 0; } .acts button, .rows button, .room button, .plan button { padding: 0 9px 0 7px; font-size: 15.5px; } .acts button.price, .rows button.price { padding: 0 9px; }
 /* A number with less and more beside it. */
@@ -233,6 +238,7 @@ th, td { padding: 6px 4px; text-align: right; border-bottom: 1px solid var(--lin
 @media (prefers-reduced-motion: no-preference) { .bar i, .health i { transition: width 0.25s; } #knob { transition: translate 0.08s; } #stick.on #knob { transition: none; } }
 @media (max-width: 759px) { #begin { position: sticky; bottom: -2px; width: 100%; box-shadow: 0 0 0 6px #d5bd88, 0 -8px 16px 8px #d5bd88b3; } }
 @media (max-height: 700px) { #how li { min-height: 44px; padding: 2px 12px; } #how i { width: 40px; height: 40px; } .over > div { gap: 8px; } }
+@media (max-height: 760px) and (min-width: 760px) { #intro > div { max-width: 820px; } #how { grid-template-columns: 1fr 1fr; } }
 @media (max-height: 480px) and (min-width: 640px) { .doll > div { gap: 4px; } .doll .cell { height: 45px; } .doll figure { height: 241px; } #doll { height: 238px; } #intro > div { max-width: 780px; } #how { grid-template-columns: 1fr 1fr; } [data-quick='1'] { right: 224px; bottom: 36px; } }
 /* The smallest phones: the names stay, and some of their pictures go. */
 @media (max-width: 359px) { #hint { max-width: 100%; font-size: 13px; } #hint .says { flex-wrap: wrap; } #tabs button { padding: 0 7px; } #tabs button .sign { display: none; } #doing { gap: 5px; } #doing > span { gap: 4px; } #doing .say { font-size: 14px; } #how li:has(i) span[data-pic], #page .crafts:not(.one) .bar .sign { display: none; } #how li b { width: auto; margin-left: 0; } #how li:not(:has(i)) { display: grid; gap: 4px; padding: 5px 12px; } }

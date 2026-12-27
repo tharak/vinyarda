@@ -3,11 +3,12 @@
 import { Color, DirectionalLight, Fog, HemisphereLight, Matrix4, PCFShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from '../../vendor/three.js';
 import { NODES, SIZE, SQUARE } from '../sim/data.js';
 import { FOREST, GRASS, HILL, SAND, WATER } from '../sim/world.js';
-import { cannotBuild, cannotPile, market as marketBy, swingTime, treasure } from '../sim/sim.js';
+import { cannotBuild, cannotPile, market as marketBy, settler, swingTime, treasure } from '../sim/sim.js';
 import { drawLabels, keepUp, sky, smoothed, SPLINTERS } from '../ui/draw.js';
 import { blow, fishing, tunicOf, working } from '../ui/folk.js';
-import { GLOW } from '../ui/foes.js';
+import { colours, GLOW, kindOfTower, TOWER_AT } from '../ui/foes.js';
 import { CALM, clamp, ease, hash } from '../ui/paint.js';
+import { EMBER } from '../ui/town.js';
 import { GATHER, swarm } from '../ui/wave.js';
 import { Bands, Motes } from './air.js';
 import { coil, dragonPuppet, dressBeast, dressDragon, dressed, dressFolk, fallen, folkPuppet, fourLegs, HUMAN, KIN, lookOf, pose, poseOf, Puppet, strikeOf, TALL3, tipOf, trot } from './figures.js';
@@ -15,10 +16,10 @@ import { makeGround, SEA } from './ground.js';
 import { lampBoard, lightLamps, shared } from './light.js';
 import { bridge, cobbles, fern, fish, FLOWERS, flower, herbs, kindOfTree, pebble, relic, rock, rubble, stump, tree, tuft } from './nature.js';
 import { Stock, toneOf } from './stock.js';
-import { bench, chimneyOf, crystal, den, hall, heapOf, HEARTH, house, market, paving, pile, sack, styleOf, wardStone, worn } from './town.js';
+import { bench, chimneyOf, crystal, den, hall, heapOf, HEARTH, house, market, paving, pile, sack, spireOf, styleOf, wardStone, worn, yard } from './town.js';
 
 const BODY = 0.84, FOV = 36, TURN = Math.PI * 2, WARD = '#7ff0dc';
-const BOX = { city: [1.75, 3.2, 1.4, 1.25], world: [0.95, 4.6, 0.95, 0.95], build: [1.6, 2.0, 0.8, 1.1], quests: [0.95, 1.75, 0.4, 0.45] };   // half as wide, how high, how far back and front
+const BOX = { city: [1.75, 3.2, 1.4, 1.25], world: [0.95, 4.6, 0.95, 0.95], build: [1.6, 2.0, 0.8, 1.1], quests: [0.95, 1.75, 0.4, 0.45], tower: [1.3, 5.6, 1.3, 1.6] };   // half as wide, how high, how far back and front
 const FIRE = { fell: ['#d8ff8a', '#7fd03c', '#2f7a2a'], gold: ['#ffe79a', '#ff9a2e', '#c3361a'], cold: ['#d9fff6', '#6fd6e0', '#2a6f9a'] };
 const mixed = (a, b, t, out) => out.set(a).lerp(new Color(b), t);
 
@@ -137,7 +138,7 @@ export function raise(V) {
   function setDown(V, w, me, ui, t, seen, box, hits) {
     const { stock: s, G } = D, x0 = Math.max(0, Math.floor(box[0] - 3)), y0 = Math.max(0, Math.floor(box[1] - 3)), x1 = Math.min(SIZE - 1, Math.ceil(box[2] + 3)), y1 = Math.min(SIZE - 1, Math.ceil(box[3] + 4)), lush = V.plain ? 1 : V.zoom < 0.75 ? 2 : 3;
     s.begin(); D.lamps = []; D.glints = []; D.smokes = []; D.shoals = []; D.woods = []; D.herbs = [];
-    const taken = new Set(w.buildings.map((b) => Math.floor(b.y) * SIZE + Math.floor(b.x))), close = w.markets.filter((m) => seen(m, 9)), o = { x: 0, y: 0 };
+    const taken = new Set(w.buildings.map((b) => Math.floor(b.y) * SIZE + Math.floor(b.x))), close = w.markets.filter((m) => !m.tower && seen(m, 9)), yards = w.towers.filter((c) => seen(c, 9)), o = { x: 0, y: 0 };
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       o.x = x + 0.5; o.y = y + 0.5; if (!seen(o, 1.6)) continue;
       const i = y * SIZE + x, k = w.kind[i], on = w.ground[i], h = hash(i + 5), h2 = hash(i * 3 + 77), u = o.x + ((h & 31) - 15.5) / 110, q = o.y + ((h >> 5 & 31) - 15.5) / 110;
@@ -146,14 +147,14 @@ export function raise(V) {
       else if (k && !hits.has(i)) standing(s, w, i, k, u, q, h);
       if (on === FOREST && k === 1 && w.left[i]) D.woods.push(i);
       if (on === WATER || w.road[i] || taken.has(i)) continue;
-      const square = close.some((m) => Math.hypot(m.x + 0.5 - o.x, m.y - 0.7 - o.y) < 5.6 && m.look > 0.2); if (square) continue;
+      const square = close.some((m) => Math.hypot(m.x + 0.5 - o.x, m.y - 0.7 - o.y) < 5.6 && m.look > 0.2) || yards.some((c) => Math.abs(c.x - o.x) < 2.9 && o.y - c.y > -4.4 && o.y - c.y < 1.7); if (square) continue;
       const tame = w.zone[i] ? 1 : 0, many = Math.max(0, (on === GRASS ? [1, 2, 4][lush - 1] : on === FOREST ? lush : lush - 1) - tame), tones = MILD[on] ?? MILD[GRASS];
       for (let n = 0; n < many; n++) { const r = hash(i * 13 + n * 101), a = x + (r % 97) / 97, b = y + ((r >> 8) % 89) / 89; if (G.heightAt(a, b) > SEA + 0.1) s.put(`tuft ${r % 3}`, tuft(r % 3), 'grass', a, G.heightAt(a, b), b, r % 7, 0.85 + ((r >> 4) % 9) / 12, 0.8 + ((r >> 6) % 9) / 10, toneOf(tones[(r >> 5) % 3], 0.8 + ((r >> 9) % 5) * 0.07)); }
       if (h2 % 11 === 0 && (on === GRASS || on === FOREST) && !k) { const n = (h2 >> 5) % FLOWERS.length; s.put(`flower ${n}`, flower(n), 'grass', u, G.heightAt(u, q), q, h2 % 6, 1.15); }
       if (on === FOREST && h2 % 5 === 1) { const a = x + 0.15, b = y + 0.8; s.put('fern', fern, 'grass', a, G.heightAt(a, b), b, h2 % 6, 0.8 + (h2 % 7) / 14, undefined, toneOf('#ffffff', 0.8 + (h2 % 5) / 12)); }
       if ((on === HILL && h2 % 4 === 2) || (on === SAND && h2 % 9 === 2) || h2 % 41 === 3) { const a = x + 0.75, b = y + 0.25; s.put('pebble', pebble, 'flat', a, G.heightAt(a, b), b, h2 % 6, 0.8 + (h2 % 8) / 8, undefined, toneOf(on === SAND ? '#b8a27c' : '#8b857d')); }
     }
-    for (const m of w.markets) if (seen(m, 7)) {
+    for (const m of w.markets) if (!m.tower && seen(m, 7)) {
       const old = worn(m.look), g = G.heightAt(m.x, m.y) + 0.012, lit = m.look > 0.5; s.put(`paving ${old}`, paving(old), 'plain', m.x, g, m.y); s.put(`market ${old}`, market(old), 'solid', m.x, g, m.y);
       if (lit) D.lamps.push([m.x, m.y, 5.4, 1, 'ward'], [m.x - 1.9, m.y + 0.5, 2.2, 0.6], [m.x + 1.9, m.y + 0.5, 2.2, 0.6]);
       for (const [k, p] of Object.entries(SQUARE)) if (k !== 'market') { const x = m.x + p.x, y = m.y + p.y; s.put(`${k} ${old}`, hall(k, old), 'solid', x, g, y); if (lit) D.lamps.push([x, y + 1.0, 3.2, 0.9], ...(k === 'world' ? [[x, y, 4.2, 0.5]] : [])); }
@@ -161,7 +162,11 @@ export function raise(V) {
     for (const b of w.buildings) if (seen(b)) { const { kind, tone, side } = styleOf(b), old = worn(b.look), g = G.heightAt(b.x, b.y); s.put(`house ${kind} ${tone} ${side} ${old}`, house(kind, tone, side, old), 'solid', b.x, g + 0.05, b.y); if (b.look > 0.6) { const c = chimneyOf(b); D.smokes.push([b.x + c[0], g + c[1] + 0.15, b.y + c[2], b.id]); } if (b.look > 0.45) D.lamps.push([b.x, b.y + 0.95, 3.1, 0.9]); }
     D.piles = []; for (const o of w.settlers) for (const id in o.piles) if (seen(o.piles[id])) { const m = marketBy(w, +id), p = o.piles[id], value = treasure(o, m), n = Math.round(heapOf(value) * 12), rich = value >= 20000 ? 2 : value >= 5000 ? 1 : 0, cloth = tunicOf(o, o === me); D.piles.push({ s: o, m, p, value }); s.put(`pile ${n} ${rich} ${cloth}`, pile(n, rich, cloth), 'plain', p.x, G.heightAt(p.x, p.y) + 0.05, p.y, 0.2); if (value > 40) D.glints.push([p.x, G.heightAt(p.x, p.y) + 0.2 + heapOf(value), p.y, o.id * 31 + m.id, 1.6]); }
     for (const d of w.drops) if (seen(d)) { s.put('sack', sack, 'plain', d.x, G.standAt(d.x, d.y), d.y, d.x * 7); D.glints.push([d.x, G.standAt(d.x, d.y) + 0.4, d.y, Math.round(d.x * 9), 2]); }
-    for (const c of w.camps) if (seen(c, 5)) { const full = Object.keys(c.hoard).length > 0 || c.coins > 0; s.put(`den ${c.race} ${full}`, den(c.race, full), 'solid', c.x, G.heightAt(c.x, c.y + 0.6), c.y); D.lamps.push([c.x + HEARTH[0], c.y + HEARTH[1], 4.6, 1, GLOW[c.race]], [c.x, c.y - 0.4, 2.6, 0.7, GLOW[c.race]]); }
+    for (const c of w.towers) if (seen(c, 9)) {
+      const full = Object.keys(c.hoard).length > 0 || c.coins > 0, lord = c.master && settler(w, c.master), fire = c.race ? GLOW[c.race] : lord ? 'gold' : null, cloth = lord ? tunicOf(lord, lord === me) : colours[c.race] ?? null, kind = kindOfTower(c), y = c.y + TOWER_AT;
+      s.put(`tower ${kind} ${fire} ${cloth}`, spireOf(kind, fire, cloth), 'solid', c.x, G.heightAt(c.x, y), y); s.put(`yard ${c.race} ${full}`, c.race ? den(c.race, full) : yard(full), 'solid', c.x, G.heightAt(c.x, c.y + 0.6), c.y);
+      if (fire) D.lamps.push([c.x, y + 1.6, 3.6, 0.9, fire], [c.x, y, 7, 0.45, fire]); if (c.race) D.lamps.push([c.x + HEARTH[0], c.y + HEARTH[1], 4.6, 1, fire], [c.x, c.y - 0.4, 2.6, 0.7, fire]);
+    }
     for (const o of V.relics) if (seen(o, 3) && !o.round.some((i) => w.zone[i] || w.road[i])) { s.put(`relic ${o.k}`, relic(o.k), 'solid', o.x, G.heightAt(o.x, o.y), o.y, hash(o.round[0]) % 7 / 6 - 0.5); if (o.k === 'shrooms') D.lamps.push([o.x, o.y, 2.4, 0.8, 'ward']); }
     if (!V.wave) posts(s, V, seen); s.end();
   }
@@ -173,15 +178,15 @@ export function raise(V) {
     else if (k === 5) { if (left) { s.put('herbs', herbs, 'grass', x, g, y, h % 7, 0.7 + left / 12); D.herbs.push(i); } }
     else if (left) { const f = 0.72 + 0.32 * (left / NODES[k].amount), n = (h >> 7) % FORMS; s.put(`rock ${k} ${n}`, rock(k, n), 'plain', x + lean, g, y, h % 7, f, f, [tone, tone, tone]); if (k > 2) D.glints.push([x, g + 0.35, y, i, 1]); } else if (!w.zone[i] || h % 3 === 0) s.put('rubble', rubble, 'plain', x, g, y, h % 7);
   }
-  function posts(s, V, seen) { for (const e of V.edges) for (let n = 0; n < e.posts.length; n++) { const a = e.posts[n]; if (seen(a, 2) && (n || e.posts.length < 2 || Math.hypot(a.x - e.posts.at(-1).x, a.y - e.posts.at(-1).y) > 1)) { s.put(`ward ${n % 4}`, wardStone(n % 4), 'plain', a.x, land(a.x, a.y), a.y, n * 1.3, 0.95); D.lamps.push([a.x, a.y, 1.9, 0.9, 'ward']); } } }
+  function posts(s, V, seen) { for (const e of V.edges) for (let n = 0; n < e.posts.length; n++) { const a = e.posts[n]; if (seen(a, 2) && (n || e.posts.length < 2 || Math.hypot(a.x - e.posts.at(-1).x, a.y - e.posts.at(-1).y) > 1)) { s.put(`ward ${n % 4} ${e.wild}`, wardStone(n % 4, e.wild), 'plain', a.x, land(a.x, a.y), a.y, n * 1.3, 0.95); D.lamps.push([a.x, a.y, 1.9, 0.9, e.wild ? 'gold' : 'ward']); } } }
 
   // The border of a zone: a band of light on the ground, and a veil that rises from it.
   function ward(V, w) {
     const b = D.border, r = D.far * 1.7; b.begin();
-    for (const e of V.edges) { const p = e.now; for (let i = 1; i < p.length; i++) {
+    for (const e of V.edges) { const p = e.now, [glow, core] = e.wild ? EMBER : [WARD, '#e4fff8']; for (let i = 1; i < p.length; i++) {
       const a = p[i - 1], c = p[i]; if (Math.abs(a.x - V.x) > r || Math.abs(a.y - V.y) > r) continue; const l = Math.hypot(c.x - a.x, c.y - a.y) || 1, nx = -(c.y - a.y) / l, ny = (c.x - a.x) / l;
       const at = (o, k, up = 0.05) => [o.x + nx * k, land(o.x + nx * k, o.y + ny * k) + up, o.y + ny * k];
-      b.quad(at(a, -0.3), at(c, -0.3), at(c, 0), at(a, 0), WARD, 0, 0.34); b.quad(at(a, 0), at(c, 0), at(c, 0.3), at(a, 0.3), WARD, 0.34, 0); b.quad(at(a, -0.035), at(c, -0.035), at(c, 0.035), at(a, 0.035), '#e4fff8', 0.7); b.quad(at(a, 0), at(c, 0), at(c, 0, 0.75), at(a, 0, 0.75), WARD, 0.26, 0);
+      b.quad(at(a, -0.3), at(c, -0.3), at(c, 0), at(a, 0), glow, 0, 0.34); b.quad(at(a, 0), at(c, 0), at(c, 0.3), at(a, 0.3), glow, 0.34, 0); b.quad(at(a, -0.035), at(c, -0.035), at(c, 0.035), at(a, 0.035), core, 0.7); b.quad(at(a, 0), at(c, 0), at(c, 0, 0.75), at(a, 0, 0.75), glow, 0.26, 0);
     } } b.end();
   }
 
@@ -224,7 +229,7 @@ export function raise(V) {
     // Under you, and under what the action button would go for.
     const g = (x, y) => Math.max(G.standAt(x, y, false), SEA) + 0.045, e = V.seen.get(me.id); mark.ring(e.x, e.y, 0.5, 0.11, '#1b1418', 0.42, g); mark.ring(e.x, e.y, 0.5, 0.05, '#ffd97a', 0.95, g);
     if (ui.aim) { const o = ui.aim.mark ?? V.seen.get(ui.aim.at.id) ?? ui.aim.at, y = o.y, r = (ui.aim.wide ?? 0.56) * 1.15 + (CALM ? 0 : Math.sin(t * 4) * 0.03), more = { n: 16, dash: 1, run: CALM ? 0 : t * 0.4 }; mark.ring(o.x, y, r, 0.13, '#1b1418', 0.5, g, more); mark.ring(o.x, y, r, 0.07, '#ffb27a', 1, g, more); }
-    for (const m of w.markets) if (seen(m, 3)) { const lit = m.look > 0.5, y = G.heightAt(m.x, m.y) + (lit ? 1.75 + (CALM ? 0 : Math.sin(t * 1.2 + m.id) * 0.07) : 1.45); live.put('crystal', crystal, 'plain', m.x, y, m.y, CALM ? 0 : lit ? t * 0.5 : 0.4, lit ? 1 : 0.9, undefined, lit ? undefined : [0.3, 0.32, 0.36]); if (lit) motes.add(m.x, y, m.y, 2.6, '#6fe8d4', 0.34 + (CALM ? 0 : Math.sin(t * 1.4 + m.id) * 0.1), 1); if (lit && !CALM) for (let n = 0; n < 8; n++) { const a = (t * 0.2 + n / 8) % 1, q = n * 2.4 + a * 4; motes.add(m.x + Math.sin(q) * (0.7 - a * 0.3), y - 1.2 + a * 2.8, m.y + Math.cos(q) * (0.7 - a * 0.3), 0.09, '#d8fff4', Math.sin(a * 3.14) * 0.9, 1); } }
+    for (const m of w.markets) if (!m.tower && seen(m, 3)) { const lit = m.look > 0.5, y = G.heightAt(m.x, m.y) + (lit ? 1.75 + (CALM ? 0 : Math.sin(t * 1.2 + m.id) * 0.07) : 1.45); live.put('crystal', crystal, 'plain', m.x, y, m.y, CALM ? 0 : lit ? t * 0.5 : 0.4, lit ? 1 : 0.9, undefined, lit ? undefined : [0.3, 0.32, 0.36]); if (lit) motes.add(m.x, y, m.y, 2.6, '#6fe8d4', 0.34 + (CALM ? 0 : Math.sin(t * 1.4 + m.id) * 0.1), 1); if (lit && !CALM) for (let n = 0; n < 8; n++) { const a = (t * 0.2 + n / 8) % 1, q = n * 2.4 + a * 4; motes.add(m.x + Math.sin(q) * (0.7 - a * 0.3), y - 1.2 + a * 2.8, m.y + Math.cos(q) * (0.7 - a * 0.3), 0.09, '#d8fff4', Math.sin(a * 3.14) * 0.9, 1); } }
     for (const i of D.shoals) shoal(live, w, i, t);
     if (V.wave) { D.lamps = D.lamps.filter((l) => l[2] !== 1.9); posts(live, V, seen); }
   }
@@ -247,7 +252,7 @@ export function raise(V) {
   function inTheAir(V, w, t, S, seen) {
     const { motes: m, G } = D, k = CALM ? 0 : 1;
     if (k) for (const [x, y, z, id] of D.smokes) for (let n = 0; n < 6; n++) { const a = (t * 0.16 + n / 6 + (id % 10) / 10) % 1; m.add(x + Math.sin(t * 0.5 + id + a * 3) * 0.12 * a + a * 0.55, y + a * 1.5, z + a * 0.1, 0.2 + a * 0.62, '#cdc6c4', 0.36 * Math.min(1, a * 6) * (1 - a)); }
-    for (const c of w.camps) if (seen(c, 4)) {
+    for (const c of w.towers) if (c.race && seen(c, 4)) {
       const x = c.x + HEARTH[0], z = c.y + HEARTH[1], y = G.heightAt(c.x, c.y + 0.6) + 0.08, f = FIRE[GLOW[c.race]] ?? FIRE.gold;
       for (let n = 0; n < 15; n++) { const h = hash(c.id * 7 + n), a = k ? (t * (0.9 + (h % 5) / 10) + n / 15) % 1 : n / 15, r = 0.2 * (1 - a), q = h % 7; m.add(x + Math.cos(q) * r + Math.sin(t * 5 + n) * 0.03 * k, y + a * 0.85, z + Math.sin(q) * r, 0.42 * (1 - a * 0.75), f[a < 0.25 ? 0 : a < 0.6 ? 1 : 2], 0.75 * (1 - a), 1); }
       m.add(x, y + 0.3, z, 2.8, f[1], 0.16 + S.night * 0.14 + Math.sin(t * 9) * 0.02 * k, 1);

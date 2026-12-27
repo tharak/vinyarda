@@ -4,6 +4,7 @@ import { stone } from './land.js';
 
 const WOOD = '#6e4a30', TIMBER = '#3f2b20', PLASTER = '#d3bf95', ROCK = '#918a82', GOLD = '#d9a83c', RED = '#93231f';
 export const WARD = '#7ff0dc';   // the light of the stones that keep a city safe
+export const EMBER = ['#ff8a4a', '#ffe9c4'];   // and of those round a base, which only keep the beasts out
 const grey = (c, old) => mix(c, '#6f6d64', old * 0.8), part = (f) => rim(0.016, f);
 
 // ---- walls and roofs seen at an angle. A plane is given by its corners, and then everything on it
@@ -229,6 +230,39 @@ const HALLS = {
 const FRAME = { city: [2, 5.1, 4, 5.6], build: [1.7, 2.95, 3.2, 3.4], quests: [1.3, 2.2, 2.6, 2.6], world: [1.5, 5, 3, 5.5] }, FOOT = { city: [2, 0.5, 0, 0.1], build: [1.7, 0.45, 0, 0.1], quests: [1.15, 0.25, 0, 0.08], world: [1.05, 0.34, 0, 0.12] };
 export const hallOf = (k, m, px) => { const old = worn(m.look); return picture(`hall ${k} ${old}`, px, FRAME[k], (g) => HALLS[k](g, dice(k.length * 9), old), { foot: FOOT[k] }); };
 
+// ---- the towers that stand spread over the land. Each kind has a crown of its own, and whoever holds one lights it and
+// hangs out their colours. `fire` is the light of those who live there, or null while it stands empty.
+const LIGHT = { fell: ['#e9ffb8', '#b6f04e', '#4f9a34'], gold: ['#fff0b0', '#ffc04d', '#d9761f'], cold: ['#f0fff8', '#7fe8d8', '#2f8c98'] };
+const CROWNS = {
+  spire(g, r, s, lit) { tower(g, r, pale(s, 0.05), 0, -3.35, 0.5, 0.62, 0, 5); for (const x of [-0.24, 0.02, 0.27]) { poly(g, INK, x - 0.075, -3.42, x - 0.075, -3.78, x, -3.88, x + 0.075, -3.78, x + 0.075, -3.42); if (lit) poly(g, lit[1], x - 0.05, -3.45, x - 0.05, -3.77, x, -3.84, x + 0.05, -3.77, x + 0.05, -3.45); } spire(g, r, '#454f70', 0, -3.95, 0.72, 1.5, 0); },
+  beacon(g, r, s, lit) {
+    for (const x of [-0.56, 0.56]) part(() => box(g, s, x - 0.07, -4.35, 0.14, 1.1)); part(() => curve(g, '#3b3640', -0.46, -3.62, 0, -3.66, 0.46, -3.62, 0.3, -3.3, 0, -3.26, -0.3, -3.3, -0.46, -3.62));
+    if (lit) { curve(g, lit[2], -0.4, -3.6, -0.44, -4.0, -0.2, -4.12, -0.12, -4.34, 0.08, -4.1, 0.42, -4.02, 0.4, -3.6); curve(g, lit[1], -0.28, -3.6, -0.28, -3.88, -0.1, -3.96, -0.02, -4.16, 0.1, -3.94, 0.28, -3.86, 0.28, -3.6); curve(g, lit[0], -0.13, -3.6, -0.13, -3.78, 0, -3.92, 0.13, -3.78, 0.13, -3.6); } else ell(g, 0, -3.62, 0.36, 0.07, '#17131a');
+    spire(g, r, '#7a3b30', 0, -4.3, 0.76, 0.82, 0);
+  },
+  broken(g, r, s, lit) {
+    part(() => poly(g, s, -0.62, -3.3, -0.64, -4.35, -0.5, -4.62, -0.36, -4.3, -0.26, -4.42, -0.12, -3.95, 0.05, -3.9, 0.12, -3.62, 0.34, -3.66, 0.42, -3.42, 0.62, -3.3)); poly(g, dark(s, 0.3), -0.3, -3.34, -0.26, -4.4, -0.12, -3.95, 0.05, -3.9, 0.12, -3.62, 0.34, -3.66, 0.42, -3.42, 0.5, -3.34); for (let n = 0; n < 9; n++) line(g, '#120d1866', 0.02, -0.58 + r(0.4), -4.2 + n * 0.1, -0.42 + r(0.4), -4.2 + n * 0.1);
+    if (lit) { ell(g, 0.14, -3.44, 0.24, 0.12, lit[2]); ell(g, 0.14, -3.46, 0.15, 0.08, lit[1]); ell(g, 0.14, -3.47, 0.07, 0.04, lit[0]); } for (const [x, y, k] of [[1.2, 0.02, 1.2], [1.42, -0.16, 0.8], [-1.3, 0, 0.9]]) part(() => poly(g, pale(s, 0.08), x - 0.17 * k, y + 0.1, x - 0.11 * k, y - 0.11 * k, x + 0.06 * k, y - 0.14 * k, x + 0.17 * k, y + 0.08));
+  },
+  horned(g, r, s, lit) {
+    const c = dark(s, 0.1), prong = (x, lean) => part(() => curve(g, c, x - 0.11, -3.3, x - 0.11 + lean * 1.5, -4.1, x + lean * 0.4, -4.7, x - lean, -5.15, x + lean * 1.2, -4.6, x + 0.12 + lean * 1.4, -4.1, x + 0.11, -3.3)); prong(-0.3, -0.06); prong(0.3, 0.06);
+    if (lit) { ell(g, 0, -4.05, 0.3, 0.38, `${lit[1]}55`); ell(g, 0, -4.05, 0.21, 0.29, INK); ell(g, 0, -4.05, 0.18, 0.26, lit[2]); ell(g, -0.02, -4.07, 0.12, 0.18, lit[1]); ell(g, -0.04, -4.11, 0.05, 0.08, lit[0]); } else { ell(g, 0, -3.75, 0.2, 0.26, INK); ell(g, -0.03, -3.78, 0.13, 0.18, '#37313f'); }
+    prong(-0.62, -0.22); prong(0.62, 0.22); prong(0, 0);
+  },
+};
+const ROCKS = { spire: '#87828c', beacon: '#8f877a', broken: '#7f7a80', horned: '#67616f' };
+export const spireOf = (kind, fire, cloth, px) => picture(`tower ${kind} ${fire} ${cloth}`, px, [1.7, 5.8, 3.4, 6.2], (g) => {
+  const r = dice(kind.length * 13 + 2), s = ROCKS[kind], lit = LIGHT[fire] ?? null, a = kind === 'spire' ? 0.62 : 0.7;
+  tower(g, r, dark(s, 0.12), 0, 0.1, a + 0.4, 0.3, 0, 2); tower(g, r, s, 0, -0.12, a + 0.14, 1.55, 0); tower(g, r, pale(s, 0.08), 0, -1.6, a + 0.12, 0.14, 0, 1); tower(g, r, s, 0, -1.7, a, 1.4, 0);
+  for (const [x, w] of [[-0.86, 0.3], [0.6, 0.3]]) part(() => poly(g, dark(s, 0.16), x - 0.02, 0.14, x + (x < 0 ? 0.16 : 0.02), -1.1, x + w - (x < 0 ? 0 : 0.14), -1.1, x + w, 0.16));
+  tower(g, r, dark(s, 0.1), 0, -2.95, a + 0.22, 0.34, 0, 3); for (let n = 0; n < 9; n++) line(g, INK, 0.045, -a - 0.12 + n * (a + 0.12) / 4, -2.9, -a + n * a / 4, -2.72);
+  CROWNS[kind](g, r, s, lit); if (kind !== 'broken') teeth(g, r, s, -a - 0.24, a + 0.24, -3.22, 0.22, 0, 6);
+  for (let n = 0; n < 3; n++) part(() => box(g, pale(s, 0.05 + n * 0.07), -0.5 + n * 0.07, 0.2 - n * 0.07, 1 - n * 0.14, 0.08));
+  door(g, plane([-0.26, -1.02], [0.26, -1.02], [0.26, 0.08], [-0.26, 0.08]), 0.1, 0.8, 0.98, 1, '#2a1f22'); if (lit) curve(g, `${lit[1]}aa`, -0.18, 0.06, -0.18, -0.35, 0, -0.5, 0.18, -0.35, 0.18, 0.06);
+  for (const [x, y] of [[0.1, -1.32], [-0.22, -2.0], [0.24, -2.45]]) { poly(g, INK, x - 0.07, y + 0.14, x - 0.07, y - 0.16, x, y - 0.24, x + 0.07, y - 0.16, x + 0.07, y + 0.14); if (lit) poly(g, lit[1], x - 0.042, y + 0.12, x - 0.042, y - 0.15, x, y - 0.2, x + 0.042, y - 0.15, x + 0.042, y + 0.12); }
+  if (cloth) for (const x of [-0.44, 0.44]) banner(g, x, -2.62, 0.28, 0.95, cloth, 'star', 0); else { ivy(g, r, -0.5, -0.55, 0.32, 0.75, 120); ivy(g, r, 0.55, -0.25, 0.3, 0.45, 70); }
+}, { foot: [1.25, 0.4, 0, 0.12] });
+
 // ---- a treasure: the more it is worth, the bigger the hoard, on a cloth of its owner's colour.
 const heap = (value) => (value < 1 ? 0 : Math.min(1, (value / 60000) ** 0.3));
 const gem = (g, c, u, v, k = 1) => { part(() => poly(g, c, u - 0.075 * k, v - 0.01, u - 0.04 * k, v - 0.075 * k, u + 0.04 * k, v - 0.075 * k, u + 0.075 * k, v - 0.01, u, v + 0.09 * k)); poly(g, pale(c, 0.6), u - 0.075 * k, v - 0.01, u - 0.04 * k, v - 0.075 * k, u, v - 0.01); poly(g, dark(c, 0.35), u + 0.02 * k, v - 0.01, u + 0.075 * k, v - 0.01, u, v + 0.09 * k); };
@@ -291,11 +325,11 @@ export function smoke(g, x, y, t, id = 0, k = 1) {
 }
 
 // ---- the edge of a zone: old stones, each with a rune that burns while the city is alive.
-export const wardOf = (n, px) => picture(`ward ${n % 5}`, px, [0.4, 1.2, 0.8, 1.45], (g) => {
+export const wardOf = (n, px, wild = false) => picture(`ward ${n % 5} ${wild}`, px, [0.4, 1.2, 0.8, 1.45], (g) => {
   const r = dice(n % 5 + 40), h = 0.78 + (n % 5) * 0.06, k = r(0.06, -0.06), top = [[-0.15 + k, -h + 0.08], [0.02 + k, -h - 0.04], [0.15 + k, -h + 0.05]];
   part(() => poly(g, '#7d7982', -0.21, 0.04, -0.2, -0.3, ...top.flat(), 0.19, -0.28, 0.22, 0.05, 0, 0.1)); poly(g, '#98939a', -0.21, 0.04, -0.2, -0.3, ...top[0], ...top[1], 0.02, 0.09); poly(g, '#5f5b68', ...top[1], ...top[2], 0.19, -0.28, 0.22, 0.05, 0.02, 0.09);
   for (let j = 0; j < 7; j++) ell(g, r(0.17, -0.17), -r(h * 0.9, 0.05), r(0.05, 0.02), 0.016, j % 2 ? '#2a243455' : '#5f704088', r(3)); for (let j = 0; j < 14; j++) ell(g, r(0.24, -0.24), 0.05 + r(0.03, -0.03), 0.045, 0.026, ['#4a6530', '#66823d', '#33491f'][j % 3], r(3));
-  g.save(); rune(g, -0.01 + k * 0.5, -h * 0.52, 1.25, n % 5 + 21, '#0d2f38', 0.075); rune(g, -0.01 + k * 0.5, -h * 0.52, 1.25, n % 5 + 21, WARD, 0.036); g.restore();
+  g.save(); rune(g, -0.01 + k * 0.5, -h * 0.52, 1.25, n % 5 + 21, wild ? '#3a1408' : '#0d2f38', 0.075); rune(g, -0.01 + k * 0.5, -h * 0.52, 1.25, n % 5 + 21, wild ? EMBER[0] : WARD, 0.036); g.restore();
 }, { foot: [0.34, 0.12, 0, 0.04] });
 export const runeAt = (n) => [-0.78 / 2 - (n % 5) * 0.03, 1.25, n % 5 + 21];
 

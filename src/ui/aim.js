@@ -1,26 +1,26 @@
 // What the buttons by your thumb do: the closest thing, and whatever else makes sense where you stand.
-import { NODES, RAW, RECIPES, ITEMS, SQUARE, SLOTS, BUILDINGS, CHESTS, RACES, AT_PEACE, FRIENDS, GIFT_RANGE, HP, baseOf } from '../sim/data.js';
+import { NODES, RAW, RECIPES, ITEMS, SQUARE, SLOTS, BUILDINGS, CHESTS, RACES, AT_PEACE, FRIENDS, GIFT_RANGE, HP, ESCORT, baseOf } from '../sim/data.js';
 import { dist, findNode, goalOf } from '../sim/world.js';
-import { bond } from '../sim/lairs.js';
-import { marketNear, cityAt, power, safe, settler, holding, isHot, load, room, chestLevel, chestLoad, chestRoom, cannotUpgrade, canQueue, gainChance } from '../sim/sim.js';
+import { band, baseAt, bond, cannotClaim, towerOf } from '../sim/towers.js';
+import { marketNear, cityAt, doorOf, stock, power, canFight, settler, holding, isHot, load, room, chestLevel, chestLoad, chestRoom, cannotUpgrade, canQueue, gainChance } from '../sim/sim.js';
 
 const VERB = { wood: 'Chop', herb: 'Pick', trout: 'Fish', pike: 'Fish' };
 const TOOL = { axe: 'copper_axe', pick: 'copper_pick', knife: 'copper_knife', weapon: 'copper_sword', rod: 'rod' };   // the picture of a crude one
 const PLACE = { market: ['Trade', 'coins'], quests: ['Quests', 'scroll'], build: ['Build', 'house'], city: ['City', 'castle'], world: ['Map', 'map'] };
 
-// Returns null or { verb, icon, at, d } with one of send (a command), visit, pile or pick. The icon is the thing you
+// Returns null or { verb, icon, at, d } with one of send (a command), visit, home, pile or pick. The icon is the thing you
 // would use for it, `tool` its slot and `badge` what you would use it on. `off` means that you lack the tool or the skill, and `send` will say so.
 // `at` is the thing itself, or the spot to stand on. `mark` and `wide` say where to draw a ring instead.
 export function closest(w, me) {
   const using = (tool) => ({ tool, icon: baseOf(me.eq[tool]) ?? TOOL[tool] });
   // Whoever is hurting you comes before anything else.
   const foe = me.foe && w.t - me.foe.t < 6 && (me.foe.prey ? w.animals.find((a) => a.id === me.foe.id && !a.dead) : settler(w, me.foe.id));
-  if (foe && dist(foe, me) < 8 && (me.foe.prey || !(safe(w, me) || safe(w, foe)))) return { verb: 'Fight', ...using('weapon'), badge: me.foe.prey ? foe.k : 'person', foe: true, at: foe, d: 0, send: [me.foe.prey ? 'hunt' : 'attack', { id: foe.id }] };
+  if (foe && dist(foe, me) < 8 && (me.foe.prey || canFight(w, me, foe))) return { verb: 'Fight', ...using('weapon'), badge: me.foe.prey ? foe.k : 'person', foe: true, at: foe, d: 0, send: [me.foe.prey ? 'hunt' : 'attack', { id: foe.id }] };
 
   const all = [], add = (at, within, verb, icon, what, near = 0) => { const d = Math.max(0, dist(at, me) - near); if (d < within) all.push({ verb, icon, at, d, ...what }); };
   for (const o of w.drops) add(o, 5, 'Pick up', 'sack', { send: ['loot', { id: o.id }] });
   for (const a of w.animals) {
-    const c = a.camp && w.camps.find((o) => o.id === a.camp);
+    const c = a.camp && w.towers.find((o) => o.id === a.camp);
     if (c && !a.dead && bond(c, me) >= AT_PEACE) continue;   // no blows for friends
     add(a, 5, a.dead ? 'Skin' : c ? 'Fight' : 'Hunt', '', { ...using(a.dead ? 'knife' : 'weapon'), badge: a.k, send: ['hunt', { id: a.id }] });
   }
@@ -28,10 +28,11 @@ export function closest(w, me) {
     const id = NODES[k].gives, r = RAW[id], n = findNode(w, me.x, me.y, k, 5);
     if (n) add({ x: n.x, y: n.y }, 5, VERB[id] ?? 'Mine', id, { ...(r.tool ? { ...using(r.tool), badge: id } : {}), send: ['gather', { i: n.i }], off: me.skills[r.prof] < r.req || (!!r.tool && !power(me, r.tool)) });
   }
-  for (const c of w.camps) add(c, 3.5, 'Lair', 'skull', { pick: { k: 'lair', id: c.id }, wide: 1.4 }, 0.8);
+  for (const c of w.towers) add(c, 3.5, 'Tower', 'tower', { pick: { k: 'lair', id: c.id }, wide: 1.4 }, 0.8);
   for (const s of w.settlers) for (const [m, p] of Object.entries(s.piles)) add(p, s === me ? 3 : 2, s === me ? 'Treasure' : 'Look', 'chest', { pile: [s, +m], wide: 0.75, badge: s === me ? null : 'eye' }, 0.4);
-  const m = marketNear(w, me);
-  if (m) for (const [k, o] of Object.entries(SQUARE)) add({ x: m.x + o.at[0], y: m.y + o.at[1] }, 2.6, ...PLACE[k], { visit: [m, k], mark: { x: m.x + o.x, y: m.y + o.y + (k === 'market' ? 0.3 : 0) }, wide: { city: 1.6, market: 1.5 }[k] ?? 1.1 }, 0.4);
+  const m = marketNear(w, me), door = doorOf(w, me);
+  for (const b of w.buildings) if (b.owner === me.id && b.market === door) add({ x: b.x, y: b.y + 1.1 }, 2.4, 'Home', 'house', { home: true, mark: { x: b.x, y: b.y + 0.2 }, wide: 1.2 }, 0.4);
+  if (m && !m.tower) for (const [k, o] of Object.entries(SQUARE)) add({ x: m.x + o.at[0], y: m.y + o.at[1] }, 2.6, ...PLACE[k], { visit: [m, k], mark: { x: m.x + o.x, y: m.y + o.y + (k === 'market' ? 0.3 : 0) }, wide: { city: 1.6, market: 1.5 }[k] ?? 1.1 }, 0.4);
   const first = all.sort((a, b) => !!a.off - !!b.off || a.d - b.d)[0] ?? null;
   // At the notice board, what you can hand in comes before reading it.
   const q = first?.visit?.[1] === 'quests' && due(w, me, m)[0];
@@ -68,8 +69,16 @@ export function handy(w, me, first, most = 3) {
     if (gift) { const n = Math.min(10, me.inv[gift], Math.ceil(lacks(ITEMS[gift].supply) / ITEMS[gift].value)); add('Give', gift, { send: ['give', { id: gift, n }] }, n); }
   }
   if (stow && !mine && load(me) * 2 > room(me)) add('Put in', 'satchel', stow, load(me));
-  // A lair that is close takes gifts. Finery pleases them, and nobody needs it. The dead want nothing.
-  const camp = w.camps.find((c) => RACES[c.race].cost && (dist(c, me) <= GIFT_RANGE || w.animals.some((a) => a.camp === c.id && !a.dead && dist(a, me) < 5)));
+  // A tower that would be yours for the asking, folk of your own to take along, or a house for a tower that has none.
+  const own = towerOf(w, me), by = w.towers.find((c) => dist(c, me) <= GIFT_RANGE);
+  if (by && !own && (by.race || Object.keys(by.hoard).length || me.out) && !cannotClaim(w, by, me)) add('Claim', 'tower', { send: ['claim', { id: by.id }] });
+  if (own && by === own) {
+    const all = band(w, own), along = all.filter((a) => a.job === 'follow').length;
+    if (!baseAt(w, own) && Object.entries(BUILDINGS.house.in).every(([id, n]) => stock(me, null, id) >= n)) add('Build', 'house', { place: 'house' });
+    if (along < Math.ceil(all.length * ESCORT) && all.some((a) => a.job === 'guard' && dist(a, me) < 16)) add('Call', own.race, { send: ['call', { on: true }] });
+  }
+  // Those who hold a tower take gifts. Finery pleases them, and nobody needs it. The dead want nothing.
+  const camp = w.towers.find((c) => c.race && c !== own && RACES[c.race].cost && (dist(c, me) <= GIFT_RANGE || w.animals.some((a) => a.camp === c.id && !a.dead && dist(a, me) < 5)));
   const gift = camp && bond(camp, me) < FRIENDS && bag.sort((a, b) => (ITEMS[b].slot === 'vanity') - (ITEMS[a].slot === 'vanity') || me.inv[b] - me.inv[a])[0];
   if (gift) { const n = Math.min(5, me.inv[gift]); add('Offer', gift, { send: ['offer', { camp: camp.id, id: gift, n }] }, n); }
 
