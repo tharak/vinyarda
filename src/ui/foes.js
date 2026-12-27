@@ -147,8 +147,9 @@ const FOLK = {
 const ROOM = { kobold: [0.95, 1.6, 1.9, 1.75], skeleton: [1.1, 2.15, 2.3, 2.35], orc: [1.35, 2.6, 2.8, 2.8], troll: [2.2, 4, 4.4, 4.3], dragon: [2.8, 3.25, 5.9, 3.6] };
 const STANDS = { kobold: 0.34, skeleton: 0.36, orc: 0.5, troll: 0.8, dragon: 1.5 };
 export const TALL = { deer: 1.95, boar: 1.25, wolf: 1.35, bear: 1.55, warg: 1.75, goblin: 1.35, kobold: 1.3, skeleton: 1.55, orc: 1.85, troll: 2.3, dragon: 2.9 };
+export const toils = (a) => a.job === 'farm' && a.t > 0;   // at a tree or a rock, for the larder
 export function folkOf(a, run, beat, angle, strike, turn, px) {
-  return picture(`${a.k} ${run} ${!!a.sack} ${a.k === 'dragon' ? 0 : a.id % 12} ${a.hat} ${!!a.dead} ${beat} ${a.foe ? strike : ''}`, px, ROOM[a.k], (g) => {
+  return picture(`${a.k} ${run} ${!!a.sack} ${a.k === 'dragon' ? 0 : a.id % 12} ${a.hat} ${!!a.dead} ${beat} ${a.foe || toils(a) ? strike : ''} ${!!a.foe}`, px, ROOM[a.k], (g) => {
     if (a.dead) { if (a.k === 'dragon') g.scale(1, 0.62); else { g.translate(0.95, -0.3); g.rotate(-1.5); g.scale(0.92, 0.92); } }
     FOLK[a.k](g, a, a.dead ? 0 : Math.sin(angle) * (run ? 1 : 0.25), a.dead ? null : turn, angle);
   }, { foot: a.dead ? [STANDS[a.k] * 1.4, 0.2] : [STANDS[a.k], Math.min(0.28, STANDS[a.k] * 0.3)] });

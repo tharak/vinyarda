@@ -4,7 +4,7 @@
 // main.js shows them to whoever holds a finger or the mouse on it.
 import * as D from '../sim/data.js';
 import { dist, goalOf, marketOf, ruined } from '../sim/world.js';
-import { awe, band, baseAt, bond, cannotClaim, escort, fearOf, greedOf, priceOf, towerOf } from '../sim/towers.js';
+import { awe, band, baseAt, bond, cannotClaim, cannotRecruit, cowed, eats, escort, fearOf, fondness, greedOf, hungry, larder, priceOf, towerOf } from '../sim/towers.js';
 import * as S from '../sim/sim.js';
 import { craftPage } from './tree.js';
 import { icon, sign } from './icons.js';
@@ -25,13 +25,13 @@ export function subOf(me, ui) { const t = tabsOf(me, ui); return t && (t[ui.sub?
 // What a page is called, the sign that stands for it, and whether its name is worth showing.
 export function title(w, me, ui) {
   const m = S.marketNear(w, me), at = (m?.tower && m) || (marketOf(w, me.x, me.y) ?? S.marketNear(w, me, 999)), other = ui.tab === 'pile' && ui.look !== me.id && S.settler(w, ui.look);
-  return { me: { text: 'You' }, world: { text: 'The world' }, craft: ITEMS[ui.item] ? { text: ITEMS[ui.item].name, sign: 'anvil', named: true, about: `${use(ui.item)}${fact('coins', num(ITEMS[ui.item].value), 'Worth')}` } : { text: 'Craft', sign: 'anvil', named: true }, menu: { text: 'Menu', sign: 'ask', named: true }, market: { text: `${m?.name} market` }, city: { text: at?.name, sign: ruined(at) ? 'ruin' : placeOf(w, at), named: true }, home: { text: m?.tower ? `Your ${S.towerAt(w, m).level === D.STAGE.castle ? 'castle' : 'tower'}` : 'Your house', sign: m?.tower ? placeOf(w, m) : 'house', named: true, about: m ? `<b>${m.name}</b>` : '' }, ...(buildsAt(w, me) ? { build: { text: towerOf(w, me).name, sign: `stage${towerOf(w, me).level}`, named: true } } : {}), pile: other ? { text: other.name, sign: 'chest', named: true } : { text: 'Your treasure' } }[ui.tab] ?? { text: D.SQUARE[ui.tab].name, sign: D.SQUARE[ui.tab].sign, named: true };
+  return { me: { text: 'You' }, world: { text: 'The world' }, craft: ITEMS[ui.item] ? { text: ITEMS[ui.item].name, sign: 'anvil', named: true, about: `${use(ui.item)}${fact('coins', num(ITEMS[ui.item].value), 'Worth')}` } : { text: 'Craft', sign: 'anvil', named: true }, menu: { text: 'Menu', sign: 'ask', named: true }, market: { text: `${m?.name} market` }, city: { text: at?.tower ? 'Monsters' : at?.name, sign: ruined(at) ? 'ruin' : at.tower ? 'kobold_glad' : placeOf(w, at), named: true }, home: { text: m?.tower ? `Your ${S.towerAt(w, m).level === D.STAGE.castle ? 'castle' : 'tower'}` : 'Your house', sign: m?.tower ? placeOf(w, m) : 'house', named: true, about: m ? `<b>${m.name}</b>` : '' }, ...(buildsAt(w, me) ? { build: { text: towerOf(w, me).name, sign: `stage${towerOf(w, me).level}`, named: true } } : {}), pile: other ? { text: other.name, sign: 'chest', named: true } : { text: 'Your treasure' } }[ui.tab] ?? { text: D.SQUARE[ui.tab].name, sign: D.SQUARE[ui.tab].sign, named: true };
 }
 
 const placeOf = (w, m) => (m.tower ? `stage${S.towerAt(w, m).level}` : 'castle');
 // Whether you stand by a tower of yours, so that building means building on to that.
 export const buildsAt = (w, me) => { const c = towerOf(w, me); return !!c && dist(c, me) <= D.GIFT_RANGE; };
-const STAND = ['ask', 'heart chest', 'coins scroll', 'people people', 'shield', `chest:${D.CHESTS.at(-1).room}`, 'swords ban'];   // what each stage is good for
+const STAND = ['ask', 'heart chest', 'coins scroll', 'people person', 'shield', `chest:${D.CHESTS.at(-1).room}`, 'swords ban'];   // what each stage is good for
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const num = (n) => (n >= 10000 ? `${+(n / 1000).toFixed(n >= 100000 ? 0 : 1)}k` : (Math.round(n * 10) / 10).toLocaleString('en', { maximumFractionDigits: n < 100 ? 1 : 0 }));
 const coin = (n) => `<b class="coin">${num(n)}</b>`;
@@ -76,7 +76,7 @@ const STEPS = [
   ['Build a house at the builder’s yard, from planks, stone blocks and leather. All that a city is for, you can then do at your own door', () => 'plank block leather arrow house', (w, s) => w.buildings.some((b) => b.owner === s.id && b.k === 'house')],
 ];
 // For an outcast only one thing comes next.
-const EXILE = [['No city has a place for you now, and anyone may strike you. Find a tower and make it yours: frighten those who hold it, pay them, or walk into an empty one', () => 'castle ban arrow tower'], ['The tower is yours, but it is a ruin. Build it up again before the day is over, and you have a home', () => 'stage0 arrow stage1'], ['Build a market on to your tower, and you can trade here and ask for things', () => 'stage1 arrow stage2']];
+const EXILE = [['No city has a place for you now, and anyone may strike you. Find a tower and make it yours: frighten those who hold it, pay them, or walk into an empty one', () => 'castle ban arrow tower'], ['The tower is yours, but it is a ruin. Build it up again, and you have a home', () => 'stage0 arrow stage1'], ['Build a market on to your tower, and you can trade here and ask for things', () => 'stage1 arrow stage2']];
 export function nextStep(w, me) { const c = towerOf(w, me), s = me.out ? (!c ? EXILE[0] : EXILE[c.level + 1] ?? null) : STEPS.find(([, , done]) => !done(w, me)); return s ? { text: s[0], html: spoken(s[0], s[1](w, me)) } : null; }
 
 const PAGES = {
@@ -180,7 +180,7 @@ const PAGES = {
   home(w, me) {
     const m = S.marketNear(w, me), c = m.tower && w.towers.find((o) => o.id === m.tower), into = (face, word, n, what, label) => `<button class="cell" ${what} aria-label="${esc(label)}">${art(face, 44)}<span class="name">${word}</span>${n ? `<i>${n}</i>` : ''}</button>`;
     const asks = w.quests.filter((q) => q.m === m.id && q.by !== me.id && S.holding(me, m, q.item)).length;
-    return `<div class="slots doors">${into('chest', 'Treasure', '', 'data-mine', 'Your treasure')}${S.trades(w, m) ? `${into('coins', 'Trade', '', 'data-open="market"', `The market of ${m.name}`)}${into('scroll', 'Quests', asks, 'data-open="quests"', 'What others ask for, and what you want')}` : ''}${into('hammer', 'Build', '', 'data-open="build"', c ? 'Build your tower up further' : 'Build')}${into(c ? 'ring' : 'castle', c ? 'Supplies' : 'City', '', 'data-open="city"', c ? 'What keeps your tower going, and makes its zone grow' : m.name)}${into('map', 'Map', '', 'data-open="world"', 'The world')}</div>
+    return `<div class="slots doors">${into('chest', 'Treasure', '', 'data-mine', 'Your treasure')}${S.trades(w, m) ? `${into('coins', 'Trade', '', 'data-open="market"', `The market of ${m.name}`)}${into('scroll', 'Quests', asks, 'data-open="quests"', 'What others ask for, and what you want')}` : ''}${into('hammer', 'Build', '', 'data-open="build"', c ? 'Build your tower up further' : 'Build')}${into(c ? 'kobold_glad' : 'castle', c ? 'Monsters' : 'City', '', 'data-open="city"', c ? 'Who serves you here, and what they live on' : m.name)}${into('map', 'Map', '', 'data-open="world"', 'The world')}</div>
     ${c ? `${company(w, me, c)}${me.home === m.id ? '' : `<div class="acts">${moveIn}</div>`}` : `<div class="acts end">${does('house', 'Take down', '', 'Take your house down. You get back all it was built from, and your treasure stays where it is', 'strike', {}, 'steal')}</div>`}`;
   },
 
@@ -191,13 +191,15 @@ const PAGES = {
     ${road(w, me)}`;
   },
 
-  // What the city has, and what it still needs before its zone grows.
-  city(w, me) {
-    const m = [S.marketNear(w, me)].find((o) => o?.tower) ?? marketOf(w, me.x, me.y) ?? S.marketNear(w, me, 999), c = m.tower && w.towers.find((o) => o.id === m.tower), top = c ? [] : S.board(w, m), near = S.marketNear(w, me) === m, goal = goalOf(m), dead = ruined(m);
+  // What the city has, and what it still needs before its zone grows. At a tower, who serves there.
+  city(w, me, ui) {
+    const m = [S.marketNear(w, me)].find((o) => o?.tower) ?? marketOf(w, me.x, me.y) ?? S.marketNear(w, me, 999);
+    if (m.tower) return lodgers(w, me, ui, S.towerAt(w, m));
+    const top = S.board(w, m), near = S.marketNear(w, me) === m, goal = goalOf(m), dead = ruined(m);
     const folk = w.settlers.filter((s) => s.home === m.id && !s.out).length, built = w.buildings.filter((b) => b.market === m.id), lost = built.filter((b) => b.look < 0.55).length;
-    return `<div class="grows" role="img" aria-label="${dead ? (c ? 'Its supplies have run out. Fill all four, or before long it is no longer yours' : 'A ruin has no zone, and protects nobody. Fill all four and it lives again') : c ? `No beast comes within ${m.reach} tiles, but settlers can fight here. Once all four are full that grows to ${m.reach + D.RING}. The larger it is, the harder it is to take the tower from you` : `The zone reaches ${m.reach} tiles. Once all four are full it grows to ${m.reach + D.RING}`}">${sign(dead ? (c ? 'stage0' : 'ruin') : 'ring', 44)}<b>${m.reach}</b>${sign('arrow', 24)}${sign('ring', 56)}<b>${dead ? D.REACH_BASE : m.reach + D.RING}</b></div>
+    return `<div class="grows" role="img" aria-label="${dead ? 'A ruin has no zone, and protects nobody. Fill all four and it lives again' : `The zone reaches ${m.reach} tiles. Once all four are full it grows to ${m.reach + D.RING}`}">${sign(dead ? 'ruin' : 'ring', 44)}<b>${m.reach}</b>${sign('arrow', 24)}${sign('ring', 56)}<b>${dead ? D.REACH_BASE : m.reach + D.RING}</b></div>
     <ul class="supplies">${Object.entries(SUPPLIES).map(([k, s]) => { const f = m.supplies[k] / goal; return `<li>${bar(f, `${art(SUPPLY_SIGN[k], 24)}<b>${s.name}</b>`, `${num(Math.min(m.supplies[k], goal))}/${num(goal)}`, f >= 1 ? 'gold' : '', `${s.name}. Upkeep uses up 63% a day`)}<span role="img" aria-label="Counts as ${s.name.toLowerCase()}, among other things">${s.raw.map((id) => art(id, 20)).join('')}</span></li>`; }).join('')}</ul>
-    ${c ? `${company(w, me, c)}${c.master === me.id && c.level && me.home !== m.id ? `<div class="acts">${moveIn}</div>` : ''}` : `<p class="facts">${fact('people', folk, 'Settlers who live here')}${fact('house', built.length, 'Houses built here')}${lost ? fact('ruin', lost, 'Abandoned houses', 'hot') : ''}<span class="grow"></span>${me.home === m.id ? fact('heart', '', dead ? 'This is your home. While it is a ruin, you wake in the nearest living city instead' : 'This is your home. You wake here if you die') : btn(`${art('heart', 21)}<span>Live here</span>`, 'Make this my home', 'settle', {}, '', !near)}</p>`}
+    <p class="facts">${fact('people', folk, 'Settlers who live here')}${fact('house', built.length, 'Houses built here')}${lost ? fact('ruin', lost, 'Abandoned houses', 'hot') : ''}<span class="grow"></span>${me.home === m.id ? fact('heart', '', dead ? 'This is your home. While it is a ruin, you wake in the nearest living city instead' : 'This is your home. You wake here if you die') : btn(`${art('heart', 21)}<span>Live here</span>`, 'Make this my home', 'settle', {}, '', !near)}</p>
     ${top.length ? `<ol class="crafts one">${top.slice(0, 8).map((o, i) => `<li>${bar(o.v / top[0].v, `${i + 1}. ${esc(o.name)}`, num(o.v), o.id === me.id ? 'gold' : '')}</li>`).join('')}</ol>` : ''}`;
   },
 
@@ -298,7 +300,7 @@ export function placing(w, me, p) {
 
 // How those who hold a tower feel about you, how much they fear you, and small gifts of what you carry to change that.
 const feeling = (b) => (b >= D.FRIENDS ? 'They call you a friend.' : b >= D.AT_PEACE ? 'They start no fights with you.' : b > 0.05 ? 'They have begun to like you.' : b > -0.05 ? 'They do not know you.' : b > -0.5 ? 'They bear you a grudge.' : 'They hate you.');
-const mood = (c, me, b = bond(c, me)) => (!D.RACES[c.race].cost ? spoken('The dead want nothing, and nothing frightens them', `${c.race}_mad heart ban`) : `<span class="mood" role="img" aria-label="${feeling(b)}">${sign(`${c.race}${b >= D.AT_PEACE ? '_glad' : b > -0.05 ? '' : '_mad'}`, 26)}<span class="bar ${b < 0 ? 'red' : ''}"><i style="width:${Math.round(Math.abs(b) * 100)}%"></i><span>${sign(b < 0 ? 'swords' : 'heart', 16)}</span></span></span>`);
+const mood = (c, me, k = c.race, b = bond(c, me)) => (!D.RACES[k].cost ? spoken('The dead want nothing, and nothing frightens them', `${k}_mad heart ban`) : `<span class="mood" role="img" aria-label="${feeling(b)}">${sign(`${k}${b >= D.AT_PEACE ? '_glad' : b > -0.05 ? '' : '_mad'}`, 26)}<span class="bar ${b < 0 ? 'red' : ''}"><i style="width:${Math.round(Math.abs(b) * 100)}%"></i><span>${sign(b < 0 ? 'swords' : 'heart', 16)}</span></span></span>`);
 function dreads(w, me, c) {
   if (!c.race && !c.master) return '';
   if (c.race && D.RACES[c.race].fearless) return D.RACES[c.race].cost ? spoken('Nothing frightens it. It may take your coins', 'swords:0') : '';
@@ -308,31 +310,49 @@ function dreads(w, me, c) {
 const many = (race) => D.RACES[race].many.replace(/^./, (l) => l.toUpperCase());
 // Who lives at a tower, and whom they answer to.
 function holders(w, me, c) {
-  const n = band(w, c).length, lord = c.master && S.settler(w, c.master);
-  return `${lord ? fact(lord === me ? 'check' : 'person', lord === me ? 'Yours' : esc(lord.name), lord === me ? 'This tower is yours' : `This tower is ${lord.name}’s`) : ''}${c.race ? fact(c.race, n, n ? `${many(c.race)} live here` : 'Nobody is guarding it') : lord ? '' : fact('person', 0, 'Nobody holds it')}`;
+  const all = band(w, c), lord = c.master && S.settler(w, c.master), kinds = c.race ? [c.race] : [...new Set(all.map((a) => a.k))];
+  return `${lord ? fact(lord === me ? 'check' : 'person', lord === me ? 'Yours' : esc(lord.name), lord === me ? 'This tower is yours' : `This tower is ${lord.name}’s`) : ''}${kinds.map((k) => { const n = all.filter((a) => a.k === k).length; return fact(k, n, n ? `${many(k)} ${lord ? 'serve' : 'live'} here` : 'Nobody is guarding it'); }).join('')}${lord || c.race ? '' : fact('person', 0, 'Nobody holds it')}`;
 }
-// The folk of a tower of yours: take them along, send them home, or pay some to move in.
+// Those who serve at a tower of yours: take them along, or send them home.
 function folkActs(w, me, c) {
   const all = band(w, c), along = all.filter((a) => a.job === 'follow').length;
-  if (all.length) return `${along < escort(c, all.length) ? does(c.race, 'Call', '', 'Take some of them along. They fight at your side, but do not enter cities', 'call', { on: true }, 'main') : ''}${along ? does('boot', 'Send home', along, 'Send them home to guard the tower', 'call', { on: false }) : ''}`;
-  if (!c.level) return '';   // nobody lives in a ruin
-  return Object.keys(D.RACES).filter((k) => !D.RACES[k].fearless && priceOf(c, me, k)).map((k) => { const v = priceOf(c, me, k); return btn(`${art(k, 24)}<span>Hire</span>${coin(v)}`, `Pay some ${D.RACES[k].many} to live here, guard the tower and follow you`, 'hire', { id: c.id, race: k }, 'price', me.coins < v); }).join('');
+  return !all.length ? '' : `${along < escort(c, all.length) ? does(all[0].k, 'Call', '', 'Take some of them along. They fight at your side, but do not enter cities', 'call', { on: true }, 'main') : ''}${along ? does('boot', 'Send home', along, 'Send them home to guard the tower', 'call', { on: false }) : ''}`;
 }
+// The places for monsters at a tower of yours, what it takes to win those you want, and what they all live on.
+const KINDS = Object.keys(D.RACES).sort((a, b) => D.RACES[a].rank - D.RACES[b].rank);
+function lodgers(w, me, ui, c) {
+  const all = band(w, c), mine = c.master === me.id, free = c.slots.findIndex((o, i) => !o.k && i < c.level), i = Math.min(c.level - 1, ui.den ?? (free < 0 ? c.level - 1 : free)), need = eats(all), poor = hungry(c, all), left = larder(c), rest = Object.keys(c.hoard).length + c.coins, room = D.LARDER * c.level;
+  const cell = (o, n) => { const k = o.k ?? KINDS[n], here = all.filter((a) => a.slot === n).length, open = n < c.level; return `<button class="cell den${open && !o.k ? ' none' : ''}${open ? '' : ' shut'}" data-den="${n}" aria-pressed="${n === i}"${open ? '' : ' disabled'} aria-label="${esc(!open ? `Opens at level ${n + 1}, for ${D.RACES[k].many} or any lesser ones` : o.k ? `${here} of ${D.RACES[k].pack} ${D.RACES[k].many}` : `An empty place, for ${D.RACES[k].many} or any lesser ones`)}">${sign(o.k && poor && D.RACES[k].eats ? `${k}_mad` : o.k ? `${k}_glad` : k, 40)}<span class="name">${open ? (o.k ? D.ANIMALS[k].name : 'Free') : `Level ${n + 1}`}</span>${o.k ? `<i>${here}/${D.RACES[k].pack}</i>` : ''}</button>`; };
+  const row = (k) => {
+    const R = D.RACES[k], serves = c.slots[i].k === k, why = cannotRecruit(w, me, i, k), fear = Math.min(1, cowed(me, k)), fond = Math.min(1, fondness(w, me, k) / D.FRIENDS);
+    const gauge = (f, face, mark, label) => `<span class="mood" role="img" aria-label="${label}">${sign(face, 24)}<span class="bar${mark === 'heart' ? '' : ' gold'}"><i style="width:${Math.round(f * 100)}%"></i><span>${sign(f >= 1 ? 'check' : mark, 16)}</span></span></span>`;
+    return `<li class="${serves ? 'worn' : ''}">${sign(serves ? `${k}_glad` : k, 38)}<span class="grow"><b class="name">${D.ANIMALS[k].name} <span class="times">×${R.pack}</span></b><span class="facts">${fact('swords', D.ANIMALS[k].dmg * R.pack, 'What one blow of each comes to')}${fact('stew', R.eats * R.pack, R.eats ? 'What they eat in a day, in coins’ worth' : 'The dead do not eat')}</span>
+      ${serves ? '' : `<span class="facts">${!R.cost ? spoken('They follow only those whom every city has cast out', `castle ${me.out ? 'check' : 'person ban'}`) : `${R.fearless ? '' : gauge(fear, `${k}_afraid`, 'swords', fear >= 1 ? 'They fear you enough to serve you' : `They fear you ${Math.round(fear * 100)}% as much as they must. Better arms and armour help`)}${gauge(fond, `${k}_glad`, 'heart', fond >= 1 ? 'They call you a friend, and will serve you' : `They are ${Math.round(fond * 100)}% of the way to being friends. Take gifts to those who live in towers of their own`)}`}</span>`}</span>
+      ${!mine ? '' : serves ? does('boot', 'Send away', '', 'Send them away for good', 'dismiss', { slot: i }) : does('hand', 'Recruit', '', why ?? 'Have them serve you here', 'recruit', { slot: i, race: k }, why ? '' : 'main', !!why)}</li>`;
+  };
+  return `<p class="facts">${fact(`stage${c.level}`, `Level ${c.level}`, `${D.STAGES[c.level].name}. Each level opens one more place, for stronger monsters`)}${fact('ring', D.towerReach(c.level), 'How many tiles its zone reaches. No beast comes in, but settlers can fight here')}${folkFed(c, me, all, need, poor)}</p>
+    <div class="slots dens">${c.slots.map(cell).join('')}</div>
+    <ul class="rows kin">${(c.slots[i].k ? [c.slots[i].k] : KINDS.slice(0, i + 1).reverse()).map(row).join('')}</ul>
+    <div class="room">${bar(left / room, `${sign('stew', 20)}<b>Larder</b>`, `${num(left)}/${num(room)}`, poor ? 'red' : '', `They bring home what grows in the zone, and eat ${num(need)} coins’ worth a day of it. What they leave is yours`)}${mine && rest ? does('sack', 'Take', '', 'Take as much of it as you can carry', 'open', { id: c.id }) : ''}</div>
+    ${rest ? `<div class="slots larder">${byWorth(c.hoard).slice(0, 12).map(([id, n]) => `<span class="cell" role="img" aria-label="${n} ${esc(low(id))}">${icon(id, 32)}<span class="name">${nameOf(id)}</span><i>${num(n)}</i></span>`).join('')}</div>` : ''}
+    ${mine ? `<div class="acts">${folkActs(w, me, c)}${c.level && me.home !== baseAt(w, c)?.id ? moveIn : ''}</div>` : ''}`;
+}
+const folkFed = (c, me, all, need, poor) => (need && c.master === me.id ? `${mood(c, me, all.find((a) => D.RACES[a.k].eats).k)}${poor ? fact('stew', '0', 'They are hungry. Give them something, or before long those who do not fear you leave', 'hot') : ''}` : '');
 const company = (w, me, c) => `<p class="facts">${holders(w, me, c)}</p>${c.master === me.id ? `<div class="acts">${folkActs(w, me, c)}</div>` : ''}`;
 const moveIn = does('heart', 'Live here', '', 'Move in here, with all you keep where you live now', 'settle', {}, 'main');
 // All that a tower can become, how far this one has come, and what the next stage takes.
 function stages(w, me, c) {
   const next = D.STAGES[c.level + 1], m = baseAt(w, c), why = next && S.cannotRaise(w, me), busy = me.task?.k === 'raise', stage = (s, k) => `<li class="${k <= c.level ? 'done' : k === c.level + 1 ? 'next' : ''}" role="img" aria-label="${esc(`${s.name}. ${s.text}`)}">${art(`stage${k}`, 34)}<small>${s.name}</small></li>`;
   return `<ol class="stages">${D.STAGES.map(stage).slice(1).join('')}</ol>
-    ${next ? `<div class="plan">${sign(`stage${c.level + 1}`, 44)}<h3>${next.name}</h3>${does('hammer', 'Build', '', why ?? `Build it. The parts come from your bag${m ? ' and from your chest here' : ''}, and are used up`, 'raise', {}, 'main', !!why || busy)}<div class="gains">${spoken(next.text, STAND[c.level + 1])}</div><div class="needs">${Object.entries(next.in).map(([id, n]) => need(id, n, S.stock(me, m, id))).join('')}</div></div>` : ''}`;
+    ${next ? `<div class="plan">${sign(`stage${c.level + 1}`, 44)}<h3>${next.name}</h3>${does('hammer', 'Build', '', why ?? `Build it. The parts come from your bag${m ? ' and from your chest here' : ''}, and are used up`, 'raise', {}, 'main', !!why || busy)}<div class="gains">${spoken(next.text, STAND[c.level + 1])}<span class="facts">${fact('ring', D.towerReach(c.level + 1), 'How many tiles its zone will reach')}${fact(KINDS[c.level], '+1', `One more place for monsters: ${D.RACES[KINDS[c.level]].many}, or any lesser ones`)}</span></div><div class="needs">${Object.entries(next.in).map(([id, n]) => need(id, n, S.stock(me, m, id))).join('')}</div></div>` : ''}`;
 }
-const built = (c) => fact(`stage${c.level}`, D.STAGES[c.level].name, c.level ? `How far it has been built up: ${D.STAGES[c.level].name.toLowerCase()}` : 'An empty ruin. Whoever makes it theirs can build it up again');
+const built = (c) => fact(`stage${c.level}`, D.STAGES[c.level].name, c.level ? `Level ${c.level}: ${D.STAGES[c.level].name.toLowerCase()}` : 'An empty ruin. Whoever makes it theirs can build it up again');
 function towerCard(w, me, c) {
-  const lives = band(w, c).length, close = dist(c, me) <= D.GIFT_RANGE, m = baseAt(w, c), full = c.race || c.coins || Object.keys(c.hoard).length, chest = full ? does('chest', 'Open', '', 'Open the chest', 'open', { id: c.id }) : '', go = close ? '' : walk(c, c.x, Math.min(D.SIZE - 1, c.y + 3), me);
-  if (c.master === me.id) return { title: c.name, facts: built(c) + holders(w, me, c), action: `<div class="acts">${close && !c.level ? `<button class="main" data-open="build" aria-label="Build it up again, and you can live here">${art('hammer', 21)}<span>Build</span></button>` : ''}${c.level && ruined(m) && dist(c, me) <= D.TRADE_RANGE ? `<button class="main" data-open="city" aria-label="Its supplies have run out. Bring some, or it is no longer yours">${art('ring', 21)}<span>Supplies</span></button>` : ''}${folkActs(w, me, c)}${chest}${go}</div>` };
-  const why = cannotClaim(w, c, me), price = lives && !(m && !ruined(m)) && !S.peace(w, c.x, c.y) ? priceOf(c, me) : null, loses = towerOf(w, me) ? `. You would give up ${towerOf(w, me).name}` : '';
+  const lives = band(w, c).length, close = dist(c, me) <= D.GIFT_RANGE, full = c.race || c.coins || Object.keys(c.hoard).length, chest = full ? does('chest', 'Open', '', 'Open the chest', 'open', { id: c.id }) : '', go = close ? '' : walk(c, c.x, Math.min(D.SIZE - 1, c.y + 3), me);
+  if (c.master === me.id) return { title: c.name, facts: built(c) + holders(w, me, c), action: `<div class="acts">${close && !c.level ? `<button class="main" data-open="build" aria-label="Build it up again, and you can live here">${art('hammer', 21)}<span>Build</span></button>` : ''}${c.level && dist(c, me) <= D.TRADE_RANGE ? `<button data-open="city" aria-label="Who serves you here, and what they live on">${art('kobold_glad', 21)}<span>Monsters</span></button>` : ''}${folkActs(w, me, c)}${chest}${go}</div>` };
+  const why = cannotClaim(w, c, me), price = lives && !S.peace(w, c.x, c.y) ? priceOf(c, me) : null, loses = towerOf(w, me) ? `. You would give up ${towerOf(w, me).name}` : '';
   return { title: c.name, facts: `${built(c)}${holders(w, me, c)}${c.race ? mood(c, me) : ''}${dreads(w, me, c)}`,
-    action: `<div class="acts">${close ? `${does('tower', 'Claim', '', why ?? `Make it yours, with all that lies here${loses}`, 'claim', { id: c.id }, why ? '' : 'main', !!why)}${price ? btn(`${art('coins', 21)}<span>Hire</span>${coin(price)}`, `Pay them to serve you. They share out what is in the chest${loses}`, 'hire', { id: c.id }, 'price', me.coins < price) : ''}` : go}${chest}${close && c.race ? gifts(me, c) : ''}</div>` };
+    action: `<div class="acts">${close ? `${does('tower', 'Claim', '', why ?? `Make it yours, with all that lies here${loses}`, 'claim', { id: c.id }, why ? '' : 'main', !!why)}${price ? btn(`${art('coins', 21)}<span>Buy</span>${coin(price)}`, `Pay them for the tower. They share out what is in the chest, and as many as there is room for stay to serve you${loses}`, 'hire', { id: c.id }, 'price', me.coins < price) : ''}` : go}${chest}${close && c.race ? gifts(me, c) : ''}</div>` };
 }
 function gifts(me, c) {
   if (!D.RACES[c.race].cost) return '';
@@ -344,8 +364,8 @@ export function describe(w, me, p) {
   if (p.k === 'folk') {
     const a = w.animals.find((o) => o.id === p.id), c = a && w.towers.find((o) => o.id === a.camp);
     if (!c) return null;
-    const mine = c.master === me.id, fear = fearOf(w, a, me), greed = greedOf(c, me), afraid = !D.RACES[c.race].fearless && fear >= greed, K = D.ANIMALS[a.k];
-    return { title: K.name, facts: `${fact('heart', `${Math.ceil(a.hp)}/${K.hp}`, 'Its health')}${fact('swords', K.dmg, 'What one blow of it costs you, before your armour')}${mine ? fact('check', 'Yours', 'It serves you') : a.job === 'march' ? spoken('It is on its way to another tower, with a share of all they have', `${a.k} sack arrow tower`) : a.sack ? spoken('It is running home with a full sack', `${a.k} sack arrow tower`) : afraid ? spoken(fear > greed * D.TERROR ? 'It is terrified of you' : 'It is afraid of you', `${a.k}_afraid`) : ''}${a.hat ? fact(a.hat, '', `It wears ${low(a.hat)}`) : ''}${mine ? '' : mood(c, me)}`, action: `<div class="acts">${mine ? folkActs(w, me, c) : `${does('swords', 'Attack', '', 'Attack', 'hunt', { id: a.id }, 'main')}${gifts(me, c)}`}</div>` };
+    const mine = c.master === me.id, fear = fearOf(w, a, me), greed = greedOf(c, me, a.k), afraid = !D.RACES[a.k].fearless && fear >= greed, K = D.ANIMALS[a.k];
+    return { title: K.name, facts: `${fact('heart', `${Math.ceil(a.hp)}/${K.hp}`, 'Its health')}${fact('swords', K.dmg, 'What one blow of it costs you, before your armour')}${a.job === 'leave' ? spoken('It is going away', `${a.k} arrow boot`) : mine ? `${fact('check', 'Yours', 'It serves you')}${a.job === 'farm' || a.sack ? spoken('It is getting food for the larder', `${a.k} arrow basket`) : ''}` : a.job === 'march' ? spoken('It is on its way to another tower, with a share of all they have', `${a.k} sack arrow tower`) : a.sack ? spoken('It is running home with a full sack', `${a.k} sack arrow tower`) : afraid ? spoken(fear > greed * D.TERROR ? 'It is terrified of you' : 'It is afraid of you', `${a.k}_afraid`) : ''}${a.hat ? fact(a.hat, '', `It wears ${low(a.hat)}`) : ''}${mine ? '' : mood(c, me, a.k)}`, action: `<div class="acts">${mine ? folkActs(w, me, c) : `${does('swords', 'Attack', '', 'Attack', 'hunt', { id: a.id }, 'main')}${c.race ? gifts(me, c) : ''}`}</div>` };
   }
   if (p.k === 'lair') { const c = w.towers.find((o) => o.id === p.id); return c ? towerCard(w, me, c) : null; }
   if (p.k === 'settler') {

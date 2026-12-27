@@ -1,7 +1,7 @@
 // What the buttons by your thumb do: the closest thing, and whatever else makes sense where you stand.
 import { NODES, RAW, RECIPES, ITEMS, SQUARE, SLOTS, BUILDINGS, CHESTS, RACES, STAGES, AT_PEACE, FRIENDS, GIFT_RANGE, HP, baseOf } from '../sim/data.js';
 import { dist, findNode, goalOf } from '../sim/world.js';
-import { band, baseAt, bond, cannotClaim, escort, towerOf } from '../sim/towers.js';
+import { band, baseAt, bond, cannotClaim, cannotRecruit, escort, hungry, towerOf } from '../sim/towers.js';
 import { marketNear, cityAt, cannotRaise, doorOf, power, canFight, settler, holding, isHot, load, room, chestLevel, chestLoad, chestRoom, cannotUpgrade, canQueue, gainChance } from '../sim/sim.js';
 
 const VERB = { wood: 'Chop', herb: 'Pick', trout: 'Fish', pike: 'Fish' };
@@ -63,18 +63,23 @@ export function handy(w, me, first, most = 3) {
   const stow = home && load(me) && chestLoad(me, home) < chestRoom(w, me, home) && { send: ['stowAll', { m: home.id }] };
   if (stow && mine) add('Put in', 'satchel', stow, load(me));
   // What this city still needs for its next ring, out of what you carry and could not sell to a quest.
-  if (m) {
+  if (m && !m.tower) {
     const goal = goalOf(m), lacks = (k) => goal - m.supplies[k], spare = bag.filter((id) => !ITEMS[id].slot && !here.some((q) => q.icon === id)).sort((a, b) => ITEMS[a].value - ITEMS[b].value);
     const gift = Object.keys(m.supplies).filter((k) => lacks(k) > 0).sort((a, b) => lacks(b) - lacks(a)).map((k) => spare.find((id) => ITEMS[id].supply === k)).find(Boolean);
     if (gift) { const n = Math.min(10, me.inv[gift], Math.ceil(lacks(ITEMS[gift].supply) / ITEMS[gift].value)); add('Give', gift, { send: ['give', { id: gift, n }] }, n); }
   }
   if (stow && !mine && load(me) * 2 > room(me)) add('Put in', 'satchel', stow, load(me));
-  // A tower that would be yours for the asking, the next stage of your own, or folk to take along.
+  // A tower that would be yours for the asking, the next level of your own, or folk to take along.
   if (by && !own && !cannotClaim(w, by, me)) add('Claim', by.level ? 'tower' : 'stage0', { send: ['claim', { id: by.id }] });
   if (own && by === own) {
     const all = band(w, own), along = all.filter((a) => a.job === 'follow').length;
     if (me.task?.k !== 'raise' && !cannotRaise(w, me)) add('Build', `stage${own.level + 1}`, { send: ['raise'] });
-    if (along < escort(own, all.length) && all.some((a) => a.job === 'guard' && dist(a, me) < 16)) add('Call', own.race, { send: ['call', { on: true }] });
+    if (along < escort(own, all.length) && all.some((a) => a.job !== 'follow' && dist(a, me) < 16)) add('Call', all[0].k, { send: ['call', { on: true }] });
+    // A place that someone would come to fill, and something to eat if there is nothing left.
+    const free = own.slots.findIndex((o, i) => !o.k && i < own.level), k = free < 0 ? null : Object.keys(RACES).sort((a, b) => RACES[b].rank - RACES[a].rank).find((o) => !cannotRecruit(w, me, free, o));
+    if (k) add('Recruit', k, { send: ['recruit', { slot: free, race: k }] });
+    const food = m?.tower === own.id && hungry(own, all) && bag.filter((id) => !ITEMS[id].slot).sort((a, b) => ITEMS[a].value - ITEMS[b].value)[0];
+    if (food) { const n = Math.min(10, me.inv[food]); add('Feed', food, { send: ['give', { id: food, n }] }, n); }
   }
   // Those who hold a tower take gifts. Finery pleases them, and nobody needs it. The dead want nothing.
   const camp = w.towers.find((c) => c.race && c !== own && RACES[c.race].cost && (dist(c, me) <= GIFT_RANGE || w.animals.some((a) => a.camp === c.id && !a.dead && dist(a, me) < 5)));

@@ -36,7 +36,7 @@ Skills, items, actions and tabs show their names beside their pictures. Everythi
 
 The red button always shows what it would do: chop, mine, fish, hunt, loot, open the building, house or treasure you stand at, or hit back at whoever attacks you. A ring on the ground marks what it means. It never picks a fight with another settler by itself. Its picture is the item it uses, such as your axe beside a tree or the stone that a quest on the notice board asks for.
 
-Up to three small buttons beside it change with the place too. They deliver to quests, give the city what it runs short of, put your bag in your treasure, wear a better tool from your bag, heal you, offer the folk of a tower a gift, claim the tower, call your folk along, or make something from what you carry. What the place asks for comes first. The small sign on a button tells what the thing is for: a scroll for a quest, a castle for the city, an anvil for something to make. On a keyboard they are 1, 2 and 3.
+Up to three small buttons beside it change with the place too. They deliver to quests, give the city what it runs short of, put your bag in your treasure, wear a better tool from your bag, heal you, offer the monsters of a tower a gift, claim the tower, recruit monsters and call them along, or make something from what you carry. What the place asks for comes first. The small sign on a button tells what the thing is for: a scroll for a quest, a castle for the city, an anvil for something to make. On a keyboard they are 1, 2 and 3.
 
 While you gather, craft or carry a full bag home, the ▶▶ button makes time run 8 times as fast. It goes back to normal by itself when the work ends, when an attack on you begins, or when your bag fills up.
 
@@ -80,16 +80,16 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **Daily quests.** Everyone gets a new set each game day, paid in new coins as soon as they are done. All of them pay the same.
 
-**Twelve towers** stand spread over the land from the first day, in the same places whenever you start the same land. Great treasure is only ever gathered beside them, so that is where the monsters settle. After two days of peace they arrive, one band at a time and the weakest first: in time one of each of six races, and two in a crowded world. Each has its folk, its own way of living and a chest that anyone can open. An empty tower is a ruin, and those who settle in one put it up again. Kill them all, and it falls to ruin and stands empty until others come. The map shows every tower, how far it has been built up, and who holds those you have been near.
+**Twelve towers** stand spread over the land from the first day, in the same places whenever you start the same land. Great treasure is only ever gathered beside them, so that is where the monsters settle. After two days of peace they arrive, one band at a time and the weakest first: in time one of each of six races, and two in a crowded world. Each has its folk, its own way of living and a chest that anyone can open. An empty tower is a ruin, and those who settle in one build it up to the level they need. Kill them all, and it falls to ruin and stands empty until others come. The map shows every tower, its level, and who holds those you have been near.
 
-| | How many | Where | What they do |
-|---|---|---|---|
-| Goblins | 5 | Close to cities | Raid. Easily frightened |
-| Kobolds | 7 | Close to cities | Raid. Weak, but many, and quick |
-| Skeletons | 5 | Further out | Guard their barrow. They fear nobody and want no gifts |
-| Orcs | 4 | Far out | Raid. Strong, and twice as brave as goblins |
-| Trolls | 2 | Far out | Guard their cave. Slow, and each blow counts. Their hide can be taken |
-| Dragon | 1 | Furthest out | Guards the largest hoard there is. It fears nobody. Its hide can be taken |
+| | Level | How many | Where | What they do |
+|---|---|---|---|---|
+| Goblins | 2 | 5 | Close to cities | Raid. Easily frightened |
+| Kobolds | 1 | 7 | Close to cities | Raid. Weak, but many, and quick |
+| Skeletons | 3 | 5 | Further out | Guard their barrow. They fear nobody and want no gifts |
+| Orcs | 4 | 4 | Far out | Raid. Strong, and twice as brave as goblins |
+| Trolls | 5 | 2 | Far out | Guard their cave. Slow, and each blow counts. Their hide can be taken |
+| Dragon | 6 | 1 | Furthest out | Guards the largest hoard there is. It fears nobody. Its hide can be taken |
 
 **Raids.** Goblins, kobolds and orcs leave their towers to steal from cities: mostly from the market's shelves, though not every chest is safe from them. They carry it to the chest at their tower. One that is killed on the way drops its sack. Nobody from a tower follows you far from it.
 
@@ -102,28 +102,37 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 **A tower of your own.** There are three ways to one, and nobody can hold two.
 
 - **Fear.** When you alone are as strong as all its folk together, they do as you say. The bar on the tower's card shows how close you are. Weapons, armour and health count, and so do the folk you bring along. The dead and dragons cannot be frightened.
-- **Gold.** Pay them. Goblins ask 500 coins and a dragon 7,500, and friends ask half. The dead want nothing.
-- **Walk in,** if nobody lives there. What you get is a ruin.
+- **Gold.** Pay them. Kobolds ask about 500 coins and a dragon nearly 16,000, which covers half of what the tower took to build. Friends pay less. The dead want nothing.
+- **Walk in,** if nobody lives there. What you get is a ruin, and until you build it up, others can still move in while you are away.
 
-Its folk then serve you. They guard it, and when you call, most of them come along and stand by you against other settlers. An empty tower of yours can be filled again with folk for hire. Another settler can frighten them away from you, or pay them as long as you have no living base there, and a stronger band can take the tower itself. A ruin you have claimed is yours for a day: build it up before that is over.
+As many of its monsters as there is room for then serve you. Once built, a tower asks for nothing more. It stays yours until somebody takes it.
 
-**From a ruin to a castle.** Whoever holds a tower builds on to it, one stage upon the other. The parts come from their bag and from the chest there.
+**Six levels.** Whoever holds a tower raises it from one level to the next. The parts come from their bag and from the chest there. Each level widens its zone by 2 tiles, opens another place for monsters and makes the tower harder to take.
 
-| Stage | What it takes | What it brings |
-|---|---|---|
-| Ruin | | Nobody can live here yet |
-| Tower | 12 planks, 8 stone blocks, 2 leather | Your home, with your treasure in it and room for chests up to the iron coffer |
-| Market | 16 planks, 16 stone blocks, 8 copper ore, 4 leather | Trade, stables and quests at your own door |
-| Barracks | 40 planks, 30 stone blocks, 8 iron ore, 12 leather | Half as many again serve you, and all of them come when you call |
-| Walls | 120 stone blocks, 40 planks, 20 iron ore | Twice as hard to take from you |
-| Keep | 160 stone blocks, 100 planks, 20 silver ore, 30 leather | The greatest chests there are |
-| Castle | 300 stone blocks, 160 planks, 30 gold ore, 10 mithril ore | Nobody can strike you inside your walls, and you can strike nobody from there |
+| Level | | Zone | What it takes | What it brings |
+|---|---|---|---|---|
+| 0 | Ruin | | | Nobody can live here yet |
+| 1 | Tower | 6 | 12 planks, 8 stone blocks, 2 leather | Your home, with your treasure in it and room for chests up to the iron coffer |
+| 2 | Market | 8 | 16 planks, 16 stone blocks, 8 copper ore, 4 leather | Trade, stables and quests at your own door |
+| 3 | Barracks | 10 | 40 planks, 30 stone blocks, 8 iron ore, 12 leather | All who serve you come when you call, not just some |
+| 4 | Walls | 12 | 120 stone blocks, 40 planks, 20 iron ore | Every level counts twice against those who want to take it |
+| 5 | Keep | 14 | 160 stone blocks, 100 planks, 20 silver ore, 30 leather | The greatest chests there are |
+| 6 | Castle | 16 | 300 stone blocks, 160 planks, 30 gold ore, 10 mithril ore | Nobody can strike you inside your walls, and you can strike nobody from there |
 
-As soon as it is a tower, it is your base: your home moves there, coins and all. It has a zone of its own that grows with what you give and takes the same upkeep as a city's. The zone keeps beasts out and makes the tower harder to take, but it gives no peace. Before the castle stands, other settlers can fight in there, which is why its border glows like embers.
+From level 1 on it is your base: your home moves there, coins and all. The zone keeps beasts out, but it gives no peace. Before the castle stands, other settlers can fight in there, which is why its border glows like embers.
 
-A settler who frightens or pays your folk away gets the tower as it stands, with all that was built on to it. A band that takes it by storm brings down one stage, and carries a quarter of what you kept there to its own chest. The rest lies open. Nobody looks after an empty tower: a plain one is a ruin at once, a greater one loses a stage a day. The same goes for a base whose supplies have run out, a day after that.
+**Places for monsters.** Every level opens one place, and in each lives a pack of one race. The place of level 1 takes kobolds, that of level 2 takes goblins as well, and so on up to the dragon at level 6. A pack is three kobolds, goblins or skeletons, two orcs, one troll or one dragon. They come for one of two reasons:
 
-**Cast out.** Whoever strikes a settler who did them no wrong is cast out at once, by every city. Their house comes down, and they get back what it was built from. They cannot trade, put anything in or build in any city, though they can still take out what is theirs. No zone protects them, and anyone may strike them without blame. They need a tower, and can live in one as soon as it is more than a ruin. The folk of theirs go on raiding cities, which they stop doing for any other settler. The cities take them back after a day without another such deed, once enough is forgotten. Now and then somebody is cast out who never struck a blow. Striking back is no crime: for a day after someone attacks you, you may strike them without blame.
+- **Fear.** Your weapon and armour frighten the whole pack. With leather armour, a copper sword is enough for kobolds. Goblins take tin, orcs iron and trolls silver, each with armour to match.
+- **Friendship.** Gifts have made you a friend of any band of their race. This is the only way to have a dragon.
+
+The dead know neither, and follow only those who have been cast out. Whoever serves you guards the tower, by the same greed and fear as any monster, and comes along when you call. One that falls is replaced after a while. You can send a pack away at any time.
+
+**They feed themselves.** The monsters gather what grows and lies in the zone: wood, stone, herbs and ore. They carry it to the larder, which holds 150 coins' worth for each level. They eat the cheapest things first, and whatever else is in there is yours to take. The stronger they are, the more they eat, and a wider zone has more to give. Well fed, they grow fonder of you. If the land has too little for all of them, you can give them something yourself. Hungry, they like you less from day to day, and in the end those who do not fear you leave, the biggest eaters first.
+
+**Losing it.** Another settler takes a tower by being more frightening than its monsters, its levels and you, if you are near, all together. They get it as it stands. A stronger band can take it by storm, but only one that could live there: a tower of level 2 has nothing to fear but kobolds and goblins. And none comes in your first two days there. That brings it down one level, and a quarter of what you kept there goes to their chest. The rest lies open.
+
+**Cast out.** Whoever strikes a settler who did them no wrong is cast out at once, by every city. Their house comes down, and they get back what it was built from. They cannot trade, put anything in or build in any city, though they can still take out what is theirs. No zone protects them, and anyone may strike them without blame. They need a tower, and can live in one from level 1 on. Their monsters go on raiding cities, which they do for no other settler. The cities take them back after a day without another such deed, once enough is forgotten. Now and then somebody is cast out who never struck a blow. Striking back is no crime: for a day after someone attacks you, you may strike them without blame.
 
 **Beasts.** Deer run, boars fight back and wolves attack. In the woods further out live bears, which leave you alone until you strike one, and beyond them wargs, which do not. Both keep well away from cities.
 
@@ -152,7 +161,7 @@ A settler who frightens or pays your folk away gets the tower as it stands, with
 | `src/sim/data.js` | Every number: items, recipes, buildings, prices, upkeep. Start here to change balance. |
 | `src/sim/sim.js` | The rules. `act()` is the only way anyone does anything, `step()` moves time on. |
 | `src/sim/world.js` | Terrain, resources, zones and finding the way |
-| `src/sim/towers.js` | The towers, the six races and who holds what: raids, greed, fear, friendship, claims, marches, and what being built up does for one |
+| `src/sim/towers.js` | The towers, the six races and who holds what: raids, greed, fear, friendship, claims and marches, and who serves a settler, what they gather and what they eat |
 | `src/sim/bots.js` | How the simulated settlers decide |
 | `src/ui/` | The pages that open over the map. `tree.js` lays the craft tree out from the recipes, `icons.js` draws the items |
 | `src/ui/say.js` | Which pictures and names stand for which message |

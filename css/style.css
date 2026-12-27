@@ -160,6 +160,7 @@ h3 { font-size: 18px; line-height: 1.2; font-weight: 800; }
 .times { margin-right: 4px; font-weight: 500; opacity: 0.85; }
 .flows li { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 32px; padding: 2px 8px; border: 1px solid #a98a5466; border-radius: 3px; background: #b98f4a26; } .flows .less b { color: var(--red); } .flows .more b { color: #275528; }
 /* The rooms of your house: all a city does, from your own door. */
+.slots.dens { grid-template-columns: repeat(6, 1fr); gap: 5px; margin: 8px 0 4px; } .dens .cell > .name { font-size: clamp(9.5px, 3vw, 11.5px); } .den.none .sign { opacity: .4; filter: grayscale(1); } .den.shut { opacity: .5; } .kin .mood .bar { width: 62px; } .slots.larder .cell { min-height: 58px; }
 .slots.doors { grid-template-columns: repeat(3, 1fr); gap: 8px; } .slots.doors .cell { min-height: 74px; align-content: center; padding: 6px 2px 7px; }
 .acts.end { justify-content: flex-end; padding-top: 10px; border-top: 1px solid #b58c5180; }
 /* What an act would cost you, before you do it. */

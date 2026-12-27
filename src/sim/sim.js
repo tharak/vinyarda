@@ -4,7 +4,7 @@
 import * as D from './data.js';
 import { rand, pick, between, at, inside, dist, makeLand, reachOf, ruined, heightAt, drawZones, zoneAt, marketOf, findNode, findRoute, castFrom, groundSpeed, WATER, HILL, FOREST, WAS, SHIFT } from './world.js';
 import { think, makeMind } from './bots.js';
-import { towerSecond, stepFolk, felled, struck, warm, bond, band as folkOf, bandsFor, raiseTowers, clearFeet, onFoot, inCourt, footTiles, escort, baseAt, towerOf, take, arrive, cannotClaim, priceOf } from './towers.js';
+import { towerSecond, stepFolk, felled, struck, warm, bond, band as folkOf, bandsFor, raiseTowers, clearFeet, onFoot, inCourt, footTiles, escort, baseAt, towerOf, take, enlist, noSlots, cannotClaim, cannotRecruit, recruit, dismiss, priceOf } from './towers.js';
 import { dailySecond, did } from './daily.js';
 
 const { baseOf, stolenId } = D;
@@ -16,7 +16,7 @@ const nameFor = (n) => { const k = n - 1 + NAMES.length, again = Math.floor(k / 
 
 // ---------------------------------------------------------------- creation
 
-const VERSION = 17;
+const VERSION = 18;
 export function createWorld(seed = 1, { settlers = D.SETTLERS, player = true } = {}) {
   const land = makeLand(seed);
   const w = {
@@ -83,7 +83,7 @@ function tidySquares(w) {
 export const cities = (w) => w.markets.filter((m) => !m.tower);
 function addMarket(w, x, y, founder, c = null) {
   const m = { id: w.nextId++, name: c?.name ?? TOWNS[cities(w).length % TOWNS.length], x, y, founder, born: w.t, supplies: {}, shelf: {}, given: {}, reach: D.REACH_BASE, look: 0.5, questAt: {}, tiles: 0, ...(c ? { tower: c.id } : {}) };
-  for (const k of Object.keys(SUPPLIES)) m.supplies[k] = 0;
+  if (!c) for (const k of Object.keys(SUPPLIES)) m.supplies[k] = 0;
   w.markets.push(m);
   if (!c) clearSquare(w, m);
   return m;
@@ -154,6 +154,8 @@ export function loadWorld(text) {
   }
   const beside = rest.v === 16;   // when a base was a house beside a tower, and an empty tower stood as whole as any
   if (beside) { rest.v = 17; moveUp(rest); }
+  const supplied = rest.v === 17;   // when a base lived on supplies like a city, and one band served there
+  if (supplied) rest.v = 18;
   if (rest.v !== VERSION) throw new Error('A save from another version');
   attachLand(rest, makeLand(rest.seed));
   if (old) { tidySquares(rest); attachLand(rest, makeLand(rest.seed)); }
@@ -167,8 +169,8 @@ export function loadWorld(text) {
   for (let i = 0; i < spent.length; i += 2) { const j = small ? moved(spent[i]) : spent[i]; rest.spentAt[j] = spent[i + 1]; if (rest.kind[j]) rest.left[j] = 0; }
   for (const m of rest.markets) if (m.reach) m.reach = Math.max(D.REACH_BASE, m.reach - ((m.reach - D.REACH_BASE) % D.RING));   // from before zones grew by whole rings
   if (bald) moveBands(rest);
+  if (supplied) giveLevels(rest);
   refreshZones(rest);
-  if (beside) moveOver(rest);
   if (bare) for (const s of rest.settlers) keepPiles(rest, s);
   for (const s of rest.settlers) keepLog(rest, s);
   return rest;
@@ -195,9 +197,20 @@ function moveUp(w) {
   for (const b of w.buildings.filter((o) => market(w, o.market)?.tower)) raze(w, b);
   for (const s of w.settlers) if (s.task?.k === 'build') s.task = null;
 }
+// Every band has a tower of the level that it needs, whoever its master is, and a base no longer has supplies.
+function giveLevels(w) {
+  for (const c of w.towers) {
+    delete c.until; Object.assign(c, { slots: noSlots(), hunger: 0, since: w.t });
+    if (c.race) c.level = Math.max(c.level, D.RACES[c.race].rank);
+    if (c.race && c.master) enlist(w, c);
+  }
+  for (const m of w.markets) if (m.tower) { m.supplies = {}; for (const q of w.quests.filter((o) => o.m === m.id && !o.by)) endQuest(w, q); }
+  refreshZones(w);
+  moveOver(w);
+}
 function moveOver(w) {
   clearFeet(w);
-  for (const c of w.towers) if (c.master && c.level === STAGE.tower) { const s = settler(w, c.master), m = foundBase(w, s, c); if (s.out) moveHome(w, s, m); }
+  for (const c of w.towers) if (c.master && c.level && !baseAt(w, c)) { const s = settler(w, c.master), m = foundBase(w, s, c); if (s.out) moveHome(w, s, m); }
   for (const m of w.markets) if (m.tower) for (const s of w.settlers) { const p = s.piles[m.id]; if (p && cannotPile(w, s, m, p.x, p.y)) { delete s.piles[m.id]; s.piles[m.id] = pileSpot(w, s, m, doorstep(towerAt(w, m))); } }
 }
 
@@ -532,15 +545,15 @@ function traded(w, id, price, cost) { if (!isHot(id)) w.econ.index += (price / I
 
 function gift(w, s, m, id, n) {
   const v = priceFor(s, id) * n;
-  m.supplies[ITEMS[id].supply] += v;
+  if (m.tower) put(towerAt(w, m).hoard, id, n); else m.supplies[ITEMS[id].supply] += v;   // those who serve at a tower live on it
   m.given[s.id] = (m.given[s.id] ?? 0) + v;
   did(w, s, 'give', undefined, v);
 }
 
 function refreshZones(w) {
   for (const m of w.markets) {
-    const was = m.reach; m.reach = reachOf(m);
-    if (m.reach !== was && w.t) for (const s of w.settlers) if (!s.mind && s.home === m.id) say(w, m.reach > was ? `The zone of ${m.name} has grown to ${m.reach} tiles.` : m.reach ? `${m.name} has run low on supplies, and its zone has shrunk to ${m.reach} tiles.` : `${m.name} has fallen to ruin.`, s.id, m.reach > was ? `castle up ring:${m.reach}` : m.reach ? `castle ban ring:${m.reach}` : 'ruin');
+    const was = m.reach, c = towerAt(w, m); m.reach = !c ? reachOf(m) : c.master ? D.towerReach(c.level) : 0;
+    if (m.reach !== was && w.t && !c) for (const s of w.settlers) if (!s.mind && s.home === m.id) say(w, m.reach > was ? `The zone of ${m.name} has grown to ${m.reach} tiles.` : m.reach ? `${m.name} has run low on supplies, and its zone has shrunk to ${m.reach} tiles.` : `${m.name} has fallen to ruin.`, s.id, m.reach > was ? `castle up ring:${m.reach}` : m.reach ? `castle ban ring:${m.reach}` : 'ruin');
   }
   drawZones(w);
 }
@@ -619,33 +632,45 @@ const ACTS = {
     const why = cannotClaim(w, c, s);
     if (why) return why;
     take(w, c, s);
-    say(w, `${s.name} now ${s.mind ? 'holds' : 'hold'} ${c.name}.${s.mind ? '' : !c.level ? ' It is a ruin. Build it up again.' : c.race ? ` Its ${D.RACES[c.race].many} do as you say.` : ' Nobody lives there but you.'}`, s.id, c.level ? `person arrow tower${c.race ? ` ${c.race}_glad` : ''}` : 'person arrow stage0 arrow stage1');
+    const k = folkOf(w, c)[0]?.k;
+    say(w, `${s.name} now ${s.mind ? 'holds' : 'hold'} ${c.name}.${s.mind ? '' : !c.level ? ' It is a ruin. Build it up again.' : k ? ` Its ${D.RACES[k].many} do as you say.` : ' Nobody lives there but you.'}`, s.id, c.level ? `person arrow tower${k ? ` ${k}_glad` : ''}` : 'person arrow stage0 arrow stage1');
   },
-  // Or pay them for it. They share out what is in the chest first. Folk for a tower of your own that stands empty are hired the same way.
-  hire(w, s, { id, race }) {
+  // Or pay them for it. They share out what is in the chest first.
+  hire(w, s, { id }) {
     const c = byId(w.towers, id);
     if (!c) return 'It is gone.';
     if (dist(c, s) > D.GIFT_RANGE) return 'Go closer to the tower.';
-    const mine = c.master === s.id, lives = folkOf(w, c).length > 0, k = lives ? c.race : race, price = Object.hasOwn(D.RACES, k ?? '') ? priceOf(c, s, k) : null, m = c.master && baseAt(w, c);
+    const price = priceOf(c, s), { race } = c;
     if (peace(w, c.x, c.y)) return 'A city has grown around it.';
-    if (mine && lives) return 'They serve you already.';
-    if (mine && !c.level) return 'Nobody can live in a ruin. Build it up first.';
-    if (!lives && !mine) return 'There is nobody to pay.';
-    if (price === null || (!lives && D.RACES[k].fearless)) return 'They cannot be hired.';
-    if (m && !mine && !ruined(m)) return `They are well looked after by ${settler(w, c.master).name}.`;
+    if (c.master) return c.master === s.id ? `${c.name} is yours already.` : `They are well looked after by ${settler(w, c.master).name}.`;
+    if (!folkOf(w, c).length) return 'There is nobody to pay.';
+    if (price === null) return 'They cannot be hired.';
     if (s.coins < price) return `They want ${price} coins.`;
-    s.coins -= price; burn(w, 'hire', price);
-    if (lives) { burn(w, 'hire', c.coins); c.hoard = {}; c.coins = 0; take(w, c, s); } else { arrive(w, c, k, Math.max(1, D.RACES[k].band - 2)); c.bond[s.id] = 1; }
-    say(w, `The ${D.RACES[k].many} of ${c.name} now serve ${s.mind ? s.name : 'you'}.`, s.id, `coins:${price} arrow ${k}_glad tower`);
+    s.coins -= price; burn(w, 'hire', price + c.coins); c.hoard = {}; c.coins = 0;
+    take(w, c, s);
+    say(w, `The ${D.RACES[race].many} of ${c.name} now serve ${s.mind ? s.name : 'you'}.`, s.id, `coins:${price} arrow ${race}_glad tower`);
+  },
+  // Have some of a race serve in one of the places at your tower, or send those away who do.
+  recruit(w, s, { slot, race }) {
+    const why = cannotRecruit(w, s, slot, race), c = towerOf(w, s);
+    if (why) return why;
+    recruit(w, c, slot, race);
+    if (!s.mind) say(w, `Some ${D.RACES[race].many} are coming to serve you in ${c.name}.`, s.id, `${race}_glad arrow stage${c.level}`);
+  },
+  dismiss(w, s, { slot }) {
+    const c = towerOf(w, s);
+    if (!c) return 'You have no tower.';
+    if (!c.slots[slot]?.k) return 'There is nobody in that place.';
+    dismiss(w, c, slot);
   },
   // Some of your folk come along, for as long as you stay out of the cities, or go home again.
   call(w, s, { on }) {
     const c = towerOf(w, s), all = c ? folkOf(w, c) : [];
     if (!c) return 'You have no tower.';
     if (!on) { for (const a of all) if (a.job === 'follow') { a.job = 'home'; a.via = null; } return; }
-    const near = all.filter((a) => a.job === 'guard' && dist(a, s) < 16);
+    const near = all.filter((a) => (a.job === 'guard' || a.job === 'farm') && dist(a, s) < 16);
     if (!near.length) return 'There is nobody here to come with you.';
-    for (const a of near.slice(0, Math.max(1, escort(c, all.length) - all.filter((o) => o.job === 'follow').length))) Object.assign(a, { job: 'follow', via: null, foe: null });
+    for (const a of near.slice(0, Math.max(1, escort(c, all.length) - all.filter((o) => o.job === 'follow').length))) Object.assign(a, { job: 'follow', via: null, foe: null, sack: null });
   },
   // A gift for those who hold a tower, at the tower or to one you meet.
   offer(w, s, { camp, id, n }) {
@@ -1194,18 +1219,22 @@ function makeWay(w, stands) {
 // ---- bases. A tower of yours is a city for one, as soon as it is more than a ruin.
 function raiseUp(w, s, c) {
   for (const [id, n] of Object.entries(STAGES[c.level + 1].in)) useUp(s, baseAt(w, c), id, n);
-  c.level++;
+  grow(w, c, c.level + 1);
   if (c.level === STAGE.tower) moveHome(w, s, foundBase(w, s, c));
-  if (c.level > STAGE.tower) {   // it takes up more ground than it did
+  refreshZones(w);
+  say(w, `${c.name} ${STAGES[c.level].has}.`, s.id, `hammer arrow stage${c.level}`);
+}
+export function grow(w, c, level) {
+  if (level > c.level && level > STAGE.tower) {   // it takes up more ground than it did
+    c.level = level;
     for (const i of footTiles(c)) { w.kind[i] = 0; w.left[i] = 0; }
     makeWay(w, (p) => onFoot(c, p.x, p.y));
   }
-  say(w, `${c.name} ${STAGES[c.level].has}.`, s.id, `hammer arrow stage${c.level}`);
+  c.level = level;
 }
 export function foundBase(w, s, c) {
   const m = baseAt(w, c) ?? addMarket(w, c.x, c.y, s.id, c);
   if (m.founder !== s.id) { m.given = {}; m.shelf = {}; m.founder = s.id; }
-  for (const k in m.supplies) m.supplies[k] = Math.max(m.supplies[k], D.BASE_START);
   refreshZones(w);
   return m;
 }
@@ -1231,7 +1260,6 @@ function takeHouse(w, s, m, b) {
 }
 // A base that its master has lost. Whoever is still welcome in cities goes back to one.
 export function abandon(w, s, m) {
-  for (const k in m.supplies) m.supplies[k] = 0;
   if (s.home === m.id) goBack(w, s);
   refreshZones(w); keepPiles(w, s);
 }
@@ -1380,7 +1408,7 @@ function everySecond(w) {
   // Nothing grows back inside a city.
   for (let n = 0; n < (SIZE * SIZE) / 90; n++) {
     const i = Math.floor(rand(w) * SIZE * SIZE);
-    if (w.kind[i] && !w.left[i] && !w.zone[i] && w.t - w.spentAt[i] > D.REGROW && !pileAt(w, (i % SIZE) + 0.5, Math.floor(i / SIZE) + 0.5, 0.7)) w.left[i] = NODES[w.kind[i]].amount;
+    if (w.kind[i] && !w.left[i] && (!w.zone[i] || w.markets[w.zone[i] - 1].tower) && w.t - w.spentAt[i] > D.REGROW && !pileAt(w, (i % SIZE) + 0.5, Math.floor(i / SIZE) + 0.5, 0.7)) w.left[i] = NODES[w.kind[i]].amount;
   }
   for (const s of w.settlers) { keepPiles(w, s); keepLog(w, s); }
   spawnAnimal(w);
@@ -1391,7 +1419,7 @@ function everySecond(w) {
 
 // The city asks for whatever it is shortest of, and pays the base price in new coins.
 function cityQuests(w, m) {
-  if (!trades(w, m) || w.quests.filter((q) => q.m === m.id && !q.by).length >= 2) return;
+  if (m.tower || w.quests.filter((q) => q.m === m.id && !q.by).length >= 2) return;
   const [k] = Object.entries(m.supplies).filter(([k]) => w.t > (m.questAt[k] ?? 0) && !w.quests.some((q) => q.m === m.id && !q.by && ITEMS[q.item].supply === k)).sort((a, b) => a[1] - b[1])[0] ?? [];
   if (!k) return;
   // A city far from any water does not ask for fish.

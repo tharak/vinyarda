@@ -33,7 +33,7 @@ export function think(w, s, act) {
   if (s.hp < 65) for (const id of ['cooked_meat', 'cooked_trout', 'stew', 'smoked_pike', 'salve']) if (S.count(s.inv, id) && !go('use', { id })) break;
   if (safe && !s.paving) {   // raiders in the city: whoever is fit to fight goes for them
     if (s.task?.k === 'fight') { if (s.hp < 45) go('stop'); return; }
-    const thief = s.hp > 80 && w.animals.find((a) => a.camp && a.job !== 'guard' && dist(a, s) < 12);
+    const thief = s.hp > 80 && w.animals.find((a) => a.camp && (a.job === 'raid' || (a.sack && !w.towers.find((c) => c.id === a.camp).master)) && dist(a, s) < 12);
     if (thief) return go('hunt', { id: thief.id });
     const outcast = s.hp > 80 && w.settlers.find((o) => o.out && o !== s && dist(o, s) < 9 && !S.safe(w, o) && S.carriedValue(o) > 40 && might(s) * 1.1 > might(o));
     if (outcast) return go('attack', { id: outcast.id });
@@ -72,13 +72,14 @@ function danger(w, s, go) {
 
 // ---------------------------------------------------------------- outcasts and towers
 
+const BY_RANK = Object.keys(RACES).sort((a, b) => RACES[b].rank - RACES[a].rank);
 // The tower that is easiest to get: how far it is, and what it would cost.
 function towerFor(w, s) {
   const cost = (c) => {
-    const why = cannotClaim(w, c, s), price = priceOf(c, s), m = c.master && baseAt(w, c);
+    const why = cannotClaim(w, c, s), price = priceOf(c, s);
     if (c.master === s.id) return -200;
     if (!why && awe(w, c, s) > 1.15) return 0;
-    return price && !S.peace(w, c.x, c.y) && band(w, c).length && s.coins > price * 1.3 && !(m && !ruined(m)) ? price / 25 : Infinity;
+    return price && !S.peace(w, c.x, c.y) && band(w, c).length && s.coins > price * 1.3 ? price / 25 : Infinity;
   };
   return w.towers.map((c) => [cost(c) + dist(c, s), c]).filter(([v]) => v < 400).sort((a, b) => a[0] - b[0])[0]?.[1] ?? null;
 }
@@ -233,7 +234,8 @@ function atMarket(w, s, m, go) {
   for (const [id, b] of Object.entries(MOUNTS)) if (s.coins > b.price * 1.4 && (!s.mount || MOUNTS[s.mount].speed < b.speed)) go('mount', { id });
   if (w.t > M.lookAt) { M.lookAt = w.t + 150; if (considerMoving(w, s, m, go)) return; }
 
-  if (s.out && towerOf(w, s) && !band(w, towerOf(w, s)).length) for (const race of ['orc', 'goblin', 'kobold']) if (s.coins > priceOf(towerOf(w, s), s, race) * 1.5 && !go('hire', { id: m.tower, race })) break;
+  const own = m.tower && towerOf(w, s);   // whoever would come to serve them, the strongest first
+  if (own) for (let slot = 0; slot < own.level; slot++) if (!own.slots[slot].k) for (const race of BY_RANK) if (!go('recruit', { slot, race })) break;
   if (M.site && w.t - (M.siteAt ?? 0) > 900) { M.site = null; M.goal = null; }   // it is not working out, so let someone else try
   if (!M.goal || w.t - M.goalAt > (M.goal.k === 'raise' ? 4000 : 1300)) { M.goal = chooseGoal(w, s, m); M.goalAt = w.t; }
   const keep = {}, plan = { used: {}, needs: {}, train: null };
@@ -469,8 +471,8 @@ function leave(w, s, m, go, needs) {
     if (RAW[id].from && !w.animals.some((a) => ANIMALS[a.k].hide === id && dist(a, m) < 95 && (a.dead || dareHunt(w, s, a)))) continue;
     score[id] = rand(w) * 0.5 + (RAW[id].prof === M.likes ? 0.9 : 0) + (needs[id] ? 2.2 : 0);
   }
-  const [low] = Object.entries(m.supplies).sort((a, b) => a[1] - b[1])[0];
-  for (const id of SUPPLIES[low].raw) if (score[id] !== undefined) score[id] += 0.55;
+  const [low] = Object.entries(m.supplies).sort((a, b) => a[1] - b[1])[0] ?? [];
+  for (const id of SUPPLIES[low]?.raw ?? []) if (score[id] !== undefined) score[id] += 0.55;
   for (const q of w.quests) if (q.m === m.id && q.by !== s.id && score[q.item] !== undefined) score[q.item] += 0.5 * (q.each / ITEMS[q.item].value);
   for (const q of open) if (q.k === 'gather' && score[q.id] !== undefined) score[q.id] += 0.4;
   const id = Object.keys(score).sort((a, b) => score[b] - score[a])[0];

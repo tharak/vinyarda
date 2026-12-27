@@ -63,7 +63,7 @@ function send(name, args) { const why = act(w, me.id, name, args); if (why) toas
 const by = () => marketNear(w, me), HERE = { market: by, quests: by, city: by, home: () => doorOf(w, me), build: () => by() ?? buildsAt(w, me) };
 function open(tab, sub) {
   ui.tab = tab; if (sub) ui.sub[tab] = sub;
-  ui.visit = ui.pick = ui.sel = ui.slot = null; $('panel').hidden = false; $('panel').className = tab === 'craft' ? 'wide' : ''; $('page').scrollTop = 0; refresh(true);
+  ui.visit = ui.pick = ui.sel = ui.slot = ui.den = null; $('panel').hidden = false; $('panel').className = tab === 'craft' ? 'wide' : ''; $('page').scrollTop = 0; refresh(true);
 }
 function close() { ui.tab = null; ui.cover = 0; $('panel').hidden = true; }
 const toggle = (tab, sub) => (ui.tab === tab && (!sub || subOf(me, ui) === sub) ? close() : open(tab, sub));
@@ -122,6 +122,7 @@ document.addEventListener('click', (e) => {
   else if ('fast' in d) pace(ui.speed > 1 ? 1 : FAST);
   else if (b.id === 'act') action();
   else if (d.quick) help(+d.quick);
+  else if (d.den) { ui.den = +d.den; refresh(true); }
   else if (d.slot) { ui.slot = ui.slot === d.slot ? null : d.slot; refresh(true); $('fits')?.scrollIntoView({ block: 'nearest' }); }
   else if (d.make) { ui.item = d.make; open('craft'); ui.item = d.make; refresh(true); ($(`n-${d.make}`) ?? document.querySelector('.adds .hit'))?.scrollIntoView({ block: 'center', inline: 'center' }); }
   else if (b.id === 'shut') close();

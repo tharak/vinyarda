@@ -11,7 +11,7 @@ import { chimneyOf, EMBER, fire, flag, hallOf, houseOf, lairOf, LOW, marketOf, p
 import { PAINT, partsOf, risingAt, ruinOf, inWalls } from './castle.js';
 import { advance, begin, blaze, gauges, gaze, paintTint, ping, ripple } from './wave.js';
 import { stamp } from './icons.js';
-import { colours, denOf, GLOW as LIT, kindOfTower, TALL, TOWER_AT, yardOf } from './foes.js';
+import { colours, denOf, GLOW as LIT, kindOfTower, TALL, toils, TOWER_AT, yardOf } from './foes.js';
 import { blow, beastOf, chips, drawBench, drawCast, drawHat, fishing, personOf, tunicOf, working } from './folk.js';
 
 export function makeView(canvas) {
@@ -164,6 +164,7 @@ export function drawFrame(V, w, me, ui, t, dt) {
   const all = [], lamps = [], add = (o) => all.push(o), folk = [];
   const gust = (x, y) => (CALM || V.plain ? 0 : ease(0.45, 0.95, Math.sin(x * 0.16 + y * 0.09 - t * 0.55)));   // wind crosses the land in gusts
   const hits = new Map(); for (const o of w.settlers) if (o.task?.k === 'gather' && working(w, o) && seen(o)) hits.set(o.task.i, o);
+  for (const a of w.animals) if (toils(a) && seen(a)) hits.set(a.node, a);
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = y * SIZE + x, k = w.kind[i]; if (!k) continue;
     if (NODES[k].water) { if (w.left[i]) { g.save(); g.translate(x + 0.5, y + 0.7); drawShoal(g, k, w.left[i], i, CALM ? 0 : t); g.restore(); } continue; }
@@ -316,7 +317,7 @@ export function drawLabels(V, w, me, ui, t, seen, piles, dt) {
     if (s.got && w.t - s.got.t < 0.9 && s === me) { const up = y - 26 - (w.t - s.got.t) * 26; word('+1', x - 13, up + 5, 15, '#ffd97a'); sign(baseOf(s.got.id), x + 11, up, 26); }
   }
   for (const a of w.animals) if (!a.dead && a.hp < ANIMALS[a.k].hp && seen(a)) { const [x, y] = at(a.x, a.y, V.tall[a.k] ?? 1.25); bar(x, y, a.hp / ANIMALS[a.k].hp, '#d6402f'); }
-  for (const m of w.markets) if ((!m.tower || m.founder === me.id) && seen(m, 4)) gauges(g, V, m, ...at(m.x, m.y, 2.95), 13, t, dt);
+  for (const m of w.markets) if (!m.tower && seen(m, 4)) gauges(g, V, m, ...at(m.x, m.y, 2.95), 13, t, dt);
   const T = me.task;
   if (T && T.t > 0 && !me.moving) {
     const full = T.k === 'gather' ? swingTime(me, NODES[w.kind[T.i]]?.gives ?? 'wood') : T.k === 'skin' ? swingTime(me, hideOf(w.animals.find((a) => a.id === T.id))) : T.k === 'craft' ? craftTime(me, T.id) : T.k === 'build' ? BUILDINGS[T.b].time : T.k === 'raise' ? STAGES[towerOf(w, me)?.level + 1]?.time ?? 1 : T.k === 'open' ? 3 : T.k === 'steal' ? THEFT_TIME : 1;

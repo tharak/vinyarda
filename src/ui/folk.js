@@ -2,7 +2,7 @@
 // Origin at the feet, facing right; the caller mirrors whoever faces left.
 import { NODES, RAW, baseOf } from '../sim/data.js';
 import { load, riding, room } from '../sim/sim.js';
-import { folkOf, WILD } from './foes.js';
+import { folkOf, toils, WILD } from './foes.js';
 import { bend, box, curve, dark, ease, ell, fade, hash, INK, line, pale, picture, poly, rim, CALM, paint } from './paint.js';
 
 const CLOAKS = ['#2f5d7c', '#6b4488', '#a86f28', '#3d6b45', '#86364a', '#46539a', '#7d5b33', '#28706a', '#93492a', '#66702f'], MINE = '#b8281f';
@@ -186,11 +186,11 @@ function horse(g, k, a) {
 
 // ---- beasts and goblins
 export function beastOf(a, t, px) {
-  const goblin = !!a.camp, fast = !!(a.foe || a.run || (goblin && a.job !== 'guard')), beat = a.dead || CALM ? 0 : round((t * (goblin ? (fast ? 13 : 4) : fast ? 14 : 4) + a.id) / 6.2832), angle = (beat / BEATS) * 6.2832;
+  const goblin = !!a.camp, fast = !!(a.foe || a.run || (goblin && a.job !== 'guard' && a.job !== 'farm')), hits = a.foe || toils(a), beat = a.dead || CALM ? 0 : round((t * (goblin ? (fast ? 13 : 4) : fast ? 14 : 4) + a.id) / 6.2832), angle = (beat / BEATS) * 6.2832;
   if (!goblin) return picture(`${a.k} ${fast} ${!!a.foe} ${!!a.dead} ${beat}`, px, [1.2, 1.95, 2.4, 2.15], (g) => animal(g, a, fast, angle), { foot: WILD[a.k] ? [0.8, 0.22] : [0.62, 0.17] });
-  const strike = a.foe ? round(t * 1.5 + a.id * 0.37) : 0, sack = !!a.sack, big = a.id % 3 === 0;
-  if (a.k !== 'goblin') return folkOf(a, fast, beat, angle, strike, a.foe ? blow(0, strike / BEATS / RATE).turn : null, px);
-  return picture(`goblin ${fast} ${sack} ${big} ${a.hat} ${beat} ${a.foe ? strike : ''}`, px, [1.1, 1.85, 2.2, 2.05], (g) => { if (big) g.scale(1.1, 1.1); goblinOf(g, a, fast, angle, a.foe ? blow(0, strike / BEATS / RATE).turn : null, big); }, { foot: [0.42, 0.14] });
+  const strike = hits ? round(t * 1.5 + a.id * 0.37) : 0, sack = !!a.sack, big = a.id % 3 === 0;
+  if (a.k !== 'goblin') return folkOf(a, fast, beat, angle, strike, hits ? blow(0, strike / BEATS / RATE).turn : null, px);
+  return picture(`goblin ${fast} ${sack} ${big} ${a.hat} ${beat} ${hits ? strike : ''} ${!!a.foe}`, px, [1.1, 1.85, 2.2, 2.05], (g) => { if (big) g.scale(1.1, 1.1); goblinOf(g, a, fast, angle, hits ? blow(0, strike / BEATS / RATE).turn : null, big); }, { foot: [0.42, 0.14] });
 }
 const tuft = (g, c, w, pts) => { for (const [x, y, u, v] of pts) line(g, c, w, x, y, x + u, y + v); };
 const BEASTS = {

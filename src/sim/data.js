@@ -201,19 +201,21 @@ export const BUILDINGS = {
   market: { name: 'Market', time: 20, in: { plank: 16, block: 16, copper_ore: 8, leather: 4 }, text: 'Starts a new city. Must stand well outside every other zone.' },
 };
 
-// What a tower can become, one stage upon the other. Each has all that the one before it had, and one thing more. An
-// empty tower is a ruin. Whoever makes it theirs builds it up again, and can go on until it is a castle. `has` is what
-// to say of one that has just been built.
+// What a tower can become, one level upon the other. Each has all that the one before it had, and one thing more. An
+// empty tower is a ruin. Whoever makes it theirs builds it up again, and can go on until it is a castle. Once built it
+// stays, and asks for nothing more. Each level also has a zone of its own size and one more place for monsters to serve
+// in, for the race of that rank or any lesser one, see RACES. `has` is what to say of one that has just been built.
 export const STAGES = [
   { name: 'Ruin', text: 'Nobody can live here before it is built up again.' },
   { name: 'Tower', has: 'stands again', time: BUILDINGS.house.time, in: BUILDINGS.house.in, text: 'Your home, with your treasure in it. The chest can be larger than in any city.' },
   { name: 'Market', has: 'has a market', time: BUILDINGS.market.time, in: BUILDINGS.market.in, text: 'Trade and quests at your own door.' },
-  { name: 'Barracks', has: 'has barracks', time: 30, in: { plank: 40, block: 30, iron_ore: 8, leather: 12 }, text: 'Half as many again can serve you, and all of them come along when you call.' },
+  { name: 'Barracks', has: 'has barracks', time: 30, in: { plank: 40, block: 30, iron_ore: 8, leather: 12 }, text: 'All who serve you come along when you call.' },
   { name: 'Walls', has: 'has walls', time: 40, in: { block: 120, plank: 40, iron_ore: 20 }, text: 'Twice as hard to take from you.' },
   { name: 'Keep', has: 'has a keep', time: 50, in: { block: 160, plank: 100, silver_ore: 20, leather: 30 }, text: 'Holds the greatest chests there are.' },
   { name: 'Castle', has: 'is a castle', time: 60, in: { block: 300, plank: 160, gold_ore: 30, mithril_ore: 10 }, text: 'Nobody can strike you inside your own walls.' },
 ];
 export const STAGE = { ruin: 0, tower: 1, market: 2, barracks: 3, walls: 4, keep: 5, castle: 6 };
+export const towerReach = (level) => (level ? REACH_BASE + RING * level : 0);   // how far its zone goes, in tiles
 
 // What stands on a tile, by number.
 export const NODES = [
@@ -275,32 +277,42 @@ export function recallStolen(text) { for (const [, id, owner] of text.matchAll(/
 export const TOWERS = 12;
 export const TOWER_APART = 34;      // tiles between any two, if the land allows it
 export const TOWER_AWAY = 24;       // and from where everyone starts
-export const BASE_START = 25;       // of each supply that a new base has
-export const CLAIM_LIFE = DAY;      // how long a tower stays yours while it is a ruin, or its supplies have run out
-export const CRUMBLE = DAY;         // how long each stage lasts once nobody holds a tower
-export const HIRE = 2.5;            // times the cost of winning them over: what a band asks to change its master
+export const HIRE = 2.5;            // times the cost of winning them over: what a band asks for its tower...
+export const BUILT = 0.5;           // ...and what part of all that it took to build
 export const CITY_CHEST = 2;        // the largest chest that a city holds: greater ones stand only in towers...
 export const TOWER_CHEST = 4;       // ...and the greatest only in a keep
 export const ESCORT = 0.6;          // how many of a band come along with their master
 export const COVET_EVERY = 2 * DAY;   // how often a band looks for a better tower than its own...
 export const COVET = 1.4;           // ...which has to hold this many times what theirs does, and so much more:
 export const COVET_MORE = 200;
-export const WALLS = 1.5;           // how much each tile that a base reaches counts against them, and twice that with walls
+export const SETTLE_IN = 2 * DAY;   // a new master gets this long before any band comes for the tower
+export const WALLS = 2;              // how much each level counts against whoever wants to take it, and twice that with walls
 export const PLUNDER = 0.25;        // what part of a master's treasure is gone when their tower falls
 
-// The bands. Some raid cities, the others only guard what they have. `band` is how many live at one tower, `far` how
+// Those who serve a settler gather whatever grows and lies in the zone of their tower, and live on it, so nobody has to
+// bring them anything. What they do not eat is their master's. Fed, they grow fonder of their master. Hungry, they
+// grow less fond, until all but those who fear their master leave.
+export const OUTINGS = 5;           // how often each goes out for something, in a day
+export const GATHER_TIME = 3;       // seconds for each thing it brings
+export const LARDER = 150;          // they stop once there is this much, in coins, for each level of the tower
+export const HUNGRY = 0.25;         // they are hungry once they have had nothing to eat for this part of a day
+export const MOOD = 0.5;            // how much fonder, or less fond, they grow in a day
+
+// The bands. `rank` is the level that a tower has to have before they live there, and the towers they hold have it. In
+// a place at a settler's tower there are `pack` of them. Each eats `eats` coins' worth a day and carries home `load` things.
+// Some raid cities, the others only guard what they have. `band` is how many live at a tower of their own, `far` how
 // many tiles from the nearest city they like to live, at least and at most. `nerve` divides the strength they see in
 // others and `greed` is what they have by nature; the fearless never look at either. `cost` is how many coins' worth
 // of gifts wins them over; without it nothing does. `keeps` is what they bring home, until the chest is worth `rich`.
 // A fallen one is replaced after `breed` seconds.
 const COMMON = Object.keys(RAW).filter((id) => RAW[id].req <= 1);
 export const RACES = {
-  goblin: { many: 'goblins', band: 5, far: [13, 50], nerve: 1, greed: 1, raids: true, cost: 200, breed: 60, rich: 300, keeps: COMMON },
-  kobold: { many: 'kobolds', band: 7, far: [15, 55], nerve: 0.6, greed: 1.2, raids: true, cost: 150, breed: 45, rich: 300, keeps: ['copper_ore', 'copper_ore', 'tin_ore', 'stone'] },
-  skeleton: { many: 'skeletons', band: 5, far: [22, 65], nerve: 1.6, fearless: true, breed: 90, rich: 500, keeps: ['silver_ore', 'copper_ring', 'copper_sword', 'stone'] },
-  orc: { many: 'orcs', band: 4, far: [32, 80], nerve: 2, greed: 1.2, raids: true, cost: 500, breed: 120, rich: 700, keeps: ['iron_ore', 'warg_hide', 'meat', 'tin_ore'] },
-  troll: { many: 'trolls', band: 2, far: [40, 95], nerve: 5, greed: 1.4, cost: 800, breed: 300, rich: 900, keeps: ['bear_hide', 'iron_ore', 'silver_ore', 'meat'] },
-  dragon: { many: 'dragons', band: 1, far: [55, 140], nerve: 18, fearless: true, greed: 2, cost: 3000, breed: 2 * DAY, rich: 3000, keeps: ['gold_ore', 'silver_ore', 'mithril_ore', 'gold_ring'] },
+  goblin: { many: 'goblins', rank: 2, pack: 3, eats: 28, load: 2, band: 5, far: [13, 50], nerve: 1, greed: 1, raids: true, cost: 200, breed: 60, rich: 300, keeps: COMMON },
+  kobold: { many: 'kobolds', rank: 1, pack: 3, eats: 14, load: 1, band: 7, far: [15, 55], nerve: 0.6, greed: 1.2, raids: true, cost: 150, breed: 45, rich: 300, keeps: ['copper_ore', 'copper_ore', 'tin_ore', 'stone'] },
+  skeleton: { many: 'skeletons', rank: 3, pack: 3, eats: 0, load: 1, band: 5, far: [22, 65], nerve: 1.6, fearless: true, breed: 90, rich: 500, keeps: ['silver_ore', 'copper_ring', 'copper_sword', 'stone'] },
+  orc: { many: 'orcs', rank: 4, pack: 2, eats: 42, load: 3, band: 4, far: [32, 80], nerve: 2, greed: 1.2, raids: true, cost: 500, breed: 120, rich: 700, keeps: ['iron_ore', 'warg_hide', 'meat', 'tin_ore'] },
+  troll: { many: 'trolls', rank: 5, pack: 1, eats: 100, load: 7, band: 2, far: [40, 95], nerve: 5, greed: 1.4, cost: 800, breed: 300, rich: 900, keeps: ['bear_hide', 'iron_ore', 'silver_ore', 'meat'] },
+  dragon: { many: 'dragons', rank: 6, pack: 1, eats: 160, load: 10, band: 1, far: [55, 140], nerve: 18, fearless: true, greed: 2, cost: 3000, breed: 2 * DAY, rich: 3000, keeps: ['gold_ore', 'silver_ore', 'mithril_ore', 'gold_ring'] },
 };
 export const BAND_PER = 40;         // one band of each race for each so many settlers...
 export const BAND_MOST = 2;         // ...but no more than this many

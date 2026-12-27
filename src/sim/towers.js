@@ -3,19 +3,21 @@
 // from cities and bring it back to the chest there. Trolls, the dead and dragons stay over what they have. A band
 // that is strong enough takes a richer tower from a weaker one, and settlers can make one their own as well: by
 // frightening whoever holds it, by paying them, or by walking into one that stands empty. An empty one is a ruin, and
-// its new master builds it up again, stage by stage, until it is a castle. `level` counts the stages, see STAGES.
+// its new master builds it up again, level by level, until it is a castle, see STAGES. In a tower of their own, `race`
+// is who lives there. In one with a master it is null, and `slots` says who serves in each of the places it has.
 import * as D from './data.js';
-import { rand, pick, between, at, inside, dist, ruined, heightAt, findRoute, GRASS, WATER } from './world.js';
+import { rand, pick, between, at, inside, dist, ruined, heightAt, findRoute, zoneAt, GRASS, WATER } from './world.js';
 import * as S from './sim.js';
 
-const { ITEMS, SUPPLIES, SIZE, DAY, RACES, ANIMALS, STAGE, baseOf } = D;
+const { ITEMS, SUPPLIES, SIZE, DAY, RACES, ANIMALS, STAGE, NODES, baseOf } = D;
 const NAMES = ['Duskwatch', 'The Grey Needle', 'Stormtooth', 'The Last Lantern', 'Cold Beacon', 'Owlstone', 'The Broken Finger', 'Highmoor Tower', 'Thornkeep', 'The Salt Spire', 'Hollowcrown', 'The Blind Keep', 'Ironcandle', 'The Widow’s Watch', 'Blackstair', 'Crowsperch'];
 
 const tower = (w, id) => w.towers.find((c) => c.id === id);
-export const band = (w, c) => w.animals.filter((a) => a.camp === c.id && !a.dead);
+export const band = (w, c) => w.animals.filter((a) => a.camp === c.id && !a.dead && a.job !== 'leave');
+const serves = (w, c, i) => band(w, c).filter((a) => a.slot === i);
 const worth = (bag) => Object.entries(bag ?? {}).reduce((a, [id, n]) => a + ITEMS[id].value * n, 0);
 export const hoardValue = (c) => worth(c.hoard) + c.coins;
-const raceOf = (c) => RACES[c.race], one = (a) => `${/^[aeiou]/.test(a.k) ? 'an' : 'a'} ${a.k}`, One = (a) => one(a).replace(/^a/, 'A'), Many = (c) => raceOf(c).many.replace(/^./, (l) => l.toUpperCase());
+const raceOf = (c) => RACES[c.race], one = (a) => `${/^[aeiou]/.test(a.k) ? 'an' : 'a'} ${a.k}`, One = (a) => one(a).replace(/^a/, 'A'), Many = (k) => RACES[k].many.replace(/^./, (l) => l.toUpperCase());
 
 // ---------------------------------------------------------------- the towers
 
@@ -31,6 +33,8 @@ export function footTiles(c) {
   return list;
 }
 
+export const noSlots = () => Array.from(D.STAGES.slice(1), () => ({ k: null, at: 0 }));   // `at`: when the next one can come
+
 // The same land always has the same towers, unless something was built there before they were. The first few stand
 // near enough to where everyone starts to be seen in the first days.
 export function raiseTowers(w) {
@@ -40,7 +44,7 @@ export function raiseTowers(w) {
     if (d < D.TOWER_AWAY || d > (w.towers.length < 3 ? 48 : 999) || w.towers.some((c) => dist(c, p) < apart)) continue;
     if (cities.some((m) => heightAt(m, p.x, p.y) > -10) || footTiles({ ...p, level: STAGE.castle }).some((i) => w.ground[i] === WATER || w.road[i])) continue;
     if (w.ground[at(p.x, p.y)] < GRASS || w.buildings.some((b) => dist(b, p) < 7) || w.settlers.some((s) => Object.values(s.piles).some((q) => dist(q, p) < 7))) continue;
-    w.towers.push({ id: w.nextId++, name: NAMES[w.towers.length % NAMES.length], ...p, level: 0, race: null, master: null, until: 0, hoard: {}, coins: 0, seen: {}, bond: {}, paid: {}, breedAt: 0, raidAt: 0, covetAt: 0 });
+    w.towers.push({ id: w.nextId++, name: NAMES[w.towers.length % NAMES.length], ...p, level: 0, race: null, master: null, since: 0, slots: noSlots(), hunger: 0, hoard: {}, coins: 0, seen: {}, bond: {}, paid: {}, breedAt: 0, raidAt: 0, covetAt: 0 });
   }
   clearFeet(w);
 }
@@ -55,54 +59,48 @@ export function towerSecond(w) {
     if (many(next) < bandsFor(w)) settle(w, next);
   }
   for (const c of w.towers) {
-    for (const id in c.bond) { c.bond[id] *= Math.exp(-1 / (D.BOND_DAYS * DAY)); if (Math.abs(c.bond[id]) < 0.02) delete c.bond[id]; }
+    for (const id in c.bond) if (+id !== c.master) { c.bond[id] *= Math.exp(-1 / (D.BOND_DAYS * DAY)); if (Math.abs(c.bond[id]) < 0.02) delete c.bond[id]; }
     for (const s of w.settlers) if (!s.mind && dist(s, c) < 20) c.seen[s.id] = true;
-    const lord = c.master && S.settler(w, c.master), m = lord && baseAt(w, c);
-    if (lord) {
-      c.bond[lord.id] = 1;
-      if (m && !ruined(m) && c.level) c.until = w.t + D.CLAIM_LIFE;
-      else if (w.t > c.until) {   // nobody looks after it, or its folk, so they look after themselves
-        if (!lord.mind) S.say(w, c.race ? `The ${raceOf(c).many} of ${c.name} no longer obey you.` : `${c.name} is no longer yours.`, lord.id, `${c.race ?? 'tower'} ban person`);
-        fall(w, c); continue;
-      }
-    }
-    if (!c.race) { if (!lord && c.level && w.t > c.until) { c.level--; c.until = w.t + D.CRUMBLE; } continue; }
+    if (c.master) { if (c.level && !S.peace(w, c.x, c.y)) service(w, c, S.settler(w, c.master)); continue; }
+    if (!c.race) continue;
     const R = raceOf(c), folk = band(w, c), guards = folk.filter((a) => a.job === 'guard');
     if (folk.length) c.cleared = false;   // only opening the chest with all of them dead rids a tower of them
     if (c.cleared && !hoardValue(c)) {
       w.bandAt = Math.max(w.bandAt, w.t + Math.max(D.BAND_EVERY, R.breed / 2));
       for (const id in c.seen) S.say(w, `${c.name} is empty. Its ${R.many} are gone.`, +id, `${c.race} skull check`);
-      c.race = null; c.cleared = false; c.bond = {}; emptied(w, c);
+      c.race = null; c.cleared = false; c.bond = {}; c.level = STAGE.ruin;
       continue;
     }
     const pretty = R.band > 1 && finery(c.hoard), bare = pretty && guards.find((a) => !a.hat && dist(a, c) < 5);
     if (bare) { S.put(c.hoard, pretty, -1); bare.hat = pretty; }
     if (S.peace(w, c.x, c.y)) continue;   // a city has grown over it: nobody new comes
-    if (folk.length < R.band + (m ? Math.floor(m.reach / 6) + (c.level >= STAGE.barracks ? Math.floor(R.band / 2) : 0) : 0) && w.t > c.breedAt) { c.breedAt = w.t + R.breed; hatch(w, c); }
+    if (folk.length < R.band && w.t > c.breedAt) { c.breedAt = w.t + R.breed; hatch(w, c); }
     if (hoardValue(c) < R.rich && rand(w) < guards.length * D.BAND_WORK) S.put(c.hoard, pick(w, R.keeps), 1);
-    if (R.raids && w.t > c.raidAt && !(lord && !lord.out)) raid(w, c, guards);
-    if (!lord && w.t > c.covetAt) covet(w, c, folk);
+    if (R.raids && w.t > c.raidAt) raid(w, c, guards);
+    if (w.t > c.covetAt) covet(w, c, folk);
   }
 }
 
-// Nobody lives there now. What is no more than a tower is a ruin at once, and more than that crumbles bit by bit.
-function emptied(w, c) { c.until = w.t + D.CRUMBLE; if (c.level === STAGE.tower) c.level = STAGE.ruin; }
-
-// They settle where nobody is, as far from cities as they like it.
+// They settle where nobody is, as far from cities as they like it, and build the tower up to what they need.
 function settle(w, race) {
   const R = RACES[race], [near, far] = R.far, off = (c) => { const d = Math.min(...w.markets.filter((m) => !m.tower).map((m) => dist(m, c))); return Math.max(0, near - d, d - far); };
-  const c = w.towers.filter((o) => !o.race && !o.master && !S.peace(w, o.x, o.y) && off(o) < 20).map((o) => [off(o) + rand(w), o]).sort((a, b) => a[0] - b[0])[0]?.[1];
+  const free = (o) => !o.race && (!o.master || (!o.level && dist(S.settler(w, o.master), o) > 20));   // a ruin is yours until someone else moves in
+  const c = w.towers.filter((o) => free(o) && !S.peace(w, o.x, o.y) && off(o) < 20).map((o) => [off(o) + rand(w), o]).sort((a, b) => a[0] - b[0])[0]?.[1];
   if (!c) return;
+  if (c.master) {
+    if (!S.settler(w, c.master).mind) S.say(w, `${Many(race)} have moved into ${c.name}, which you had left a ruin.`, c.master, `${race} arrow stage0`);
+    lose(w, c);
+  }
   arrive(w, c, race, Math.max(1, R.band - 1));
   while (hoardValue(c) < R.rich / 3) S.put(c.hoard, pick(w, R.keeps), 1);   // they bring something along
 }
 export function arrive(w, c, race, n) {
-  Object.assign(c, { race, level: Math.max(STAGE.tower, c.level), cleared: false, bond: {}, paid: {}, breedAt: w.t + RACES[race].breed, raidAt: w.t + between(w, 0.4, 0.9) * DAY, covetAt: w.t + between(w, 0.7, 1.5) * D.COVET_EVERY });
+  Object.assign(c, { race, cleared: false, bond: {}, paid: {}, breedAt: w.t + RACES[race].breed, raidAt: w.t + between(w, 0.4, 0.9) * DAY, covetAt: w.t + between(w, 0.7, 1.5) * D.COVET_EVERY });
+  S.grow(w, c, Math.max(c.level, RACES[race].rank));
   while (n--) hatch(w, c);
 }
-function hatch(w, c) {
-  const x = c.x + between(w, -2, 2), y = c.y + between(w, 0.6, 2);
-  w.animals.push({ id: w.nextId++, k: c.race, camp: c.id, job: 'guard', x, y, hp: ANIMALS[c.race].hp, dir: 1, until: 0, tx: x, ty: y, foe: null, hitAt: 0, hurtAt: -99, runs: 0, t: 0 });
+function hatch(w, c, k = c.race, x = c.x + between(w, -2, 2), y = c.y + between(w, 0.6, 2), more = {}) {
+  w.animals.push({ id: w.nextId++, k, camp: c.id, job: 'guard', ...more, x, y, hp: ANIMALS[k].hp, dir: 1, until: 0, tx: x, ty: y, foe: null, hitAt: 0, hurtAt: -99, runs: 0, t: 0 });
 }
 
 // ---------------------------------------------------------------- whose tower it is
@@ -111,13 +109,14 @@ function hatch(w, c) {
 // the tower that it is.
 export const baseAt = (w, c) => w.markets.find((m) => m.tower === c.id) ?? null;
 export const towerOf = (w, s) => w.towers.find((c) => c.master === s.id) ?? null;
-const here = (w, c) => band(w, c).filter((a) => dist(a, c) < 14 && a.job !== 'follow');
+const here = (w, c) => band(w, c).filter((a) => dist(a, c) < 20 && a.job !== 'follow');
 export const strength = (folk) => folk.reduce((a, o) => a + RACES[o.k].nerve * (0.5 + (0.5 * o.hp) / ANIMALS[o.k].hp), 0);
 const dread = (s) => might(s) * (1 + s.shadow);
-// What stands against whoever wants it: its folk, the walls, and in a base also the master and all it has grown to.
+// What stands against whoever wants it: its folk and the walls, and in one with a master every level it has, and the
+// master too.
 export function hold(w, c) {
-  const lord = c.master && S.settler(w, c.master), m = lord && baseAt(w, c), folk = strength(here(w, c)), far = m ? m.reach : walled(c) && folk ? D.REACH_BASE : 0;
-  return folk + far * D.WALLS * (walled(c) ? 2 : 1) + (lord && dist(lord, c) < 14 ? dread(lord) : 0);
+  const lord = c.master && S.settler(w, c.master), folk = strength(here(w, c)), levels = lord ? c.level : walled(c) && folk ? 1 : 0;
+  return folk + levels * D.WALLS * (walled(c) ? 2 : 1) + (lord && dist(lord, c) < 14 ? dread(lord) : 0);
 }
 // How many of them come along when their master calls.
 export const escort = (c, n) => Math.ceil(n * (c.level >= STAGE.barracks ? 1 : D.ESCORT));
@@ -129,32 +128,47 @@ export function awe(w, c, s) {
 export function cannotClaim(w, c, s) {
   const city = S.peace(w, c.x, c.y);
   return c.master === s.id ? `${c.name} is yours already.` : city ? 'A city has grown around it.' : awe(w, c, s) >= 1 ? null
-    : c.race && RACES[c.race].fearless ? `The ${raceOf(c).many} fear nobody.` : `${c.race ? `The ${raceOf(c).many}` : 'Those'} of ${c.name} do not fear you enough.`;
+    : c.race && raceOf(c).fearless ? `The ${raceOf(c).many} fear nobody.` : `${c.race ? `The ${raceOf(c).many}` : 'Those'} of ${c.name} do not fear you enough.`;
 }
-// What a band asks to call you its master, in coins. Friends ask for less. The dead want nothing.
-export const priceOf = (c, s, race = c.race) => (RACES[race]?.cost ? Math.round(D.HIRE * RACES[race].cost * (1 - 0.5 * Math.max(0, c.race === race ? bond(c, s) : 0))) : null);
+// What a band asks for its tower, in coins: for themselves, and friends ask for less, and for half of what it took to build. The dead want nothing.
+export const priceOf = (c, s) => (raceOf(c)?.cost ? Math.round(D.HIRE * raceOf(c).cost * (1 - 0.5 * Math.max(0, bond(c, s))) + D.STAGES.slice(1, c.level + 1).reduce((a, o) => a + D.BUILT * worth(o.in), 0)) : null);
 
 // It is theirs now, and unless it is a ruin they have a base at once. Whoever had it loses it, and they give up any
-// other tower they had. If they lived there, or nowhere, they live here from now on.
+// other tower they had. If they lived there, or nowhere, they live here from now on. Those who live there serve them.
 export function take(w, c, s) {
   const had = towerOf(w, s), lived = had && baseAt(w, had)?.id === s.home;
   if (c.master) {
     const old = S.settler(w, c.master);
     if (!old.mind) S.say(w, `${s.name} has taken ${c.name} from you.`, old.id, 'person arrow tower ban');
-    const { level } = c; fall(w, c); c.level = level;   // it never stood empty
-  }
-  c.master = s.id; c.until = w.t + D.CLAIM_LIFE; c.bond[s.id] = 1; c.seen[s.id] = true;
+    lose(w, c);
+  } else if (!band(w, c).length) c.level = STAGE.ruin; else enlist(w, c);
+  Object.assign(c, { race: null, master: s.id, since: w.t, hunger: 0, raidAt: Math.max(c.raidAt, w.t + DAY / 2) }); c.bond[s.id] = 1; c.seen[s.id] = true;
   if (c.level) { const m = S.foundBase(w, s, c); if (s.out || lived) S.moveHome(w, s, m); }
   if (had && had !== c) fall(w, had);
   for (const a of band(w, c)) Object.assign(a, { foe: null, by: null, hurtAt: -99, runs: 0, via: null, ...(a.job === 'raid' || a.job === 'march' ? { job: 'home' } : {}) });
 }
+// A band finds its places at the tower of a settler. Those for whom there is no room go away.
+export function enlist(w, c) {
+  const { rank, pack } = raceOf(c), folk = band(w, c); c.slots = noSlots();
+  for (let i = c.level - 1; i >= rank - 1 && folk.length; i--) { c.slots[i].k = c.race; for (const a of folk.splice(0, pack)) a.slot = i; }
+  for (const a of folk) go(a);
+  c.race = null;
+}
+function go(a) { delete a.slot; Object.assign(a, { job: 'leave', foe: null, via: null, t: 0 }); }
 
-// Nobody's any more. What was kept there lies open, less what `by` takes of it.
+// Nobody's any more. The strongest of those who served there hold it from now on, the others go away. If there is
+// nobody, it is a ruin.
 function fall(w, c, by = null) {
+  const folk = band(w, c), race = folk.map((a) => a.k).sort((a, b) => RACES[b].rank - RACES[a].rank)[0] ?? null, s = S.settler(w, c.master);
+  for (const a of folk) if (a.k !== race) go(a); else { delete a.slot; if (a.job === 'follow' || a.job === 'farm') { a.job = 'home'; a.via = null; } }
+  lose(w, c, by); delete c.bond[s.id];
+  Object.assign(c, { race, slots: noSlots(), breedAt: w.t + (RACES[race]?.breed ?? 0), covetAt: w.t + D.COVET_EVERY });
+  if (!race) c.level = STAGE.ruin;
+}
+// Its master has it no longer. What was kept there lies open, less what `by` takes of it.
+function lose(w, c, by = null) {
   const s = S.settler(w, c.master), m = baseAt(w, c);
-  for (const a of band(w, c)) if (a.job === 'follow') { a.job = 'home'; a.via = null; }
-  c.master = null; delete c.bond[s.id];
-  if (!c.race) emptied(w, c);
+  c.master = null;
   if (!m || m.founder !== s.id) return;
   if (by) {
     S.keepLog(w, s);
@@ -165,6 +179,75 @@ function fall(w, c, by = null) {
   S.abandon(w, s, m);
 }
 
+// ---------------------------------------------------------------- those who serve a settler
+
+export const sway = (s) => (S.power(s, 'weapon') / 6 / (1 - S.power(s, 'armor'))) * (1 + s.shadow);   // how frightening they are, whatever state they are in
+// From 1 on, so many of them as serve together fear a settler enough to do as they are told. Some fear nobody.
+export const cowed = (s, k) => (RACES[k].fearless ? 0 : sway(s) / (RACES[k].nerve * RACES[k].pack));
+// How fond any of them, wherever they live, are of a settler.
+export const fondness = (w, s, k) => Math.max(0, ...w.towers.filter((c) => c.race === k || (c.master === s.id && c.slots.some((o) => o.k === k))).map((c) => bond(c, s)));
+// Out of fear or out of friendship. The dead know neither, and follow whoever the living have cast out.
+export const willing = (w, s, k) => (!RACES[k].cost ? !!s.out : cowed(s, k) >= 1 || fondness(w, s, k) >= D.FRIENDS);
+export function cannotRecruit(w, s, i, k) {
+  const c = towerOf(w, s), R = Object.hasOwn(RACES, k ?? '') ? RACES[k] : null;
+  return !c ? 'You have no tower.' : !c.level ? 'Nobody can live in a ruin. Build it up first.' : dist(c, s) > D.GIFT_RANGE ? 'Go closer to the tower.' : S.peace(w, c.x, c.y) ? 'A city has grown around it.'
+    : !R || !c.slots[i] ? 'There is no such place.' : i >= c.level ? `That place opens at level ${i + 1}.` : R.rank > i + 1 ? `The ${R.many} want a place of level ${R.rank}.` : c.slots[i].k === k ? 'They serve you already.'
+      : willing(w, s, k) ? null : !R.cost ? 'The dead follow only those whom every city has cast out.' : `The ${R.many} ${R.fearless ? 'fear nobody, and are' : 'do not fear you enough, and are'} no friends of yours yet.`;
+}
+export function recruit(w, c, i, k) {
+  dismiss(w, c, i);
+  c.slots[i].k = k;
+  if (w.t > c.slots[i].at) { for (let n = 0; n < RACES[k].pack; n++) come(w, c, i); c.slots[i].at = w.t + RACES[k].breed; }
+}
+export function dismiss(w, c, i) { for (const a of serves(w, c, i)) go(a); c.slots[i].k = null; }
+// One more comes walking, from where others of its kind live.
+function come(w, c, i) {
+  const { k } = c.slots[i], from = w.towers.filter((o) => o.race === k).sort((a, b) => dist(a, c) - dist(b, c))[0], turn = from ? Math.atan2(from.y - c.y, from.x - c.x) : rand(w) * 6.28;
+  for (let n = 0; n < 40; n++) {
+    const a = turn + between(w, -0.2, 0.2) * (1 + n / 3), r = D.towerReach(c.level) + between(w, 0, 3), x = c.x + Math.cos(a) * r, y = c.y + Math.sin(a) * r;
+    if (n < 39 && (!inside(x, y) || w.ground[at(x, y)] === WATER)) continue;
+    return hatch(w, c, k, ...(n < 39 ? [x, y] : [c.x, c.y + 1]), { slot: i, job: 'home', workAt: w.t + between(w, 5, 40) });
+  }
+}
+
+const isFood = (id) => !ITEMS[id].slot, scraps = (bag) => Object.keys(bag).filter(isFood).sort((a, b) => ITEMS[a].value - ITEMS[b].value)[0];   // the least of what they have, first
+export const larder = (c) => Object.keys(c.hoard).filter(isFood).reduce((a, id) => a + ITEMS[id].value * c.hoard[id], 0);   // what there is to eat
+export const eats = (folk) => folk.reduce((a, o) => a + RACES[o.k].eats, 0);   // in coins' worth a day
+export const hungry = (c, folk) => c.hunger > eats(folk) * D.HUNGRY;
+function service(w, c, lord) {
+  const folk = band(w, c), m = baseAt(w, c), need = eats(folk);
+  c.hunger = Math.min(c.hunger + need / DAY, need * D.HUNGRY * 2);
+  for (let id; c.hunger > 0 && (id = scraps(c.hoard));) { S.put(c.hoard, id, -1); c.hunger -= ITEMS[id].value; }
+  const fed = !hungry(c, folk);
+  c.bond[lord.id] = Math.max(-1, Math.min(1, bond(c, lord) + (fed ? 1 : -1) * (D.MOOD / DAY)));
+  if (!fed && bond(c, lord) < D.AT_PEACE) {   // those who eat the most are the first to go, unless they are too afraid
+    const i = c.slots.map((o, n) => n).filter((n) => c.slots[n].k && RACES[c.slots[n].k].eats && cowed(lord, c.slots[n].k) < 1).sort((a, b) => eats(serves(w, c, b)) - eats(serves(w, c, a)))[0];
+    if (i !== undefined) {
+      if (!lord.mind) S.say(w, `The ${RACES[c.slots[i].k].many} of ${c.name} are hungry, and leave you.`, lord.id, `${c.slots[i].k}_mad arrow boot`);
+      dismiss(w, c, i); c.bond[lord.id] = D.FRIENDS;
+    }
+  }
+  c.slots.forEach((o, i) => { if (o.k && i < c.level && fed && w.t > o.at && serves(w, c, i).length < RACES[o.k].pack) { come(w, c, i); o.at = w.t + RACES[o.k].breed; } });
+  if (lord.out && w.t > c.raidAt) raid(w, c, folk.filter((a) => a.job === 'guard' && RACES[a.k].raids));
+  // Now and then each goes out into the zone and brings something home, as long as there is room for more.
+  if (larder(c) < D.LARDER * c.level) for (const a of folk) if (a.job === 'guard' && !a.foe && w.t > (a.workAt ?? 0)) {
+    const i = crop(w, c, m, folk);
+    a.workAt = w.t + (DAY / D.OUTINGS) * between(w, 0.7, 1.3);
+    if (i !== null) Object.assign(a, { job: 'farm', node: i, via: null, t: 0 });
+  }
+}
+// What grows or lies closest to the tower in its zone, more or less, and that nobody else is after.
+function crop(w, c, m, folk) {
+  const r = Math.ceil(m.reach), z = w.markets.indexOf(m) + 1, busy = new Set(folk.filter((a) => a.job === 'farm').map((a) => a.node)); let best = null, top = 99;
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const x = c.x + dx, y = c.y + dy, i = inside(x, y) ? at(x, y) : -1;
+    if (i < 0 || !w.left[i] || zoneAt(w, x, y) !== z || NODES[w.kind[i]].water || busy.has(i)) continue;
+    const v = Math.hypot(dx, dy) + rand(w) * 4;
+    if (v < top) { top = v; best = i; }
+  }
+  return best;
+}
+
 // ---------------------------------------------------------------- the stronger takes the richer
 
 const riches = (w, c) => { const lord = c.master && S.settler(w, c.master), m = lord && baseAt(w, c); return hoardValue(c) + (m ? S.treasure(lord, m) : 0); };
@@ -172,7 +255,8 @@ function covet(w, c, folk) {
   const R = raceOf(c), mine = strength(folk), have = riches(w, c), cities = w.markets.filter((m) => !m.tower);
   c.covetAt = w.t + between(w, 0.6, 1.4) * D.COVET_EVERY;
   if (folk.length < R.band - 1 || folk.some((a) => a.job !== 'guard' || dist(a, c) > 14)) return;
-  const best = w.towers.filter((o) => o !== c && dist(o, c) < 110 && !S.peace(w, o.x, o.y) && riches(w, o) > have * D.COVET + D.COVET_MORE && mine > hold(w, o) * 1.2 && cities.every((m) => dist(m, o) > R.far[0] * 0.5))
+  const spared = (o) => o.master && (o.level < R.rank || w.t < o.since + D.SETTLE_IN);   // they leave a settler alone whose tower is too small for them, or new
+  const best = w.towers.filter((o) => o !== c && dist(o, c) < 110 && !S.peace(w, o.x, o.y) && !spared(o) && riches(w, o) > have * D.COVET + D.COVET_MORE && mine > hold(w, o) * 1.2 && cities.every((m) => dist(m, o) > R.far[0] * 0.5))
     .sort((a, b) => riches(w, b) - riches(w, a))[0];
   if (!best) return;
   // All they have comes along, so whoever stops them on the way can have it.
@@ -180,20 +264,22 @@ function covet(w, c, folk) {
   Object.entries(c.hoard).forEach(([id, n], i) => S.put(folk[i % folk.length].sack, id, n));
   folk[0].coins = c.coins; c.hoard = {}; c.coins = 0;
   const lord = best.master && S.settler(w, best.master);
-  if (lord && !lord.mind) S.say(w, `${Many(c)} from ${c.name} are marching on ${best.name}!`, lord.id, `${c.race}_mad arrow tower`);
+  if (lord && !lord.mind) S.say(w, `${Many(c.race)} from ${c.name} are marching on ${best.name}!`, lord.id, `${c.race}_mad arrow tower`);
 }
 // Nobody fights over it: monsters never do. The weaker look at the stronger, and go to the tower those have left. What
-// is taken like this loses a stage.
+// is taken like this loses a level.
 function storm(w, c, o) {
   const comers = band(w, c).filter((a) => a.job === 'march'), there = band(w, o), lord = o.master && S.settler(w, o.master), won = strength(comers) > hold(w, o), known = new Set([...Object.keys(o.seen).map(Number), ...(lord ? [lord.id] : [])]);
   const news = (text, pic) => { for (const id of known) if (!S.settler(w, id)?.mind) S.say(w, text, id, pic); };
-  if (!won) { for (const a of comers) Object.assign(a, { job: 'home', via: null }); news(`${Many(c)} came for ${o.name}, and went away again.`, `${c.race}_afraid arrow boot`); return; }
-  news(`${Many(c)} have taken ${o.name}${lord ? ` from ${lord.mind ? lord.name : 'you'}` : there.length ? ` from the ${raceOf(o).many}` : ''}.`, `${c.race} arrow tower${there.length ? ` arrow ${o.race}_afraid` : ''}`);
-  const race = there.length ? o.race : null, { bond, paid } = o;
-  Object.assign(o, { level: Math.max(STAGE.tower, o.level - (lord || there.length ? 1 : 0)), race: c.race, breedAt: c.breedAt, raidAt: c.raidAt, raids: c.raids, covetAt: w.t + between(w, 1, 2) * D.COVET_EVERY });
+  if (!won) { for (const a of comers) Object.assign(a, { job: 'home', via: null }); news(`${Many(c.race)} came for ${o.name}, and went away again.`, `${c.race}_afraid arrow boot`); return; }
+  news(`${Many(c.race)} have taken ${o.name}${lord ? ` from ${lord.mind ? lord.name : 'you'}` : there.length ? ` from the ${raceOf(o).many}` : ''}.`, `${c.race} arrow tower${there.length ? ` arrow ${there[0].k}_afraid` : ''}`);
+  const had = o.level - (lord || there.length ? 1 : 0);
   if (lord) fall(w, o, o);
+  const { race, bond, paid } = there.length ? o : { race: null };
+  Object.assign(o, { race: c.race, breedAt: c.breedAt, raidAt: c.raidAt, raids: c.raids, covetAt: w.t + between(w, 1, 2) * D.COVET_EVERY });
   Object.assign(o, { bond: c.bond, paid: c.paid });
-  if (!race) emptied(w, c);
+  S.grow(w, o, Math.max(had, RACES[c.race].rank));
+  S.grow(w, c, race ? RACES[race].rank : STAGE.ruin);   // the weaker cannot keep up more than they need
   Object.assign(c, { race, bond: race ? bond : {}, paid: race ? paid : {}, raids: 0, breedAt: w.t + (RACES[race]?.breed ?? 0), covetAt: w.t + D.COVET_EVERY });
   for (const a of band(w, c)) {
     a.camp = o.id;
@@ -201,7 +287,7 @@ function storm(w, c, o) {
     for (const [id, n] of Object.entries(a.sack)) S.put(o.hoard, id, n);
     o.coins += a.coins; Object.assign(a, { job: 'guard', sack: null, coins: 0, via: null, until: 0 });
   }
-  for (const a of there) { a.camp = c.id; if (a.job !== 'raid') a.job = 'home'; Object.assign(a, { via: null, foe: null }); }
+  for (const a of there) if (a.job !== 'leave') { a.camp = c.id; if (a.job !== 'raid') a.job = 'home'; Object.assign(a, { via: null, foe: null }); }
 }
 
 // ---------------------------------------------------------------- greed, fear and friendship
@@ -214,7 +300,7 @@ export const might = (s) => (S.power(s, 'weapon') / 6) * (s.hp / D.HP) / (1 - S.
 export const couldBeat = (s, k, n) => 0.8 * (n * (n + 1) / 2) * (ANIMALS[k].hp / S.power(s, 'weapon')) * ANIMALS[k].dmg * (1 - S.power(s, 'armor')) / 1.2 < s.hp * 0.75 + 25 * Math.min(3, S.count(s.inv, 'salve'));
 // What is in the bag tempts them, and finery that is worn. Arms and armour do the opposite.
 const finery = (bag) => Object.keys(bag ?? {}).find((id) => ITEMS[id].slot === 'vanity');
-export const greedOf = (c, s) => raceOf(c).greed + (worth(s.inv) + ['vanity', 'ring'].reduce((a, k) => a + (s.eq[k] ? ITEMS[s.eq[k]].value : 0), 0)) / D.GREED_PER + 2 * s.shadow + Math.max(0, -bond(c, s));
+export const greedOf = (c, s, k = c.race) => (RACES[k].greed ?? 1) + (worth(s.inv) + ['vanity', 'ring'].reduce((a, k) => a + (s.eq[k] ? ITEMS[s.eq[k]].value : 0), 0)) / D.GREED_PER + 2 * s.shadow + Math.max(0, -bond(c, s));
 // All settlers who are close count, unless they mind their own business inside a city. Their master is one of them.
 export function fearOf(w, a, s) {
   let fear = 0, mates = 0;
@@ -260,7 +346,7 @@ function raid(w, c, guards) {
   c.raidAt = w.t + 45;   // if they do not dare now, they look again soon
   let best = null;
   for (const m of w.markets) if (!m.tower && !ruined(m) && dist(m, c) < 85) for (let n = 2; n < guards.length; n++) {
-    const nerve = cityGreed(w, m, c) - cityFear(w, m, n, c.race);
+    const nerve = cityGreed(w, m, c) - cityFear(w, m, n, guards[n - 1].k);
     if (nerve > 0 && (!best || nerve - n * 0.2 > best.nerve)) best = { m, n, nerve: nerve - n * 0.2 };
   }
   if (!best) return;
@@ -306,21 +392,22 @@ function heel(w, a, c) {
   const s = S.settler(w, c.master), id = s.task?.k === 'fight' && !s.task.prey ? s.task.id : s.foe && !s.foe.prey && w.t - s.foe.t < 6 ? s.foe.id : null, o = id && S.settler(w, id);
   a.foe = null;
   if (!o || S.safe(w, o) || dist(o, a) > 13) return;
-  const heart = greedOf(c, o) + 1, fear = RACES[a.k].fearless ? 0 : fearOf(w, a, o);
+  const heart = greedOf(c, o, a.k) + 1, fear = RACES[a.k].fearless ? 0 : fearOf(w, a, o);
   if (heart > fear) a.foe = o.id; else if (fear > heart * D.TERROR) { a.job = 'home'; a.via = null; }
 }
 // Size up whoever is near: fight, let be, or run. In a city they mind only who strikes them.
 function look(w, a, c) {
+  if (a.job === 'leave') return;
   if (a.job === 'follow') return heel(w, a, c);
   const angry = w.t - a.hurtAt < 5, brave = RACES[a.k].fearless;
   let s = null, top = 99;
   for (const o of w.settlers) if (o.id !== c.master) {
     const d = dist(o, a), hit = angry && a.by === o.id;
-    if (d < top && (hit ? d < 9 : !S.safe(w, o) && a.job === 'guard' && d < ANIMALS[a.k].sight * (1 + o.shadow))) { top = d; s = o; }
+    if (d < top && (hit ? d < 9 : !S.safe(w, o) && (a.job === 'guard' || a.job === 'farm') && d < ANIMALS[a.k].sight * (1 + o.shadow))) { top = d; s = o; }
   }
   a.foe = null;
-  if (!s || (a.job === 'guard' && dist(a, c) > 16)) return;   // they do not follow anyone far from home
-  const hit = angry && a.by === s.id, greed = brave ? 1 : greedOf(c, s) + (a.sack ? 0.25 : 0) + (c.master ? 1 : 0), fear = brave ? 0 : fearOf(w, a, s);
+  if (!s || (a.job === 'guard' && dist(a, c) > (c.master ? 22 : 16))) return;   // they do not follow anyone far from home
+  const hit = angry && a.by === s.id, greed = brave ? 1 : greedOf(c, s, a.k) + (a.sack && !c.master ? 0.25 : 0) + (c.master ? 1 : 0), fear = brave ? 0 : fearOf(w, a, s);
   if (greed > fear) { if (hit || bond(c, s) < D.AT_PEACE) a.foe = s.id; return; }
   const terror = fear > greed * D.TERROR && (hit || bond(c, s) < D.AT_PEACE);
   if (terror) surrender(w, a, c, s);
@@ -352,15 +439,27 @@ export function stepFolk(w, a, dt) {
     if (w.t < a.runs) return;
     if (a.job === 'guard') { a.tx = c.x + between(w, -3, 3); a.ty = c.y + between(w, -2, 3); if (!inside(a.tx, a.ty)) { a.tx = c.x; a.ty = c.y + 1; } }
   }
-  if (a.foe && (!a.sack || a.job === 'march')) {
+  if (a.foe && (!a.sack || a.job === 'march' || c.master)) {
     const s = S.settler(w, a.foe), d = s ? dist(s, a) : 99;
-    if (d > Math.max(9, KIND.sight * 1.5) || (a.job === 'guard' && dist(a, c) > 18) || (S.safe(w, s) && w.t - a.hurtAt > 4)) { a.foe = null; a.via = null; }
+    if (d > Math.max(9, KIND.sight * 1.5) || ((a.job === 'guard' || a.job === 'farm') && dist(a, c) > (c.master ? 24 : 18)) || (S.safe(w, s) && w.t - a.hurtAt > 4)) { a.foe = null; a.via = null; }
     else if (d > 1) return S.toward(w, a, s.x, s.y, KIND.speed * dt);
     else { if (w.t - a.hitAt > 1.2) { a.hitAt = w.t; S.hurtSettler(w, s, KIND.dmg * between(w, 0.7, 1.3), a); } return; }
   }
   if (a.job === 'follow') {   // never into a city, and not to the end of the world
     const s = S.settler(w, c.master), d = dist(s, a);
     if (d > 45) { a.job = 'home'; a.via = null; } else if (!S.peace(w, s.x, s.y) && d > 1.7 + (a.id % 4) * 0.5) S.toward(w, a, s.x, s.y, Math.max(KIND.speed, D.SPEED) * dt);
+  } else if (a.job === 'leave') {   // off, and never seen again
+    const l = dist(a, c) || 1, far = (v) => Math.max(1, Math.min(SIZE - 1, v));
+    S.toward(w, a, far(a.x + ((a.x - c.x) / l) * 5), far(a.y + ((a.y - c.y + 0.1) / l) * 5), KIND.speed * dt);
+    if ((a.t += dt) > 12) { a.dead = true; a.left = 0; }
+  } else if (a.job === 'farm') {
+    const i = a.node, x = (i % SIZE) + 0.5, y = Math.floor(i / SIZE) + 0.5, id = NODES[w.kind[i]]?.gives, n = Math.min(w.left[i], RACES[a.k].load);
+    if (!n) { a.job = 'home'; a.via = null; return; }
+    if (Math.hypot(x - a.x, y - a.y) > 0.9) return walk(x, y, KIND.speed * 0.7);
+    a.dir = Math.sign(x - a.x) || 1;
+    if ((a.t += dt) < n * D.GATHER_TIME) return;
+    w.left[i] -= n; if (!w.left[i]) w.spentAt[i] = w.t;
+    Object.assign(a, { sack: { [id]: n }, job: 'home', via: null });
   } else if (a.job === 'march') {
     const o = tower(w, a.to);
     if (dist(a, o) > 3.5) return walk(o.x, o.y + 1, KIND.speed * 0.85);
@@ -375,7 +474,7 @@ export function stepFolk(w, a, dt) {
     if (dist(a, { x, y }) > 0.4) {
       if (!a.t && S.safe(w, a)) {   // at the border they count heads once more
         const dares = cityGreed(w, m, c) > cityFear(w, m, Math.max(1, w.animals.filter((o) => o.camp === a.camp && o.job === 'raid').length), a.k), news = w.t - (c.alarm ?? -99) > 60;
-        if (news) { c.alarm = w.t; tell(w, m, dares ? `${Many(c)} are in ${m.name}!` : `${Many(c)} came close to ${m.name}, but did not dare come in.`, dares ? `${a.k}_mad arrow castle` : `${a.k}_afraid castle`); }
+        if (news) { c.alarm = w.t; tell(w, m, dares ? `${Many(a.k)} are in ${m.name}!` : `${Many(a.k)} came close to ${m.name}, but did not dare come in.`, dares ? `${a.k}_mad arrow castle` : `${a.k}_afraid castle`); }
         if (!dares) { for (const o of w.animals) if (o.camp === a.camp && o.job === 'raid') { o.job = 'home'; o.via = null; } return; }
         a.t = 0.01; a.mark = choose(w, a, m, c);
         if (a.mark) return;
@@ -397,5 +496,6 @@ export function felled(w, a, s) {
   if (a.hat) S.put(inv, a.hat, 1);
   if (Object.keys(inv).length) w.drops.push({ id: w.nextId++, x: a.x, y: a.y, inv, of: one(a), gone: w.t + D.BAG_LIFE });
   if (a.coins) { s.coins += a.coins; if (!s.mind) S.say(w, `The ${a.k} was carrying ${a.coins} coins.`, s.id, `${a.k} arrow coins:${a.coins}`); }
-  c.breedAt = Math.max(c.breedAt, w.t + breed);
+  const o = c.slots[a.slot] ?? c, when = o === c ? 'breedAt' : 'at';
+  o[when] = Math.max(o[when], w.t + breed);
 }

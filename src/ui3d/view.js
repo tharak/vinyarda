@@ -8,7 +8,7 @@ import { onFoot } from '../sim/towers.js';
 import { partsOf, risingAt, inWalls } from '../ui/castle.js';
 import { drawLabels, keepUp, sky, smoothed, SPLINTERS } from '../ui/draw.js';
 import { blow, fishing, tunicOf, working } from '../ui/folk.js';
-import { colours, GLOW, kindOfTower, TOWER_AT } from '../ui/foes.js';
+import { colours, GLOW, kindOfTower, toils, TOWER_AT } from '../ui/foes.js';
 import { CALM, clamp, ease, hash } from '../ui/paint.js';
 import { EMBER } from '../ui/town.js';
 import { GATHER, swarm } from '../ui/wave.js';
@@ -73,6 +73,7 @@ export function raise(V) {
     const seen = (o, pad = 2) => { const q = flat(o.x, o.y, land(o.x, o.y)), z = (pad * V.tile * 2 * 1.3); return q.z > -1 && q.z < 1 && Math.abs(q.x) < 1 + z / V.w && q.y > -1 - (z + V.tile * 2) / V.h && q.y < 1 + z / V.h; };
     const lamps = [], { motes, glow, mark, live } = D; motes.begin(); glow.begin(); mark.begin(); live.begin();
     const hits = new Map(); for (const o of w.settlers) if (o.task?.k === 'gather' && working(w, o) && seen(o)) hits.set(o.task.i, o);
+    for (const a of w.animals) if (toils(a) && seen(a)) hits.set(a.node, a);
 
     // Whatever stands still is counted anew only when the view has moved on, or now and then.
     const now = `${Math.round(D.at.x / 1.5)} ${Math.round(D.at.z / 1.5)} ${Math.round(V.yaw * 12)} ${Math.round(V.tile / 3)} ${G.changed} ${[...hits.keys()].join()} ${V.wave ? 'w' : ''} ${w.towers.map((c) => Math.round((risingAt(w, c)?.f ?? 0) * 60)).join('')}`;
@@ -221,7 +222,7 @@ export function raise(V) {
       if (S.night > 0.02) lamps.push([p.x, p.y, s === me ? 4 : 2.2, s === me ? 0.75 : 0.5]);
     }
     for (const a of w.animals) if (seen(a, 3)) {
-      const foe = a.foe && w.settlers.find((s) => s.id === a.foe), p = follow(a, a.dead ? 0 : dt, foe), camp = !!a.camp, z = a.k === 'dragon' || KIN[a.k] ? 0.96 : BODY * (a.k === 'goblin' && a.id % 3 === 0 ? 1.1 : 1), fast = !!(a.foe || a.run || (camp && a.job !== 'guard')), strike = foe && !p.on && Math.hypot(foe.x - a.x, foe.y - a.y) < 1.8, turn = strike ? strikeOf(a.id, t) : null;
+      const foe = a.foe && w.settlers.find((s) => s.id === a.foe), aim = foe ?? (toils(a) ? { x: (a.node % SIZE) + 0.5, y: Math.floor(a.node / SIZE) + 0.5 } : null), p = follow(a, a.dead ? 0 : dt, aim), camp = !!a.camp, z = a.k === 'dragon' || KIN[a.k] ? 0.96 : BODY * (a.k === 'goblin' && a.id % 3 === 0 ? 1.1 : 1), fast = !!(a.foe || a.run || (camp && a.job !== 'guard' && a.job !== 'farm')), strike = aim && !p.on && Math.hypot(aim.x - a.x, aim.y - a.y) < 1.8, turn = strike ? strikeOf(a.id, t) : null;
       if (a.k === 'dragon') { const f = puppet(a.id, a.k, dragonPuppet); dressDragon(f, a); coil(f, t, a.id, { moving: p.on, foe: !!a.foe, dead: a.dead, turn }); stand(f, p, p.head, p.h, z); if (a.foe && !a.dead && !CALM) breath(p, z, t, a.id, turn); }
       else if (camp && a.k !== 'warg') { const f = puppet(a.id, a.k, () => folkPuppet(a.k)); dressFolk(f, a); if (a.dead) fallen(f); else if (strike) pose(f, 'hit', t, a.id, { turn }); else pose(f, p.on ? 'walk' : 'stand', t, a.id, { pace: (fast ? 1.15 : 0.55) * (a.k === 'troll' ? 0.6 : 1), heavy: a.k === 'troll' ? 2 : 1 }); stand(f, p, p.head, p.h, z); }
       else { const f = puppet(a.id, a.k, () => fourLegs(a.k)); dressBeast(f, a); trot(f, t, a.id, { fast, moving: p.on, dead: a.dead, foe: !!a.foe }); stand(f, p, p.head, p.h, z); }
