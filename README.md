@@ -99,9 +99,9 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **Each band remembers you.** Gifts win its folk over: first they stop starting fights with you, then they leave your chests alone. The stronger they are, the more it takes. Hitting them, killing them or opening their chest turns them against you. Either way it fades over days.
 
-**A tower of your own.** There are three ways to one, and nobody can hold two.
+**A tower of your own.** There are three ways to one, and nobody can hold two. Tap a tower and each way that is open to you is a button, with a line in it that shows how far along you are.
 
-- **Fear.** When you alone are as strong as all its folk together, they do as you say. The bar on the tower's card shows how close you are. Weapons, armour and health count, and so do the folk you bring along. The dead and dragons cannot be frightened.
+- **Fear.** When you alone are as strong as all its folk together, they do as you say. Weapons, armour and health count, and so do the folk you bring along. The dead and dragons cannot be frightened.
 - **Gold.** Pay them. Kobolds ask about 500 coins and a dragon nearly 16,000, which covers half of what the tower took to build. Friends pay less. The dead want nothing.
 - **Walk in,** if nobody lives there. What you get is a ruin, and until you build it up, others can still move in while you are away.
 
@@ -120,6 +120,8 @@ As many of its monsters as there is room for then serve you. Once built, a tower
 | 6 | Castle | 16 | 300 stone blocks, 160 planks, 30 gold ore, 10 mithril ore | Nobody can strike you inside your walls, and you can strike nobody from there |
 
 From level 1 on it is your base: your home moves there, coins and all. The zone keeps beasts out, but it gives no peace. Before the castle stands, other settlers can fight in there, which is why its border glows like embers.
+
+All of it is on one page. The six levels stand side by side, each with the place for monsters that it opens, and tapping one shows what it takes or who serves there. Above them are your treasure, trade and quests, and below them the larder.
 
 **Places for monsters.** Every level opens one place, and in each lives a pack of one race. The place of level 1 takes kobolds, that of level 2 takes goblins as well, and so on up to the dragon at level 6. A pack is three kobolds, goblins or skeletons, two orcs, one troll or one dragon. They come for one of two reasons:
 

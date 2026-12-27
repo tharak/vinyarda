@@ -1321,6 +1321,17 @@ test('a save from when a base needed supplies keeps its tower, its band and all 
   for (let k = 0; k < D.DAY * 10; k += 7) S.step(l); assert.equal(t.master, a.id); assert.equal(t.level, 4);
 });
 
+test('your tower has all on one page, and that of another one card with every way to win it', async () => {
+  const { page, title, describe } = await import('../src/ui/panels.js'), { w, a, c } = atTower(), html = (den = null) => { const ui = { tab: 'tower', sub: {}, den, from: null }; assert.equal(title(w, a, ui).text, c.name); return page(w, a, ui); }, says = (text, ...names) => { for (const n of names) assert.ok(text.includes(n), `${n} is missing in: ${text}`); };
+  arrive(w, c, 'goblin', 5); a.inv = { wood: 9 }; const card = (p = {}) => seen(describe(w, a, { k: 'lair', id: c.id, ...p }).action); says(card(), 'Claim', 'Buy 893', 'Give', 'Open'); assert.ok(!card().includes('Wood')); says(card({ gifts: true }), 'Wood');
+  const far = { x: a.x, y: a.y }; a.x += 30; assert.match(card(), /Go 30/); assert.ok(!card().includes('Claim')); Object.assign(a, far);
+  w.animals = w.animals.filter((o) => o.camp !== c.id); Object.assign(c, { race: null, level: 0, hoard: {} }); assert.ok(!card().includes('Buy')); ok(S.act(w, a.id, 'claim', { id: c.id }));
+  says(seen(html()), 'Build', '0/12', ...D.STAGES.slice(1).map((s) => s.name)); assert.ok(!seen(html()).includes('Treasure'));
+  buildUp(w, a, c); place(a, c.x, c.y + 1); a.inv = {}; says(seen(html()), 'Treasure', 'Stone block'); arm(a); says(seen(html()), 'Kobold', 'Recruit'); ok(S.act(w, a.id, 'recruit', { slot: 0, race: 'kobold' })); settled(w, c); c.hoard = { wood: 3 };
+  says(seen(html(0)), 'Send away', '3/3', 'Call', 'Larder', '3 Wood', 'Take'); says(seen(html(5)), 'Castle', '0/300'); assert.ok(!seen(html(5)).includes(' Build '), 'only the next level can be built');
+  buildUp(w, a, c, 2); place(a, c.x, c.y + 1); says(seen(html()), 'Trade', 'Quests');
+});
+
 test('the buttons offer a tower, its folk and its next stage when you stand there', async () => {
   const { handy } = await import('../src/ui/aim.js'), { w, a, c } = atTower(), said = () => handy(w, a, closest(w, a), 6).map((o) => o.verb);
   place(a, c.x, c.y + 1); assert.equal(closest(w, a).verb, 'Ruin'); assert.ok(said().includes('Claim'));

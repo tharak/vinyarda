@@ -29,7 +29,7 @@ export function closest(w, me) {
     const id = NODES[k].gives, r = RAW[id], n = findNode(w, me.x, me.y, k, 5);
     if (n) add({ x: n.x, y: n.y }, 5, VERB[id] ?? 'Mine', id, { ...(r.tool ? { ...using(r.tool), badge: id } : {}), send: ['gather', { i: n.i }], off: me.skills[r.prof] < r.req || (!!r.tool && !power(me, r.tool)) });
   }
-  for (const c of w.towers) if (door && baseAt(w, c)?.id === door) add(c, 3.5, 'Home', `stage${c.level}`, { home: true, wide: 1.4 }, 0.8); else add(c, 3.5, c.level ? 'Tower' : 'Ruin', c.level ? 'tower' : 'stage0', { pick: { k: 'lair', id: c.id }, wide: 1.4 }, 0.8);
+  for (const c of w.towers) if (c.master === me.id) add(c, 3.5, c.level ? 'Home' : 'Ruin', `stage${c.level}`, { own: true, wide: 1.4 }, 0.8); else add(c, 3.5, c.level ? 'Tower' : 'Ruin', c.level ? 'tower' : 'stage0', { pick: { k: 'lair', id: c.id }, wide: 1.4 }, 0.8);
   for (const s of w.settlers) for (const [m, p] of Object.entries(s.piles)) add(p, s === me ? 3 : 2, s === me ? 'Treasure' : 'Look', 'chest', { pile: [s, +m], wide: 0.75, badge: s === me ? null : 'eye' }, 0.4);
   for (const b of w.buildings) if (b.owner === me.id && b.market === door) add({ x: b.x, y: b.y + 1.1 }, 2.4, 'Home', 'house', { home: true, mark: { x: b.x, y: b.y + 0.2 }, wide: 1.2 }, 0.4);
   if (m && !m.tower) for (const [k, o] of Object.entries(SQUARE)) add({ x: m.x + o.at[0], y: m.y + o.at[1] }, 2.6, ...PLACE[k], { visit: [m, k], mark: { x: m.x + o.x, y: m.y + o.y + (k === 'market' ? 0.3 : 0) }, wide: { city: 1.6, market: 1.5 }[k] ?? 1.1 }, 0.4);
