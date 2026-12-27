@@ -18,7 +18,7 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 |---|---|---|
 | Walk | The stick, or tap the ground | WASD, arrows |
 | Act on the closest thing | The red button, or tap the thing itself | E |
-| Your character: gear, bag, skills, today's quests | Your portrait, or tap yourself | G |
+| Your character: gear, bag, today's quests | Your portrait, or tap yourself | G |
 | Bag | The bag button | B |
 | Craft, anywhere | The anvil button. It turns gold when you can make something | C |
 | Map | Tap the small map | M |
@@ -144,7 +144,7 @@ The dead know neither, and follow only those who have been cast out. Whoever ser
 
 **Fishing.** Shoals lie in the water close to shore. Unlike other work it cannot be done with crude tools: you need a rod, made from planks and a fishing line of hide. Then you cast from dry land, or from a bridge. Trout bite for anyone. Pike need Fishing 30 and bait, one for each fish; a piece of meat makes four. Better rods, one for each metal, catch faster. Fish count as food for the city and make good meals. A shoal is spent and comes back like everything else, and a bridge laid over one drives it away for good.
 
-**Crafting needs no building.** Anything can be made anywhere, from what you carry, as long as you have the skill. Beside a market or your own treasure, what you keep there counts too. Working things up on the spot also saves room: two wood make one plank. The anvil shows everything that can be made, with a line for each kind of thing. Each step along a line is the same thing one step better, and what you add to get there stands above it: copper ore and a plank make an axe, and that axe with tin ore a bronze one. The one you wear will do. Gold means you can make it now, a gold edge that its parts can be made first, faded that it needs more skill. One tap makes it, parts and all, and if it beats what you wear you put it on.
+**Crafting needs no building.** Anything can be made anywhere, from what you carry, as long as you have the skill. Beside a market or your own treasure, what you keep there counts too. Working things up on the spot also saves room: two wood make one plank. The anvil shows your skills and how far each has come, and under every skill all that can be made with it, with a line for each kind of thing. The skills that make nothing, such as Mining, stand at the top. Each step along a line is the same thing one step better, and what you add to get there stands above it: copper ore and a plank make an axe, and that axe with tin ore a bronze one. The one you wear will do. Gold means you can make it now, a gold edge that its parts can be made first, faded that it needs more skill. One tap makes it, parts and all, and if it beats what you wear you put it on.
 
 **The craft queue.** You can line up as many as 12 different things. Later ones may use what earlier ones make. The queue waits while you walk, gather or fight, and goes on when you stand still. If a part is missing it says which. Tap something in the queue to take it out.
 

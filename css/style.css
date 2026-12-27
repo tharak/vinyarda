@@ -194,11 +194,12 @@ button > .sign, button > svg { vertical-align: middle; } .acts button, .rows but
 .bar > b { flex: none; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; } .bar .coin { margin-left: 6px; color: #ffdf8f; }
 
 
-/* The craft view: a tree, and nothing else. */
+/* The craft view: every skill, and its things below it. */
 #panel.wide { width: min(980px, calc(100% - 24px)); }
 .wide #page { padding: 0; gap: 0; overflow: hidden; }
 .tree { flex: 0 1 auto !important; min-height: 0; overflow: auto; padding: 6px 10px 12px; scrollbar-width: thin; }
 .forest { position: relative; margin: 0 auto; }
+.skill { position: absolute; z-index: 1; display: flex; } .skill .bar { min-height: 0; min-width: 0; gap: 4px; padding: 0 7px 1px 4px; font-size: 15px; } .skill .bar > span { gap: 4px; min-width: 0; } .skill .bar .sign { margin: 0; } .skill.on .bar { border-color: #ffe08a; box-shadow: 0 0 0 2px var(--red); } .small .skill .bar { font-size: 13.5px; padding: 0 5px 1px 3px; gap: 2px; letter-spacing: -0.01em; } .small .skill .bar > span { gap: 3px; } .skill.slim .bar { font-size: 12.8px; letter-spacing: -0.02em; } .skill.slim .bar .sign { width: 17px; height: 17px; } .skill.bare .bar { padding-left: 6px; } .skill.bare .bar .sign { display: none; }
 .forest > svg { position: absolute; left: 0; top: 0; pointer-events: none; }
 .plate { fill: #fff3cc5c; stroke: #a98a5480; } .limb { fill: none; stroke: #8a6a3c8c; stroke-width: 3; stroke-linecap: round; } .limb.lit { stroke: var(--teal); stroke-width: 4; }
 .adds { position: absolute; z-index: 1; height: 18px; display: flex; align-items: center; justify-content: center; gap: 2px; pointer-events: none; }

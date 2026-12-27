@@ -6,7 +6,7 @@ import * as S from '../src/sim/sim.js';
 import { dares } from '../src/sim/bots.js';
 import { arrive, awe, band, baseAt, bandsFor, bond, cannotRecruit, couldBeat, eats, escort, footTiles, hoardValue, hold, inCourt, noSlots, priceOf, strength, take, towerOf } from '../src/sim/towers.js';
 import { asOld } from './old.js';
-import { layout, LINES, PARENT } from '../src/ui/tree.js';
+import { layout, LINES, PARENT, UNDER } from '../src/ui/tree.js';
 import { drawn } from '../src/ui/icons.js';
 import { closest } from '../src/ui/aim.js';
 import { dailySecond } from '../src/sim/daily.js';
@@ -782,12 +782,16 @@ test('the craft view has a line for each kind of thing, made of what stands in f
   assert.deepEqual(LINES.flat().sort(), Object.keys(D.RECIPES).sort());
   for (const line of LINES) line.forEach((id, n) => { assert.equal(PARENT[id], line[n - 1] ?? null); if (n) assert.equal(ITEMS[id].slot, ITEMS[line[0]].slot, id); });
   for (const line of ['axe', 'pick', 'knife', 'sword', 'ring'].map((k) => METALS.map((m) => `${m}_${k}`)).concat([['rod', ...METALS.map((m) => `${m}_rod`)], ['flower_crown', ...METALS.map((m) => `${m}_crown`)], METALS.map((m) => `${m}_mail`), ['leather_armor', 'bear_armor', 'warg_armor', 'troll_armor', 'dragon_armor'], ['bag', 'pack', 'warg_pack', 'troll_pack', 'dragon_pack'], ['plank'], ['cooked_meat', 'stew']])) assert.ok(LINES.some((l) => l.join() === line.join()), line.join());
+  assert.deepEqual(Object.values(UNDER).flat().map((l) => l[0]).sort(), LINES.map((l) => l[0]).sort()); assert.deepEqual(UNDER.mining, []); assert.ok(UNDER.smithing.some((l) => l[0] === 'rod')); assert.ok(UNDER.jewelry.some((l) => l[0] === 'flower_crown'));
   for (const id of ['copper_axe', 'copper_pick', 'copper_knife', 'copper_sword']) assert.deepEqual(Object.keys(D.RECIPES[id].in), ['copper_ore', 'plank']);
   for (const width of [280, 312, 350, 390, 480, 560, 700, 780, 930, 1200]) {
-    const { at, step, plates, width: wide, height } = layout(width), all = Object.entries(at);
+    const { at, step, plates, heads, width: wide, height } = layout(width), all = Object.entries(at);
     assert.deepEqual(Object.keys(at).sort(), Object.keys(D.RECIPES).sort()); assert.ok(wide <= width + 0.01, `${wide} fits in ${width}`); assert.ok(step >= 40, `room for the name, ${step}`); assert.equal(plates.length, LINES.length);
     for (const [a, p] of all) { assert.ok(p.x - 18 > 0 && p.x + 18 < wide && p.y > 36 && p.y < height - 48, `${a} at ${width}`); for (const [b, q] of all) assert.ok(a === b || Math.abs(p.x - q.x) > step - 1 || Math.abs(p.y - q.y) > 85, `${a} and ${b} overlap`); }
-    for (const p of plates) for (const q of plates) assert.ok(p === q || p.x + p.w <= q.x || q.x + q.w <= p.x || p.y + p.h <= q.y || q.y + q.h <= p.y, 'lines overlap');
+    for (const p of [...plates, ...heads]) for (const q of [...plates, ...heads]) assert.ok(p === q || p.x + p.w <= q.x || q.x + q.w <= p.x || p.y + p.h <= q.y || q.y + q.h <= p.y, 'lines overlap');
+    // Every skill has its bar once, and what it makes stands below that and beside no other.
+    assert.deepEqual(heads.map((h) => h.prof).sort(), Object.keys(D.PROFESSIONS).sort()); for (const h of heads) assert.ok(h.w >= 76 && h.x >= 0 && h.x + h.w <= wide, `${h.prof} at ${width}`);
+    for (const h of heads) for (const line of UNDER[h.prof]) for (const id of line) { const p = at[id]; assert.ok(p.x > h.x && p.x < h.x + h.w && p.y > h.y); assert.ok(!heads.some((o) => o !== h && o.y > h.y && o.y < p.y && p.x > o.x && p.x < o.x + o.w), `${id} stands under ${h.prof}`); }
     for (const [id, up] of Object.entries(PARENT)) if (up) { assert.equal(at[up].y, at[id].y); assert.ok(Math.abs(at[id].x - at[up].x - step) < 0.01, `${id} stands right behind ${up}`); }
   }
   for (const id of Object.keys(ITEMS)) assert.ok(drawn(id), `${id} has a picture`);
@@ -943,14 +947,13 @@ test('skills, items, actions and tabs show their names, not only their pictures'
   Object.assign(a.inv, { iron_sword: 1, stew: 2, wood: 9 }); a.chests[m.id] = { plank: 4 };
   const ui = (tab, sub, more = {}) => ({ tab, sub: { [tab]: sub }, look: a.id, at: m.id, speed: 1, wide: 390, ...more }), at = (...o) => seen(page(w, a, ui(...o)));
   const says = (text, ...names) => { for (const n of names) assert.ok(text.includes(n), `${n} is missing in: ${text.slice(0, 200)}`); };
-  says(at('me', 'skills'), ...Object.values(D.PROFESSIONS));
   says(at('me', 'gear'), 'Iron sword', 'Wear', ...Object.values(D.SLOTS).map((s) => s.name));
   says(at('me', 'bag', { sel: 'stew' }), 'Iron sword', 'Stew', 'Wood', 'Use', 'Put in');
   says(at('market', 'sell', { sel: 'wood' }), 'Wood', 'Plank', 'Give', 'Sell', 'Offer');
   says(at('pile', 'goods', { sel: 'box:plank' }), 'Plank', 'Wood', 'Take', 'Move');
   says(at('quests', 'post', { choosing: true }), 'Post', ...Object.values(ITEMS).map((i) => i.name));
   says(at('build'), 'House', 'Road', 'Lay road', 'Stone block');
-  says(at('craft'), ...Object.keys(D.RECIPES).map((id) => ITEMS[id].name));
+  says(at('craft'), ...Object.values(D.PROFESSIONS), ...Object.keys(D.RECIPES).map((id) => ITEMS[id].name));
   for (const tab of ['me', 'market', 'pile', 'quests', 'world']) for (const [name] of Object.values(tabsOf(a, ui(tab)))) assert.ok(name.length > 2);
   assert.equal(seen(row('wood:3 hammer:1/45:Blacksmithing ban', 26, true)).trim(), 'Wood 3 Blacksmithing 1/45');
   assert.equal(seen(row('wood:3', 26)).trim(), '3');

@@ -14,7 +14,7 @@ import { SUPPLY_SIGN } from './wave.js';
 const { ITEMS, RECIPES, SUPPLIES, BUILDINGS, PROFESSIONS, SLOTS } = D;
 // Pages that hold a lot have tabs, and show one part at a time. Each is a name and a sign.
 const TABS = {
-  me: { gear: ['Gear', 'helm'], bag: ['Bag', 'satchel'], skills: ['Skills', 'star'], today: ['Today', 'sun'] },
+  me: { gear: ['Gear', 'helm'], bag: ['Bag', 'satchel'], today: ['Today', 'sun'] },
   market: { sell: ['Sell', 'coins'], buy: ['Buy', 'basket'], stables: ['Stables', 'horse'] },
   pile: { goods: ['Goods', 'sack'], chest: ['Chest', 'chest'], log: ['Log', 'book'] },
   quests: { wanted: ['Wanted', 'scroll'], today: ['Today', 'sun'], post: ['Post', 'quill'] },
@@ -25,7 +25,7 @@ export function subOf(me, ui) { const t = tabsOf(me, ui); return t && (t[ui.sub?
 // What a page is called, the sign that stands for it, and whether its name is worth showing.
 export function title(w, me, ui) {
   const m = S.marketNear(w, me), own = towerOf(w, me), at = (m?.tower && m) || (marketOf(w, me.x, me.y) ?? S.marketNear(w, me, 999)), other = ui.tab === 'pile' && ui.look !== me.id && S.settler(w, ui.look);
-  return { me: { text: 'You' }, world: { text: 'The world' }, craft: ITEMS[ui.item] ? { text: ITEMS[ui.item].name, sign: 'anvil', named: true, about: `${use(ui.item)}${fact('coins', num(ITEMS[ui.item].value), 'Worth')}` } : { text: 'Craft', sign: 'anvil', named: true }, menu: { text: 'Menu', sign: 'ask', named: true }, market: { text: `${m?.name} market` }, city: { text: at?.name, sign: ruined(at) ? 'ruin' : placeOf(w, at), named: true }, tower: { text: own?.name, sign: `stage${own?.level}`, named: true, about: own?.level ? `Level ${own.level}` : 'Ruin' }, home: { text: 'Your house', sign: 'house', named: true, about: m ? `<b>${m.name}</b>` : '' }, pile: other ? { text: other.name, sign: 'chest', named: true } : { text: 'Your treasure' } }[ui.tab] ?? { text: D.SQUARE[ui.tab].name, sign: D.SQUARE[ui.tab].sign, named: true };
+  return { me: { text: 'You' }, world: { text: 'The world' }, craft: ITEMS[ui.item] ? { text: ITEMS[ui.item].name, sign: 'anvil', named: true, about: `${use(ui.item)}${fact('coins', num(ITEMS[ui.item].value), 'Worth')}` } : { text: 'Skills and crafts', sign: 'anvil', named: true }, menu: { text: 'Menu', sign: 'ask', named: true }, market: { text: `${m?.name} market` }, city: { text: at?.name, sign: ruined(at) ? 'ruin' : placeOf(w, at), named: true }, tower: { text: own?.name, sign: `stage${own?.level}`, named: true, about: own?.level ? `Level ${own.level}` : 'Ruin' }, home: { text: 'Your house', sign: 'house', named: true, about: m ? `<b>${m.name}</b>` : '' }, pile: other ? { text: other.name, sign: 'chest', named: true } : { text: 'Your treasure' } }[ui.tab] ?? { text: D.SQUARE[ui.tab].name, sign: D.SQUARE[ui.tab].sign, named: true };
 }
 
 const placeOf = (w, m) => (m.tower ? `stage${S.towerAt(w, m).level}` : 'castle');
@@ -103,12 +103,10 @@ const PAGES = {
       ${me.paving || S.stock(me, null, 'block') || S.stock(me, null, 'plank') > 1 ? road(w, me) : ''}`;
     },
 
-    skills: (w, me) => `<ul class="crafts">${Object.entries(PROFESSIONS).map(([k, n]) => `<li>${bar(me.skills[k] / 100, `${art(CRAFT_SIGN[k], 22)}<b>${n}</b>`, me.skills[k], '', `${n}: ${me.skills[k]} of 100. You learn by doing`)}</li>`).join('')}</ul>`,
-
     today: (w, me) => (me.daily ? todays(w, me) : nothing('clock', 'The first ones come soon')),
   },
 
-  craft: (w, me, ui) => craftPage(w, me, ui, { btn, esc, clock }),
+  craft: (w, me, ui) => craftPage(w, me, ui, { btn, bar, esc, clock }),
 
   market: {
     sell(w, me, ui) {
