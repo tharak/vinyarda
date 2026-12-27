@@ -3,6 +3,7 @@ import { SIZE, NODES, ITEMS, ANIMALS, BUILDINGS, MOUNTS, SQUARE, HP, DAY } from 
 import { at, inside, dist, marketOf, ruined, findNode } from './sim/world.js';
 import { createWorld, step, act, saveWorld, loadWorld, settler, market, pileSpot, load, room, stock, safe, day, level, riding, marketNear } from './sim/sim.js';
 import { makeView, fit, drawFrame, drawMap } from './ui/draw.js';
+import { skin } from './ui/skin.js';
 import { title, page, describe, placing, firstSpot, nextStep, num } from './ui/panels.js';
 
 const KEY = 'vinyarda/1', OLD_KEY = 'market-cross/1' /* the game's first name */, $ = (id) => document.getElementById(id);
@@ -16,6 +17,7 @@ function start(world) { w = world; me = w.settlers.find((s) => !s.mind); hurt = 
 const saved = read();
 try { if (!saved) throw 0; start(loadWorld(saved)); } catch { start(createWorld(fresh())); $('intro').hidden = false; }
 
+skin();
 const V = makeView($('world')), mini = $('mini');
 new ResizeObserver(() => fit(V)).observe($('world'));
 fit(V);
@@ -118,9 +120,9 @@ function tap(px, py) {
   const other = near(w.settlers.filter((s) => s !== me), 0.6), drop = near(w.drops, 0.7, 0.1), beast = near(w.animals, 0.8, 0.2);
   if (beast?.camp) { ui.pick = { k: 'goblin', id: beast.id }; return refresh(true); }
   // On a square its buildings come before people, who crowd round them and cannot be fought there.
-  for (const m of w.markets) for (const [k, o] of Object.entries(SQUARE)) {
+  for (const m of w.markets) for (const [k, o] of Object.entries(SQUARE).sort((a, b) => b[1].y - a[1].y)) {   // the ones in front first
     const dx = p.x - m.x - o.x, dy = p.y - m.y - o.y;
-    if (k !== 'market' && Math.abs(dx) < (k === 'city' ? 1.15 : 0.95) && dy < 0.7 && dy > { city: -3, world: -3, build: -1.9, quests: -1.5 }[k]) return visit(m, k);
+    if (k !== 'market' && Math.abs(dx) < { city: 1.6, world: 0.85, build: 1.2, quests: 0.95 }[k] && dy < 0.7 && dy > { city: -3.9, world: -4.4, build: -2.4, quests: -1.8 }[k]) return visit(m, k);
   }
   const pile = near(w.settlers.flatMap((s) => Object.entries(s.piles).map(([m, o]) => ({ s, m: +m, x: o.x, y: o.y }))), 0.75, 0.15);
   if (pile) return visitPile(pile.s, pile.m);
@@ -130,13 +132,13 @@ function tap(px, py) {
   if (lair) { ui.pick = { k: 'lair', id: lair.id }; return refresh(true); }
   const off = (o) => (o ? Math.hypot(o.x - p.x, o.y - 0.4 - p.y) : 99);   // whoever is closest to the finger
   if (off(me) < 0.5 && off(me) <= off(other)) return open('bag');
-  if (other) { ui.pick = { k: 'settler', id: other.id }; return; }
+  if (other) { ui.pick = { k: 'settler', id: other.id }; return refresh(true); }
   const m = near(w.markets, 1.9, 0.6);
   if (m) return visit(m, 'market');
   // The crown of a tree covers the tile above it, so the tree in front comes first.
-  for (const [dy, tree] of [[1, true], [0], [0.75], [1.3, true]]) if (inside(p.x, p.y + dy)) { const i = at(p.x, p.y + dy); if (w.kind[i] && w.left[i] && (!tree || w.kind[i] === 1)) return send('gather', { i }); }
+  for (const [dy, tree] of [[1, true], [0], [0.75], [1.3, true], [1.9, true]]) if (inside(p.x, p.y + dy)) { const i = at(p.x, p.y + dy); if (w.kind[i] && w.left[i] && (!tree || w.kind[i] === 1)) return send('gather', { i }); }
   const b = near(w.buildings, 1.1, 0.6);
-  if (b) { ui.pick = { k: 'building', id: b.id }; return; }
+  if (b) { ui.pick = { k: 'building', id: b.id }; return refresh(true); }
   send('go', { x: Math.max(0.5, Math.min(SIZE - 0.5, p.x)), y: Math.max(0.5, Math.min(SIZE - 0.5, p.y)) });
 }
 

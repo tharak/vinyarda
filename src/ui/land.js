@@ -15,12 +15,12 @@ function noise(x, y) {
 }
 
 const TONES = {   // each kind of ground runs between three colours
-  [SAND]: [[236, 215, 163], [224, 197, 140], [243, 228, 184]],
-  [GRASS]: [[143, 180, 82], [116, 160, 72], [163, 189, 94]],
-  [FOREST]: [[92, 132, 64], [73, 112, 58], [121, 126, 70]],
-  [HILL]: [[163, 153, 131], [139, 131, 117], [150, 154, 110]],
+  [SAND]: [[193, 170, 124], [168, 145, 106], [208, 188, 144]],
+  [GRASS]: [[103, 119, 61], [77, 98, 54], [135, 132, 72]],
+  [FOREST]: [[62, 82, 47], [44, 64, 43], [88, 79, 50]],
+  [HILL]: [[120, 115, 109], [93, 90, 94], [106, 111, 81]],
 };
-const DEEP = [32, 92, 128], SEA = [[122, 200, 188], [74, 168, 178], [47, 131, 158], DEEP];
+const DEEP = [16, 46, 70], SEA = [[86, 160, 146], [42, 114, 122], [25, 78, 100], DEEP];
 
 const grounds = (w) => { const g = new Uint8Array(WIDE * WIDE).fill(WATER); for (let y = 0; y < SIZE; y++) g.set(w.ground.subarray(y * SIZE, (y + 1) * SIZE), (y + PAD) * WIDE + PAD); return g; };
 // How far every water tile is from land.
@@ -71,8 +71,8 @@ function paint(L, x0, y0, tiles, res, sea) {
     high[(y + 2) * W + x + 2] = h;
     if (x < 0 || y < 0) continue;
     const o = (y * n + x) * 4, grit = (hash((Y * res | 0) * 7919 + (X * res | 0)) & 15) - 7.5;
-    if (s.wet > 0.24) tint(s.hill > 0.2 ? [118, 111, 104] : [205, 178, 125], ease(0.24, 0.48, s.wet) * 0.85);
-    let light = clamp((h - high[y * W + x]) * (2.4 * Math.min(1, res / 20)), -0.3, 0.17), a = 255;
+    if (s.wet > 0.24) tint(s.hill > 0.2 ? [74, 70, 76] : [150, 124, 88], ease(0.24, 0.48, s.wet) * 0.85);
+    let light = clamp((h - high[y * W + x]) * (3.1 * Math.min(1, res / 20)), -0.4, 0.24), a = 255;
     if (s.wet > 0.46) {
       wet++;
       if (sea) {   // for the map, land and water in one picture
@@ -81,7 +81,7 @@ function paint(L, x0, y0, tiles, res, sea) {
       } else {
         a = 255 * (1 - ease(0.47, 0.54, s.wet)); light = 0;
         const edge = ease(0.48, 0.53, s.wet) * (1 - ease(0.55, 0.72 + (noise(X * 2.4, Y * 2.4) - 0.5) * 0.3, s.wet));
-        if (edge > 0.02) { const t = Math.max(a / 255, edge * 0.85); tint([247, 252, 244], edge); a = 255 * t; }
+        if (edge > 0.02) { const t = Math.max(a / 255, edge * 0.85); tint([222, 240, 230], edge); a = 255 * t; }
         if (s.deep > 0.6 && s.deep < 1.9) {   // two lines of foam further out, which come and go
           foam ??= [0, 1].map(() => { const f = sheet(n, n); f.g = f.getContext('2d'); f.img = f.g.createImageData(n, n); f.img.data.fill(255); for (let i = 3; i < f.img.data.length; i += 4) f.img.data[i] = 0; return f; });
           const broken = ease(0.35, 0.6, noise(X * 1.3 + 30, Y * 1.3)); foam.forEach((f, j) => { const m = 0.95 + j * 0.45; f.img.data[o + 3] = 200 * broken * Math.max(0, 1 - Math.abs(s.deep - m) / 0.13); });
@@ -96,8 +96,10 @@ function paint(L, x0, y0, tiles, res, sea) {
   return { c, foam, wet };
 }
 
+const fern = (g, x, y, k) => { for (let n = 0; n < 6; n++) { const a = -2.75 + n * 0.47, u = Math.cos(a) * 0.2 * k, v = Math.sin(a) * 0.15 * k, c = n < 3 ? '#6d8a40' : '#3a5a30'; bend(g, '#1c2f1c', 0.03, x, y, x + u * 0.6, y + v * 1.3, x + u * 1.1, y + v * 0.75); for (let j = 1; j < 5; j++) { const f = j / 5, p = x + u * 1.05 * f, q = y + v * 1.5 * f - v * 0.7 * f * f, l = 0.05 * k * (1.15 - f); line(g, c, 0.02, p - l * 0.5, q + l * 0.8, p, q, p + l * 0.8, q + l * 0.5); } } };
+
 // Grass, leaves, pebbles and shells, many at a time in a few colours.
-const BLADES = { [GRASS]: ['#a9c866', '#7ba447', '#66913d', '#c3d47e'], [FOREST]: ['#7da24c', '#557f3a', '#466d35', '#94a856'], [HILL]: ['#a9ab74', '#8b8f63', '#7c8159', '#bdb88a'] };
+const BLADES = { [GRASS]: ['#869a4a', '#5a7a37', '#3f5f2e', '#a8a857'], [FOREST]: ['#55713a', '#35522d', '#283f28', '#75803f'], [HILL]: ['#8a8c5c', '#686c4b', '#4f5340', '#a39d6c'] };
 function strew(L, g, x0, y0) {
   const blades = new Map(), blade = (c, x, y, h, lean) => { if (!blades.has(c)) blades.set(c, new Path2D()); const p = blades.get(c); p.moveTo(x, y); p.quadraticCurveTo(x + lean * 0.3, y - h * 0.6, x + lean, y - h); };
   const after = [];
@@ -109,44 +111,46 @@ function strew(L, g, x0, y0) {
       if (s.k === GRASS || s.k === FOREST) {
         const tones = BLADES[s.k], tall = s.k === GRASS ? 0.13 : 0.11;
         if (q < 0.72) for (let j = 0; j < 4; j++) blade(tones[(n + (j > 2 ? 3 : 0)) % 4], x + (j - 1.5) * 0.035, y, tall * r(1.25, 0.6), (j - 1.5) * 0.045);
-        else if (s.k === FOREST) { const c = ['#a8803f', '#8c6634', '#c39a4c', '#6e8a3c'][Math.floor(r(4))], turn = r(3); after.push(() => ell(g, x, y, 0.045, 0.022, c, turn)); }
-        else if (q > 0.93) { const c = ['#fffdf2', '#ffe27a', '#f3a6c0', '#cbb4ee'][Math.floor(noise(tx * 0.3, ty * 0.3) * 3.99)]; after.push(() => { for (const [a, b] of [[-0.024, 0], [0.024, 0], [0, -0.022], [0, 0.022]]) ell(g, x + a, y - 0.05 + b, 0.021, 0.021, c); ell(g, x, y - 0.05, 0.015, 0.015, '#e2a52e'); }); }
+        else if (s.k === FOREST && q > 0.955) after.push(() => fern(g, x, y, r(1.15, 0.75)));
+        else if (s.k === FOREST) { const c = ['#7d5427', '#5c3a20', '#a3702f', '#4d6330'][Math.floor(r(4))], turn = r(3); after.push(() => ell(g, x, y, 0.045, 0.022, c, turn)); }
+        else if (q > 0.93) { const c = ['#efe8d2', '#e8bf4c', '#c9546a', '#9478d0'][Math.floor(noise(tx * 0.3, ty * 0.3) * 3.99)]; after.push(() => { for (const [a, b] of [[-0.024, 0], [0.024, 0], [0, -0.022], [0, 0.022]]) ell(g, x + a, y - 0.05 + b, 0.021, 0.021, c); ell(g, x, y - 0.05, 0.015, 0.015, '#e2a52e'); }); }
       } else if (s.k === HILL) {
         if (q < 0.3) for (let j = 0; j < 3; j++) blade(BLADES[HILL][(n + j) % 4], x + (j - 1) * 0.03, y, 0.1 * r(1.2, 0.6), (j - 1) * 0.05);
-        else if (q < 0.55) { const a = r(0.07, 0.025); after.push(() => { ell(g, x + 0.015, y + 0.015, a, a * 0.6, '#5b534b66'); ell(g, x, y, a, a * 0.62, q < 0.42 ? '#b9b0a0' : '#8f877a'); ell(g, x - a * 0.25, y - a * 0.2, a * 0.5, a * 0.24, '#d2cabb'); }); }
-        else if (q > 0.93) { const a = r(0.2, -0.2), b = r(0.12, 0.04); after.push(() => { line(g, '#6e665b77', 0.018, x, y, x + 0.12, y + b, x + 0.2 + a, y + b * 1.6, x + 0.36, y + b); line(g, '#d9d1c255', 0.014, x, y + 0.02, x + 0.12, y + b + 0.02, x + 0.2 + a, y + b * 1.6 + 0.02); }); }
-      } else if (q < 0.3) after.push(() => bend(g, '#cda86a55', 0.022, x, y, x + 0.14, y - 0.05, x + 0.3, y));
+        else if (q < 0.55) { const a = r(0.07, 0.025); after.push(() => { ell(g, x + 0.015, y + 0.018, a * 1.12, a * 0.74, '#1a142499'); ell(g, x, y, a, a * 0.62, q < 0.42 ? '#8d8885' : '#6a6569'); ell(g, x - a * 0.25, y - a * 0.2, a * 0.5, a * 0.24, '#b5aea4'); }); }
+        else if (q > 0.93) { const a = r(0.2, -0.2), b = r(0.12, 0.04); after.push(() => { line(g, '#2a2430aa', 0.018, x, y, x + 0.12, y + b, x + 0.2 + a, y + b * 1.6, x + 0.36, y + b); line(g, '#c9c0ad55', 0.014, x, y + 0.02, x + 0.12, y + b + 0.02, x + 0.2 + a, y + b * 1.6 + 0.02); }); }
+      } else if (q < 0.3) after.push(() => bend(g, '#8f744a55', 0.022, x, y, x + 0.14, y - 0.05, x + 0.3, y));
       else if (q < 0.4) after.push(() => { ell(g, x, y, 0.035, 0.025, '#b9a98c'); ell(g, x - 0.01, y - 0.008, 0.016, 0.01, '#fdf6e2'); });
       else if (q > 0.985) after.push(() => { ell(g, x, y, 0.055, 0.045, '#f6d9cf'); line(g, '#cf9d8d', 0.012, x, y + 0.03, x - 0.03, y - 0.03); line(g, '#cf9d8d', 0.012, x, y + 0.03, x + 0.03, y - 0.03); });
     }
-    if (hash(ty * 977 + tx) % 53 === 0) { const x = tx + 0.4, y = ty + 0.4, s = sample(L, x, y, false); if (s.k === FOREST && s.wet < 0.1) after.push(() => { for (const [a, b, z] of [[0, 0, 1], [0.12, 0.04, 0.7]]) { box(g, '#f3ead6', x + a - 0.02 * z, y + b - 0.09 * z, 0.04 * z, 0.09 * z); ell(g, x + a, y + b - 0.1 * z, 0.07 * z, 0.045 * z, '#c9402e'); ell(g, x + a - 0.02 * z, y + b - 0.115 * z, 0.014 * z, 0.01 * z, '#fff4d6'); } }); }
+    if (hash(ty * 977 + tx) % 53 === 0) { const x = tx + 0.4, y = ty + 0.4, s = sample(L, x, y, false); if (s.k === FOREST && s.wet < 0.1) after.push(() => { for (const [a, b, z] of [[0, 0, 1], [0.12, 0.04, 0.7]]) { box(g, '#f3ead6', x + a - 0.02 * z, y + b - 0.09 * z, 0.04 * z, 0.09 * z); ell(g, x + a, y + b - 0.1 * z, 0.07 * z, 0.045 * z, '#a92a20'); ell(g, x + a - 0.02 * z, y + b - 0.115 * z, 0.014 * z, 0.01 * z, '#fff4d6'); } }); }
   }
   g.lineCap = 'round'; g.lineWidth = 0.026;
   for (const [c, p] of blades) { g.strokeStyle = c; g.stroke(p); }
   for (const f of after) f();
 }
 
-// Water that catches the light, as a cloth that repeats: bright lines where two cells of a net meet.
+// Waves, as a cloth that repeats: rows of crests, each a bent stroke that swells and dies away,
+// light above and dark below.
 function ripples() {
-  const n = 256, k = 7, c = sheet(n, n), g = c.getContext('2d'), img = g.createImageData(n, n), spot = (i, j, o) => GRAIN[(((j % k) + k) % k) * 256 + (((i % k) + k) % k) + o];
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const a = (x / n) * 6.2832, b = (y / n) * 6.2832, u = (x / n) * k + Math.sin(b * 3) * 0.16 + Math.sin(a * 2 + b) * 0.1, v = (y / n) * k + Math.sin(a * 3) * 0.16 + Math.sin(b * 2 - a) * 0.1, xi = Math.floor(u), yi = Math.floor(v);
-    let one = 9, two = 9;
-    for (let q = yi - 1; q <= yi + 1; q++) for (let p = xi - 1; p <= xi + 1; p++) { const d = Math.hypot(p + 0.15 + spot(p, q, 900) * 0.7 - u, (q + 0.15 + spot(p, q, 9000) * 0.7 - v) * 1.15); if (d < one) { two = one; one = d; } else if (d < two) two = d; }
-    img.data.set([236, 253, 248, 255 * (ease(0.13, 0, two - one) * 0.23 + ease(0.4, 0.05, two - one) * 0.07)], (y * n + x) * 4);
+  const n = 256, c = sheet(n, n), g = c.getContext('2d'), r = dice(33); g.lineCap = 'round';
+  for (let k = 0; k < 58; k++) {
+    const x = r(n), y = ((k + r(0.8)) / 58) * n, l = r(30, 11), h = r(5.5, 2), a = r(0.3, 0.1);
+    for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) {
+      if (x + dx < -40 || x + dx > n + 40 || y + dy < -10 || y + dy > n + 10) continue;
+      for (const [tone, off, m] of [['4,18,40', 2.4, 0.8], ['206,240,228', 0, 1]]) for (let q = -5; q < 5; q++) { const u = q / 5, v = (q + 1) / 5, up = (t) => y + dy + off - h * (1 - t * t) + Math.sin(t * 5 + k) * 0.8; g.strokeStyle = `rgba(${tone},${a * m * (1 - Math.abs(u + 0.1) ** 2)})`; g.lineWidth = 2.6 * (1 - Math.abs(u + 0.1)) + 0.5; g.beginPath(); g.moveTo(x + dx + u * l, up(u)); g.lineTo(x + dx + v * l, up(v)); g.stroke(); }
+    }
   }
-  g.putImageData(img, 0, 0);
   return c;
 }
 
 // Stones laid close, for roads and squares, repeating every two tiles.
 export function stone(g, x, y, a, b, turn, r, old = 0) {
-  const c = ['#cdbb98', '#c2ae8a', '#d8c8a8', '#b7a78c', '#cbb7a0'][Math.floor(r(5))];
-  g.save(); g.translate(x, y); g.rotate(turn); ell(g, 0.012, 0.018, a, b, '#6b5a4577'); ell(g, 0, 0, a, b, old > 0.4 && r() < old ? '#a7a68c' : c); ell(g, -a * 0.2, -b * 0.28, a * 0.6, b * 0.42, '#fff6dd3d'); g.restore();
+  const c = ['#8f877b', '#7d766e', '#a1988a', '#6d6768', '#93877c'][Math.floor(r(5))];
+  g.save(); g.translate(x, y); g.rotate(turn); ell(g, 0.012, 0.018, a * 1.04, b * 1.04, '#1f1720aa'); ell(g, 0, 0, a, b, old > 0.4 && r() < old ? '#6d7658' : r() > 0.9 ? '#737a5a' : c); ell(g, -a * 0.2, -b * 0.28, a * 0.6, b * 0.42, '#ffe9b830'); g.restore();
 }
 function cobbles() {
   const n = 160, c = sheet(n, n), g = c.getContext('2d'), r = dice(41);
-  g.scale(n / 2, n / 2); g.fillStyle = '#9b8866'; g.fillRect(0, 0, 2, 2);
+  g.scale(n / 2, n / 2); g.fillStyle = '#463b34'; g.fillRect(0, 0, 2, 2);
   for (let j = 0; j < 10; j++) for (let i = 0; i < 8; i++) {
     const x = i * 0.25 + (j % 2) * 0.125 + r(0.03, -0.03), y = j * 0.2 + r(0.02, -0.02), a = r(0.118, 0.098), b = r(0.093, 0.078), turn = r(0.2, -0.2), seed = Math.floor(r(9999));
     for (const dx of [-2, 0, 2]) for (const dy of [-2, 0, 2]) if (x + dx > -0.3 && x + dx < 2.3 && y + dy > -0.3 && y + dy < 2.3) stone(g, x + dx, y + dy, a, b, turn, dice(seed));
@@ -155,7 +159,7 @@ function cobbles() {
 }
 function planks() {
   const n = 96, c = sheet(n, n), g = c.getContext('2d'), r = dice(8);
-  g.scale(n, n); for (let i = 0; i < 4; i++) { box(g, ['#b07b47', '#a4703e', '#bb8650', '#a97643'][i], i / 4, 0, 0.25, 1); box(g, '#5b3b2299', i / 4, 0, 0.025, 1); box(g, '#ffffff1c', i / 4 + 0.03, 0, 0.03, 1); for (let k = 0; k < 3; k++) line(g, '#7a522f55', 0.01, i / 4 + r(0.2, 0.06), r(0.5), i / 4 + r(0.2, 0.06), r(1, 0.5)); }
+  g.scale(n, n); for (let i = 0; i < 4; i++) { box(g, ['#7a563a', '#6a4930', '#875f40', '#704e35'][i], i / 4, 0, 0.25, 1); box(g, '#20151499', i / 4, 0, 0.025, 1); box(g, '#ffffff1c', i / 4 + 0.03, 0, 0.03, 1); for (let k = 0; k < 3; k++) line(g, '#2a1a1666', 0.01, i / 4 + r(0.2, 0.06), r(0.5), i / 4 + r(0.2, 0.06), r(1, 0.5)); }
   return c;
 }
 
@@ -240,6 +244,6 @@ export function drawRoads(g, w, x0, y0, x1, y1) {
   if (!any) return;
   g.lineCap = g.lineJoin = 'round';
   const draw = (p, c, l) => { g.strokeStyle = c; g.lineWidth = l; g.stroke(p); }, use = (name, make, tiles) => { const { p, k } = cloth(g, name, make, tiles); p.setTransform(new DOMMatrix([k, 0, 0, k, 0, 0])); return p; };
-  draw(land, '#6b593f33', 1.02); draw(land, '#8f7c58', 0.86); draw(land, use('cobbles', cobbles, 2), 0.76);
-  draw(wet, '#12384855', 1.05); draw(wet, '#5b3b22', 0.94); draw(wet, use('planks', planks, 1), 0.8);
+  draw(land, '#4a3d2e55', 1.04); draw(land, '#4f4336', 0.88); draw(land, use('cobbles', cobbles, 2), 0.76);
+  draw(wet, '#0a1c2a77', 1.08); draw(wet, '#2f1f18', 0.96); draw(wet, use('planks', planks, 1), 0.8);
 }

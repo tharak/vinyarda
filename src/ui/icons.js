@@ -1,7 +1,7 @@
 // A small picture of every item, drawn from simple shapes on a 32 by 32 grid.
 import { ITEMS } from '../sim/data.js';
 
-const INK = '#23302b', WOOD = '#b98350', DARK = '#7a4d31', HIDE = '#c98d55', TAN = '#9b6b3a';
+const INK = '#1b1014', WOOD = '#b98350', DARK = '#7a4d31', HIDE = '#c98d55', TAN = '#9b6b3a';
 const COPPER = ['#d98a45', '#a8622a', '#f0b27a'], IRON = ['#b9c2cc', '#7f8a96', '#e6ebf0'];
 const P = (d, fill) => `<path d="${d}" fill="${fill}"/>`;
 const L = (d, c, w = 2) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -27,8 +27,8 @@ const flower = (x, y, c) => many([[0, -2], [2, 0], [0, 2], [-2, 0]], (a, b) => O
 const DRAWN = {
   wood: () => R(3, 11, 21, 12, '#8a5a34', 6) + L('M8 15h9M10 19h6', '#6d4527', 1.4) + O(23, 17, 5.6, '#e0be90', 6) + O(23, 17, 3.2, '#c79a63', 3.6) + O(23, 17, 1.2, '#e0be90', 1.4),
   stone: () => rock(),
-  copper_ore: () => rock('#e0853c'),
-  iron_ore: () => rock('#d3553f', '#6f6a72', '#918b97'),
+  copper_ore: () => rock('#f39a45'),
+  iron_ore: () => rock('#a9d6ee', '#5a5666', '#7d7889'),
   herb: () => L('M16 29V13M16 23 9 17M16 21l7-6', '#3d7d4a', 2.2) + P('M9 17Q2 16 4 10q6 0 5 7z', '#5a9a4e') + P('M23 15q-1-7 6-8 1 6-6 8z', '#5a9a4e') + flower(16, 9, '#b65fc4'),
   hide: () => P('M9 3 12 7h8l3-4 6 5-4 5v7l4 5-6 5-4-3h-6l-4 3-6-5 4-5v-7L3 8z', HIDE) + P('M12 11h8l2 3v5l-2 3h-8l-2-3v-5z', '#e3b27e'),
   meat: () => P('M4 18Q3 7 14 6q14-1 14 9 0 9-9 10-3 0-6 2-8 0-9-9z', '#f1d5c0') + P('M7 18Q6 10 14 9q11-1 11 6 0 6-7 7-3 0-5 2-5 0-6-6z', '#cf4b3d') + O(18, 14, 3, '#ffffff', 2.4) + O(18, 14, 1.3, '#e6c9b2', 1),
@@ -64,7 +64,9 @@ const DRAWN = {
 export const drawn = (id) => id in DRAWN;
 
 const kept = {};
+// Every icon is drawn twice: first dark and a little wider, which gives it an outline.
+const lined = (s) => `<g stroke="${INK}" stroke-width="2.2" stroke-linejoin="round">${s.replace(/stroke="#\w+" stroke-width="([\d.]+)"/g, (_, w) => `stroke="${INK}" stroke-width="${+w + 2.2}"`)}</g>${s}`;
 export function icon(id, size = 32) {
-  const inner = (kept[id] ??= DRAWN[id]?.() ?? O(16, 16, 11, '#d9e0d3') + `<text x="16" y="21" text-anchor="middle" font-size="14" font-weight="700" fill="${INK}">${ITEMS[id].name[0]}</text>`);
-  return `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">${inner}</svg>`;
+  const inner = (kept[id] ??= lined(DRAWN[id]?.() ?? O(16, 16, 11, '#c9b27a')) + (DRAWN[id] ? '' : `<text x="16" y="21" text-anchor="middle" font-size="14" font-weight="700" fill="${INK}">${ITEMS[id].name[0]}</text>`));
+  return `<svg class="item" viewBox="-0.5 -0.5 33 33" width="${size}" height="${size}" aria-hidden="true">${inner}</svg>`;
 }

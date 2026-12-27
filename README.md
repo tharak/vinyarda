@@ -92,7 +92,8 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 | `src/sim/world.js` | Terrain, resources, zones and finding the way |
 | `src/sim/bots.js` | How the simulated settlers decide |
 | `src/ui/` | The pages that open over the map. `tree.js` lays the craft tree out from the recipes, `icons.js` draws the items |
-| `src/ui/draw.js` | The picture of the world, layer by layer, with sun, shade and night. All of it is drawn by code, there are no image files: `land.js` paints ground, water and roads, `nature.js` trees and rocks, `town.js` buildings and treasure, `folk.js` people, beasts and goblins, `paint.js` holds the brushes |
+| `src/ui/draw.js` | The picture of the world, layer by layer, with sun, shade and night. All of it is drawn by code, there are no image files: `land.js` paints ground, water and roads, `nature.js` trees, rocks and crystals, `town.js` the keep, houses, treasure, rune stones and old ruins, `folk.js` people, beasts and goblins, `paint.js` holds the brushes |
+| `src/ui/skin.js` | Draws the oak and the vellum behind the panels when the game starts |
 | `src/main.js` | Clock, controls and saving |
 
 `src/sim/` never touches the page and runs in Node, so a server could run it as it is, with players sending the same commands over the network.
@@ -102,6 +103,6 @@ npm test                     # the rules, the zones, and eight days of a world r
 npm run simulate -- 40 1 2   # 40 days of worlds 1 and 2 with 120 settlers, one line a day
 ```
 
-`vendor/` holds the Caprasimo and Figtree fonts (OFL), with their licences.
+`vendor/` holds the Grenze Gotisch and Alegreya Sans fonts (OFL), with their licences.
 
 Every push to `main` runs the tests and, if they pass, publishes the site (`.github/workflows/pages.yml`). In the repository settings, Pages must have GitHub Actions as its source.
