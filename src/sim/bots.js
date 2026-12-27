@@ -7,7 +7,7 @@ import * as S from './sim.js';
 
 const LIKES = ['herbalism', 'woodcutting', 'mining', 'skinning', 'fishing', 'mining', 'woodcutting', 'skinning'];   // the first three simulated settlers have one trade each
 const TOOL = { woodcutting: ['axe', 'copper_axe', 'iron_axe'], mining: ['pick', 'copper_pick', 'iron_pick'], skinning: ['knife', 'copper_knife', 'iron_knife'], fishing: ['rod', 'rod', 'copper_rod', 'iron_rod'] };
-const PRACTICE = { smithing: 'copper_bar', leatherworking: 'leather', carpentry: 'plank', masonry: 'block', cooking: 'cooked_meat', alchemy: 'salve' };
+const PRACTICE = { smithing: 'copper_knife', leatherworking: 'leather', carpentry: 'plank', masonry: 'block', cooking: 'cooked_meat', alchemy: 'salve' };
 const NODE_OF = {};
 NODES.forEach((n, k) => { if (n) NODE_OF[n.gives] = k; });
 
@@ -290,6 +290,7 @@ function acquire(w, s, m, go, id, n, plan) {
   let ready = true;
   short = Math.ceil(short / (r.makes ?? 1));
   for (const [k, q] of Object.entries(r.in)) {
+    if (r.slot && q * short === 1 && S.wears(s, k)) continue;   // a better version of what they wear
     const got = acquire(w, s, m, go, k, q * short, plan);
     if (got === 'busy') return got;
     if (!got) ready = false;
@@ -312,7 +313,11 @@ function ask(w, s, m, go, id, n, mult) {
 function practise(w, s, m, go, plan) {
   const id = PRACTICE[plan.train];
   if (!go('craft', { id, n: 3 })) return 'busy';
-  for (const [k, q] of Object.entries(RECIPES[id].in)) if (RAW[k] && S.holding(s, m, k) < q * 4) plan.needs[k] = Math.max(plan.needs[k] ?? 0, q * 4);
+  for (const [k, q] of Object.entries(RECIPES[id].in)) {
+    if (S.holding(s, m, k) >= q * 4) continue;
+    if (!RAW[k] && !go('craft', { id: k, n: 4 })) return 'busy';
+    for (const [raw, n] of Object.entries(RAW[k] ? { [k]: q * 4 } : RECIPES[k].in)) if (RAW[raw]) plan.needs[raw] = Math.max(plan.needs[raw] ?? 0, n * (RAW[k] ? 1 : 4));
+  }
 }
 
 // Some for the city, the best of the rest on offer, what nobody buys to the market.

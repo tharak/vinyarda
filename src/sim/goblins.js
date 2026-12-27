@@ -4,7 +4,7 @@ import * as D from './data.js';
 import { rand, pick, between, at, inside, dist, ruined, heightAt, zoneAt, findRoute, GRASS } from './world.js';
 import * as S from './sim.js';
 
-const { ITEMS, RAW, SUPPLIES, SIZE, DAY } = D, KIND = D.ANIMALS.goblin;
+const { ITEMS, RAW, SUPPLIES, SIZE, DAY, baseOf } = D, KIND = D.ANIMALS.goblin;
 const NAMES = ['Crook Hollow', 'Grubhole', 'Black Fen', 'Splinter Den', 'Mudmaw', 'Cinder Pit', 'Rag Warren', 'Thornhole', 'Gnaw Rock', 'Sour Ditch'];
 
 const lair = (w, id) => w.camps.find((c) => c.id === id);
@@ -22,7 +22,7 @@ export function goblinSecond(w) {
     if (folk.length) c.cleared = false;   // only opening the chest with every goblin dead ends a lair
     if (c.cleared && !hoardValue(c)) {
       w.camps.splice(w.camps.indexOf(c), 1); w.campAt = Math.max(w.campAt, w.t + D.LAIR_EVERY);
-      for (const id in c.seen) S.say(w, `${c.name} is empty. Its goblins are gone.`, +id);
+      for (const id in c.seen) S.say(w, `${c.name} is empty. Its goblins are gone.`, +id, 'skull check');
       continue;
     }
     const pretty = finery(c.hoard), bare = pretty && guards.find((a) => !a.hat && dist(a, c) < 5);
@@ -82,14 +82,14 @@ function surrender(w, a, c, s) {
   if (a.sack) {
     if (Object.keys(a.sack).length) drop(a.sack);
     if (a.coins) s.coins += a.coins;
-    if (!s.mind) S.say(w, `The goblin is terrified. It drops its sack${a.coins ? `, with ${a.coins} coins,` : ''} and runs.`, s.id);
+    if (!s.mind) S.say(w, `The goblin is terrified. It drops its sack${a.coins ? `, with ${a.coins} coins,` : ''} and runs.`, s.id, `goblin_afraid arrow sack${a.coins ? ` coins:${a.coins}` : ''}`);
     Object.assign(a, { sack: null, coins: 0, job: 'home', via: null });
   } else if (a.job === 'guard' && dist(a, c) < 9 && w.t - (c.paid[s.id] ?? -1e9) > DAY && Object.keys(c.hoard).length) {
     c.paid[s.id] = w.t;
     const inv = {};
     for (let n = 0; n < 6 && Object.keys(c.hoard).length; n++) { const id = pick(w, Object.keys(c.hoard)); S.put(c.hoard, id, -1); S.put(inv, id, 1); }
     drop(inv);
-    if (!s.mind) S.say(w, `The goblins of ${c.name} are terrified. They throw down some of their goods and beg you to leave.`, s.id);
+    if (!s.mind) S.say(w, `The goblins of ${c.name} are terrified. They throw down some of their goods and beg you to leave.`, s.id, 'goblin_afraid arrow sack');
   }
 }
 
@@ -114,7 +114,7 @@ function raid(w, c, guards) {
   for (const a of guards.slice(0, best.n)) Object.assign(a, { job: 'raid', city: best.m.id, mark: null, via: null, t: 0 });
 }
 
-const tell = (w, m, text) => { for (const s of w.settlers) if (!s.mind && (s.home === m.id || S.marketNear(w, s, m.reach) === m)) S.say(w, text, s.id); };
+const tell = (w, m, text, pic) => { for (const s of w.settlers) if (!s.mind && (s.home === m.id || S.marketNear(w, s, m.reach) === m)) S.say(w, text, s.id, pic); };
 
 // Whose treasure to go for. Only a hoarder's gives way to them, everyone else's stays shut, and
 // of two alike they take the one that is closer to the edge of the city they came in by.
@@ -138,8 +138,8 @@ function steal(w, a, m) {
   c.raids = (c.raids ?? 0) + 1;
   for (const o of w.settlers) if (!o.mind && (o === s || o.home === m.id)) c.seen[o.id] = true;
   const what = [...Object.entries(sack).map(([id, n]) => `${n} ${ITEMS[id].name.toLowerCase()}`), ...(a.coins ? [`${a.coins} coins`] : [])].join(', ') || 'nothing';
-  if (s && !s.mind) S.say(w, `A goblin from ${c.name} got into your treasure in ${m.name} and took ${what}.`, s.id);
-  else tell(w, m, `A goblin from ${c.name} is running off with goods from ${m.name}.`);
+  if (s && !s.mind) S.say(w, `A goblin from ${c.name} got into your treasure in ${m.name} and took ${what}.`, s.id, `chest arrow goblin ${Object.entries(sack).slice(0, 3).map(([id, n]) => `${baseOf(id)}:${n}`).join(' ')}${a.coins ? ` coins:${a.coins}` : ''}`);
+  else tell(w, m, `A goblin from ${c.name} is running off with goods from ${m.name}.`, 'castle arrow goblin sack');
 }
 
 // ---------------------------------------------------------------- one goblin
@@ -200,7 +200,7 @@ export function stepGoblin(w, a, dt) {
     if (dist(a, { x, y }) > 0.4) {
       if (!a.t && S.safe(w, a)) {   // at the border they count heads once more
         const dares = cityGreed(w, m, c) > cityFear(w, m, Math.max(1, w.animals.filter((o) => o.camp === a.camp && o.job === 'raid').length)), news = w.t - (c.alarm ?? -99) > 60;
-        if (news) { c.alarm = w.t; tell(w, m, dares ? `Goblins are in ${m.name}!` : `Goblins came close to ${m.name}, but did not dare come in.`); }
+        if (news) { c.alarm = w.t; tell(w, m, dares ? `Goblins are in ${m.name}!` : `Goblins came close to ${m.name}, but did not dare come in.`, dares ? 'goblin_mad arrow castle' : 'goblin_afraid castle'); }
         if (!dares) { for (const o of w.animals) if (o.camp === a.camp && o.job === 'raid') { o.job = 'home'; o.via = null; } return; }
         a.t = 0.01; a.mark = choose(w, a, m, c);
         if (a.mark) return;
@@ -221,6 +221,6 @@ export function felled(w, a, s) {
   const inv = { ...a.sack };
   if (a.hat) S.put(inv, a.hat, 1);
   if (Object.keys(inv).length) w.drops.push({ id: w.nextId++, x: a.x, y: a.y, inv, of: 'a goblin', gone: w.t + D.BAG_LIFE });
-  if (a.coins) { s.coins += a.coins; if (!s.mind) S.say(w, `The goblin was carrying ${a.coins} coins.`, s.id); }
+  if (a.coins) { s.coins += a.coins; if (!s.mind) S.say(w, `The goblin was carrying ${a.coins} coins.`, s.id, `goblin arrow coins:${a.coins}`); }
   c.breedAt = Math.max(c.breedAt, w.t + D.LAIR_BREED);
 }

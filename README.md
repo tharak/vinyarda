@@ -20,17 +20,21 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 | Act on the closest thing | The red button, or tap the thing itself | E |
 | Your character: gear, bag, skills, today's quests | Your portrait, or tap yourself | G |
 | Bag | The bag button | B |
-| Craft, anywhere | The hammer button | C |
+| Craft, anywhere | The anvil button. It turns gold when you can make something | C |
 | Map | Tap the small map | M |
-| Attack a settler | Tap them, then Attack | |
+| Attack a settler | Tap them, then the swords | |
+| Read what a picture means | Rest the mouse on it, or hold a finger on it | |
+| Send a message away | Tap it or its ✕. It leaves by itself after six seconds | |
 | Rules, start over | The menu under the small map | |
 | Zoom | Wheel | |
 
-The red button always says what it would do: chop, mine, fish, hunt, loot, open the building or treasure you stand at, or hit back at whoever attacks you. A ring on the ground marks what it means. It never picks a fight with another settler by itself. Its picture is the item it uses, such as your axe beside a tree or the stone that a quest on the notice board asks for.
+The game shows pictures and numbers and hardly any words. Only what you tap says its name.
 
-Up to three small buttons beside it change with the place too. They deliver to quests, give the city what it runs short of, put your bag in your treasure, wear a better tool from your bag, heal you, offer goblins a gift, or make something from what you carry. What the place asks for comes first. On a keyboard they are 1, 2 and 3.
+The red button always shows what it would do: chop, mine, fish, hunt, loot, open the building or treasure you stand at, or hit back at whoever attacks you. A ring on the ground marks what it means. It never picks a fight with another settler by itself. Its picture is the item it uses, such as your axe beside a tree or the stone that a quest on the notice board asks for.
 
-While you gather, craft or take things apart, a Speed up button makes time run 8 times as fast. It goes back to normal by itself when the work ends, when an attack on you begins, or when your bag fills up.
+Up to three small buttons beside it change with the place too. They deliver to quests, give the city what it runs short of, put your bag in your treasure, wear a better tool from your bag, heal you, offer goblins a gift, or make something from what you carry. What the place asks for comes first. The small sign on a button tells what the thing is for: a scroll for a quest, a castle for the city, an anvil for something to make. On a keyboard they are 1, 2 and 3.
+
+While you gather, craft, take things apart or carry a full bag home, the ▶▶ button makes time run 8 times as fast. It goes back to normal by itself when the work ends, when an attack on you begins, or when your bag fills up.
 
 When gathering, skinning or looting fills your bag, you walk to your treasure in the nearest city and put everything in. Do anything else on the way and the trip is off.
 
@@ -40,11 +44,11 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **The market sets the band.** It buys anything at 1× and sells at 10×. Settlers trade with each other anywhere between. Coins are created when the market buys and when a city quest or a daily quest is filled. They are destroyed when the market sells, when someone buys a mount or upgrades a chest, and by a 5% tax on sales between settlers. Every other payment moves coins from one settler to another.
 
-**Giving grows the zone.** Gifts fill four supplies: timber, stone, food, and metal and hides. Reach grows with the square root of each, so balance beats bulk. Upkeep takes 63% of each supply a day.
+**Giving grows the zone, ring by ring.** Gifts fill four supplies: timber, stone, food, and metal and hides. The four gauges over the market show how full they are. Once all four hold what the next ring needs, and not before, the zone grows by 2 tiles all round. The nth ring needs 15 × n² of each. Upkeep takes 63% of each supply a day, but the border stands still until little is left: a ring is lost when the supplies together fall under 30% of what it took.
 
 **Zones are a weighted Voronoi.** Each market is a cone as tall as its reach, and each tile belongs to the tallest cone over it. A strong city pushes back a weak neighbour and can swallow it. New markets must stand 6 tiles beyond every zone.
 
-**A neglected city becomes a ruin.** Once almost no supplies are left, the market has no zone and protects nobody. It still trades and still offers city quests, and giving to it brings the zone back. Houses outside every zone look abandoned until a zone covers them again. Chests stay as they are.
+**A neglected city becomes a ruin.** Once almost no supplies are left, the market has no zone and protects nobody. It still trades and still offers city quests, and 60 worth of gifts bring a small zone back. Houses outside every zone look abandoned until a zone covers them again. Chests stay as they are.
 
 **Everyone sees who holds the city up.** A leaderboard ranks gifts, which count until upkeep uses them up. It brings no powers.
 
@@ -58,7 +62,7 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **Levels.** Everyone's level shows over their head. Professions raise it, a level for every 10 points in all. Other settlers judge by it whom to rob and whom to run from.
 
-**Chests.** Everyone's goods in each city go in a chest, starting as a borrowed box with room for 80. A house there makes it a wooden chest for 280. Six upgrades follow, up to 4,000, and each uses up goods from all six crafts and from 500 to 80,000 coins. Every city's chest is upgraded separately.
+**Chests.** Everyone's goods in each city go in a chest, starting as a borrowed box with room for 80. A house there makes it a wooden chest for 280. Six upgrades follow, up to 4,000, and each uses up goods from nearly every craft and from 500 to 80,000 coins. Every city's chest is upgraded separately.
 
 **Chests are open to look into.** Anyone beside one, or at that market, can offer coins for what is inside. The coins are set aside, and the owner accepts or declines from anywhere. Whoever stands beside it can also try to steal.
 
@@ -82,7 +86,7 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **Fishing.** Shoals lie in the water close to shore. Unlike other work it cannot be done with crude tools: you need a rod, made from planks and a fishing line of hide. Then you cast from dry land, or from a bridge. Trout bite for anyone. Pike need Fishing 30 and bait, one for each fish; a piece of meat makes four. Better rods of copper and iron catch faster. Fish count as food for the city and make good meals. A shoal is spent and comes back like everything else, and a bridge laid over one drives it away for good.
 
-**Crafting needs no building.** Anything can be made anywhere, from what you carry, as long as you have the skill. Beside a market or your own treasure, what you keep there counts too. Working things up on the spot also saves room: two wood make one plank. The Craft button opens a tree of every item in the game: raw materials at the root, and what is made of them on the branches. Gold means you can make it now, faded means it needs more skill. Tap an item to light up everything that goes into it.
+**Crafting needs no building.** Anything can be made anywhere, from what you carry, as long as you have the skill. Beside a market or your own treasure, what you keep there counts too. Working things up on the spot also saves room: two wood make one plank. The anvil opens a tree of every item in the game. Raw materials are the roots, and each step along a branch is the same thing one step better, with what you add to it written on the way: copper ore becomes an axe, and that axe with more ore an iron one. The one you wear will do. Gold means you can make it now, a gold edge that its parts can be made first, faded that it needs more skill. One tap makes it, parts and all, and if it beats what you wear you put it on.
 
 **The craft queue.** You can line up as many as 12 different things. Later ones may use what earlier ones make. The queue waits while you walk, gather or fight, and goes on when you stand still. If a part is missing it says which. Tap something in the queue to take it out.
 
@@ -99,6 +103,8 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 | `src/sim/world.js` | Terrain, resources, zones and finding the way |
 | `src/sim/bots.js` | How the simulated settlers decide |
 | `src/ui/` | The pages that open over the map. `tree.js` lays the craft tree out from the recipes, `icons.js` draws the items |
+| `src/ui/say.js` | Which pictures stand for which message |
+| `src/ui/wave.js` | A zone growing: gauges, light, waves and the border moving out |
 | `src/ui/aim.js` | What the buttons on the right do: the closest thing for the red one, and the best offers for the small ones |
 | `src/ui/draw.js` | The picture of the world, layer by layer, with sun, shade and night. All of it is drawn by code, there are no image files: `land.js` paints ground, water and roads, `nature.js` trees, rocks and crystals, `town.js` the keep, houses, treasure, rune stones and old ruins, `folk.js` people, beasts and goblins, `paint.js` holds the brushes |
 | `src/ui/skin.js` | Draws the oak and the vellum behind the panels when the game starts |

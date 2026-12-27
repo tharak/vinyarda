@@ -1,12 +1,13 @@
 // Ties the world to the page: the clock, the controls, the panel and the save.
-import { SIZE, NODES, ITEMS, ANIMALS, BUILDINGS, SQUARE, HP } from './sim/data.js';
+import { SIZE, NODES, ITEMS, RECIPES, ANIMALS, BUILDINGS, SQUARE, HP, DAY } from './sim/data.js';
 import { at, inside, dist, marketOf, ruined } from './sim/world.js';
-import { createWorld, step, act, saveWorld, loadWorld, settler, market, pileSpot, load, room, stock, safe, day, level, marketNear, cannotCraft, swingTime, craftTime, recycleTime } from './sim/sim.js';
+import { createWorld, step, act, saveWorld, loadWorld, settler, market, pileSpot, load, room, stock, safe, day, level, marketNear, cannotCraft, canQueue, priceFor, swingTime, craftTime, recycleTime } from './sim/sim.js';
 import { makeView, fit, drawFrame, drawMap } from './ui/draw.js';
 import { skin } from './ui/skin.js';
 import { title, page, tabsOf, subOf, describe, placing, firstSpot, nextStep, num } from './ui/panels.js';
-import { closest, handy } from './ui/aim.js';
+import { closest, handy, BADGE } from './ui/aim.js';
 import { icon, sign } from './ui/icons.js';
+import { row, spoken } from './ui/say.js';
 import { portraitOf } from './ui/folk.js';
 
 const KEY = 'vinyarda/1', OLD_KEY = 'market-cross/1' /* the game's first name */, $ = (id) => document.getElementById(id);
@@ -15,13 +16,14 @@ const write = () => { try { localStorage.setItem(KEY, saveWorld(w)); } catch { /
 
 const fresh = () => 1 + Math.floor(Math.random() * 9999);   // a land nobody has seen
 const FAST = 8;   // times as fast, while you work
-let w, me, hurt = -99, full = false;
-const ui = { tab: null, sub: {}, visit: null, slot: null, aim: null, cover: 0, num, sel: null, qty: null, price: null, placing: null, pick: null, speed: 1, nameOf: (id) => ITEMS[id].name.toLowerCase() };
-function start(world) { w = world; me = w.settlers.find((s) => !s.mind); hurt = me.hurtAt; full = load(me) >= room(me); Object.assign(ui, { tab: null, visit: null, slot: null, aim: null, sel: null, qty: null, price: null, placing: null, pick: null, look: null, at: null, want: null, bidN: null, bidPrice: null, ask: undefined, item: null, seed: null, told: w.feed.length ? w.feed.at(-1).t : -1 }); }
+let w, me, hurt = -99, full = false, known = new WeakSet();   // known: the news already shown
+const ui = { tab: null, sub: {}, visit: null, slot: null, aim: null, cover: 0, num, sel: null, qty: null, price: null, placing: null, pick: null, speed: 1 };
+function start(world) { w = world; known = new WeakSet(w.feed.filter((f) => f.t < w.t - 3)); $('feed').replaceChildren(); me = w.settlers.find((s) => !s.mind); hurt = me.hurtAt; full = load(me) >= room(me); Object.assign(ui, { tab: null, visit: null, slot: null, aim: null, sel: null, qty: null, price: null, placing: null, pick: null, look: null, at: null, want: null, bidN: null, bidPrice: null, ask: undefined, item: null, seed: null, told: w.feed.length ? w.feed.at(-1).t : -1 }); }
 const saved = read();
 try { if (!saved) throw 0; start(loadWorld(saved)); } catch { start(createWorld(fresh())); $('intro').hidden = false; }
 
 skin();
+for (const e of document.querySelectorAll('[data-pic]')) e.innerHTML = row(e.dataset.pic, e.closest('#how') ? 38 : 30);
 const V = makeView($('world')), mini = $('mini');
 new ResizeObserver(() => fit(V)).observe($('world'));
 fit(V);
@@ -29,7 +31,8 @@ fit(V);
 // ---------------------------------------------------------------- commands
 
 let toastAt = 0;
-function toast(text) { $('toast').textContent = text; $('toast').hidden = false; toastAt = performance.now(); }
+const SHUT = '<button class="dismiss" data-dismiss aria-label="Dismiss">✕</button>';
+function toast(text) { $('toast').innerHTML = spoken(text) + SHUT; $('toast').hidden = false; toastAt = performance.now(); }
 function send(name, args) { const why = act(w, me.id, name, args); if (why) toast(why); refresh(true); return !why; }
 
 // The panel is shut until something is tapped. On a square you must be near to use a building.
@@ -57,8 +60,9 @@ function visitPile(s, m) {
 const chosen = () => (ui.tab === 'menu' && ui.seed >= 1 && Math.floor(ui.seed) !== w.seed ? Math.floor(ui.seed) : null);
 function askReset() {
   const houses = w.buildings.filter((b) => b.owner === me.id).length;
-  set('reset-text', `You are on day ${day(w)}, at level ${level(me)}, with ${num(me.coins)} coins${houses ? ` and ${houses === 1 ? 'a house' : `${houses} houses`}` : ''}. All of it will be gone for good, and so will this world.`);
-  set('reset-new', chosen() ? `Start in world ${chosen()}` : 'Start in a new land');
+  $('reset-text').innerHTML = `${row(`sun:${day(w)} star:${level(me)} coins:${num(me.coins)}${houses ? ` house:${houses}` : ''} arrow cross`, 32)}`;
+  $('reset-text').setAttribute('aria-label', `You are on day ${day(w)}, at level ${level(me)}, with ${num(me.coins)} coins${houses ? ` and ${houses === 1 ? 'a house' : `${houses} houses`}` : ''}. All of it will be gone for good, and so will this world.`);
+  set('reset-seed', chosen() ? `Land ${chosen()}` : 'New land');
   $('reset').hidden = false; $('reset-no').focus();
 }
 function restart(seed) {
@@ -72,9 +76,12 @@ const field = (v) => (typeof v === 'string' && v[0] === '#' ? Number($(v.slice(1
 let felt = -1e9;   // when a button beside the thumb was last pressed
 document.addEventListener('click', (e) => {
   if (e.detail && performance.now() - felt < 700) return void (felt = -1e9);   // that press was already dealt with
+  if (e.target.closest('#feed p')) return void e.target.closest('#feed p').remove();
+  if (e.target.closest('#toast')) { $('toast').hidden = true; toastAt = 0; return; }
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset;
+  if ('dismiss' in d) { me.hush = nextStep(w, me)?.text; return void refresh(true); }   // the hint
   if (d.do) {
     const args = Object.fromEntries(Object.entries(JSON.parse(d.args)).map(([k, v]) => [k, field(v)]));
     if (send(d.do, args)) { if (['give', 'sell', 'list', 'stow', 'fetch'].includes(d.do)) ui.qty = ui.price = null; if (d.do === 'equip' || d.do === 'unequip') ui.sel = null; if (['attack', 'hunt', 'open'].includes(d.do)) ui.pick = null; }
@@ -85,8 +92,8 @@ document.addEventListener('click', (e) => {
   else if ('fast' in d) pace(ui.speed > 1 ? 1 : FAST);
   else if (b.id === 'act') action();
   else if (d.quick) help(+d.quick);
-  else if (d.slot) { ui.slot = ui.slot === d.slot ? null : d.slot; refresh(true); $('fits')?.nextElementSibling.scrollIntoView({ block: 'nearest' }); }
-  else if (d.make) { ui.item = d.make; open('craft'); $(`n-${d.make}`)?.scrollIntoView({ block: 'center', inline: 'center' }); }
+  else if (d.slot) { ui.slot = ui.slot === d.slot ? null : d.slot; refresh(true); $('fits')?.scrollIntoView({ block: 'nearest' }); }
+  else if (d.make) { ui.item = d.make; open('craft'); ui.item = d.make; refresh(true); $(`n-${d.make}`)?.scrollIntoView({ block: 'center', inline: 'center' }); }
   else if (b.id === 'shut') close();
   else if (d.sel) { ui.sel = ui.sel === d.sel ? null : d.sel; ui.qty = ui.price = null; refresh(true); }
   else if (d.place) {
@@ -95,7 +102,13 @@ document.addEventListener('click', (e) => {
     else if (d.place === 'pile') { ui.placing = { k: 'pile', m: ui.at, ...me.piles[ui.at] }; close(); }
     else { ui.placing = firstSpot(w, me, d.place); close(); toast('Tap the map to choose a spot.'); }
     refresh(true);
-  } else if (d.item) { ui.item = d.item; refresh(true); }
+  } else if (d.craft) {   // a tap on the tree makes it, and the parts it needs
+    ui.item = d.craft;
+    if (RECIPES[d.craft]) send('queue', { id: d.craft, n: 1 }); else refresh(true);
+  }
+  else if (d.step) { const e = $(d.for); e.value = Math.max(+e.min, Math.min(+e.max, Math.round((+e.value + +d.step) * 10) / 10)); e.dispatchEvent(new Event('input', { bubbles: true })); refresh(true); }
+  else if ('choose' in d) { ui.choosing = !ui.choosing; refresh(true); }
+  else if (d.askFor) { ui.ask = { ...ui.ask, id: d.askFor, each: '' }; ui.choosing = false; refresh(true); }
   else if (d.want) { ui.want = d.want; ui.bidN = ui.bidPrice = null; refresh(true); }
   else if (d.ask) { ui.ask = { id: d.ask, n: +d.n, each: '' }; open('quests', 'post'); $('ask-each')?.scrollIntoView({ block: 'center' }); }
   else if (b.id === 'reset-button') askReset();
@@ -114,9 +127,9 @@ document.addEventListener('input', (e) => {
   else if (id === 'seed') ui.seed = +value || null;
   else if (id === 'ask-n') ui.ask.n = Math.max(1, Math.floor(+value) || 1);
   else if (id === 'ask-each') ui.ask.each = +value || '';
-  else if (id === 'ask-id') { ui.ask = { ...ui.ask, id: value, each: '' }; refresh(true); }
   // The panel is not redrawn while a field is in use, so keep its sum right by hand.
   if ($('bid-sum')) set('bid-sum', num(+$('bid-n').value * +$('bid-price').value));
+  if ($('sell-sum')) set('sell-sum', num(priceFor(me, ui.sel) * $('qty').value));
   if ($('ask-sum')) set('ask-sum', num(+$('ask-n').value * +$('ask-each').value));
 });
 
@@ -193,8 +206,8 @@ function lean(e) {
 }
 function letGo(e) { if (e.pointerId !== stick.id) return; stick.id = null; stick.dx = stick.dy = 0; still = false; $('knob').style.translate = ''; $('stick').classList.remove('on'); steer(); }
 $('stick').addEventListener('pointerdown', (e) => { if (stick.id !== null) return; $('stick').setPointerCapture(e.pointerId); stick.id = e.pointerId; stick.from = [0, 0]; still = false; $('stick').classList.add('on'); document.activeElement?.blur?.(); lean(e); });
-// The buttons by the other thumb act on touch: with a finger on the stick, a second one makes no click.
-for (const b of $('pad').children) b.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') return; felt = -1e9; b.click(); felt = performance.now(); });
+// With a finger on the stick, a second one makes no click, so then these buttons act on touch.
+for (const b of $('pad').children) b.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' || stick.id === null) return; felt = -1e9; b.click(); felt = performance.now(); });
 $('stick').addEventListener('pointermove', (e) => { if (e.pointerId === stick.id) lean(e); });
 for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) $('stick').addEventListener(k, letGo);
 const steering = () => !still && (keys.size > 0 || stick.dx !== 0 || stick.dy !== 0);
@@ -228,7 +241,7 @@ function suggest() {
     if (o && old && keyOf(o) !== keyOf(old)) b.since = performance.now();
     if (b.dataset.v === look) return;
     b.dataset.v = look; b.hidden = !o;
-    if (o) { b.innerHTML = `${sign(o.icon, 30)}<b>${o.verb}</b>${o.n > 1 ? `<i>${o.n > 99 ? '99+' : o.n}</i>` : ''}<kbd>${k + 1}</kbd>`; b.setAttribute('aria-label', `${o.verb}${o.n > 1 ? ` ${o.n}` : ''} ${ITEMS[o.icon] ? low(o.icon) : ''}`.trim()); }
+    if (o) { b.innerHTML = `${sign(o.icon, 36)}<span class="badge">${sign(BADGE[o.verb], 20)}</span>${o.n > 1 ? `<i>${o.n > 99 ? '99+' : o.n}</i>` : ''}<kbd>${k + 1}</kbd>`; b.setAttribute('aria-label', `${o.verb}${o.n > 1 ? ` ${o.n}` : ''} ${ITEMS[o.icon] ? low(o.icon) : ''}`.trim()); }
   });
 }
 function help(k) {
@@ -241,23 +254,45 @@ function help(k) {
 // ---------------------------------------------------------------- the words around the map
 
 const low = (id) => ITEMS[id].name.toLowerCase(), more = (n) => (n > 1 ? `, ${n} to go` : '');
-// What you are at: words, a picture, how far along it is, and whether time may run faster for it.
+// What you are at: a picture, what else to show, how far along it is, whether time may run faster for it, and the words.
 const DOING = {
-  gather(T) { const n = NODES[w.kind[T.i]]; if (!n) return null; const id = n.gives; return { text: n.water ? `Fishing for ${low(id)}${id === 'pike' ? `, ${stock(me, null, 'bait')} bait left` : ''}` : `Gathering ${low(id)}, ${w.left[T.i]} left here`, icon: id, f: me.moving ? 0 : T.t / swingTime(me, id), fast: true }; },
+  gather(T) { const n = NODES[w.kind[T.i]]; if (!n) return null; const id = n.gives; return { text: `${n.water ? 'Fishing for' : 'Gathering'} ${low(id)}, ${w.left[T.i]} left here`, icon: id, pics: id === 'pike' ? `bait:${stock(me, null, 'bait')}` : '', f: me.moving ? 0 : T.t / swingTime(me, id), fast: true }; },
   skin: (T) => ({ text: 'Skinning', icon: 'hide', f: T.t / swingTime(me, 'hide'), fast: true }),
-  craft(T) { const rest = me.queue.length - 1; return { text: `Making ${low(T.id)}${more(T.n)}${rest > 0 ? `, then ${rest} more ${rest === 1 ? 'thing' : 'things'}` : ''}`, icon: T.id, f: T.t / craftTime(me, T.id), fast: true, queue: true }; },
-  recycle: (T) => ({ text: `Taking apart ${low(T.id)}${more(T.n)}`, icon: T.id, f: T.t / recycleTime(me, T.id), fast: true }),
-  haul: (T) => ({ text: `Taking it all to your treasure in ${market(w, T.m)?.name}`, icon: 'sack' }),
-  fight: (T) => ({ text: T.prey ? `Hunting a ${ANIMALS[w.animals.find((a) => a.id === T.id)?.k ?? 'deer'].name.toLowerCase()}` : `Fighting ${settler(w, T.id).name}`, icon: 'iron_sword' }),
-  build: (T) => ({ text: `Building a ${BUILDINGS[T.b].name.toLowerCase()}`, icon: 'hammer', f: me.moving ? 0 : T.t / BUILDINGS[T.b].time }),
+  craft(T) { const rest = me.queue.filter((q) => q.id !== T.id).slice(0, 4); return { text: `Making ${low(T.id)}${more(T.n)}`, icon: T.id, n: T.n, pics: rest.map((q) => q.id).join(' '), f: T.t / craftTime(me, T.id), fast: true, queue: true }; },
+  recycle: (T) => ({ text: `Taking apart ${low(T.id)}${more(T.n)}`, icon: T.id, n: T.n, pics: 'recycle', f: T.t / recycleTime(me, T.id), fast: true }),
+  haul: (T) => homewards(T, market(w, T.m)?.name),
+  // Any other walk into a city with a full bag is a way home too.
+  go: (T) => (load(me) >= room(me) && marketOf(w, T.x, T.y) ? homewards(T, marketOf(w, T.x, T.y).name) : null),
+  fight(T) { const a = T.prey && w.animals.find((o) => o.id === T.id); return { text: T.prey ? `Hunting a ${ANIMALS[a?.k ?? 'deer'].name.toLowerCase()}` : `Fighting ${settler(w, T.id).name}`, icon: 'swords', pics: T.prey ? a?.k ?? 'deer' : 'person' }; },
+  build: (T) => ({ text: `Building a ${BUILDINGS[T.b].name.toLowerCase()}`, icon: T.b === 'house' ? 'house' : 'castle', f: me.moving ? 0 : T.t / BUILDINGS[T.b].time }),
   open: () => ({ text: 'Opening the chest', icon: 'chest' }), loot: () => ({ text: 'Fetching a dropped bag', icon: 'sack' }), steal: (T) => ({ text: T.m ? 'Reaching into a treasure' : 'Reaching into a bag', icon: 'hand' }),
 };
+const homewards = (T, name) => ({ text: `Your bag is full. Taking it to ${name}`, icon: 'sack', pics: `arrow chest boot:${Math.round(dist(me, T))}`, fast: true });
 function doing() {
   const now = DOING[me.task?.k]?.(me.task);
   if (now) return now;
-  if (me.paving) return { text: `Laying road, ${stock(me, null, 'block')} blocks and ${stock(me, null, 'plank')} planks left`, icon: 'block' };
-  return me.queue.length && !me.task ? { text: cannotCraft(w, me, me.queue[0].id) ?? '', icon: me.queue[0].id, queue: true } : null;
+  if (me.paving) return { text: 'Laying road as you walk', icon: 'road', pics: `block:${stock(me, null, 'block')} plank:${stock(me, null, 'plank')}` };
+  return me.queue.length && !me.task ? { text: cannotCraft(w, me, me.queue[0].id) ?? '', icon: me.queue[0].id, why: true, queue: true } : null;
 }
+// News: at most three at a time, for a few seconds each, whatever the speed of the world. A tap sends one away.
+const LINGER = 6000, reading = (e) => !$('tip').hidden && e.contains(tipOf);
+function heard() {
+  const box = $('feed'), now = performance.now();
+  for (const f of w.feed) if (!known.has(f)) {
+    known.add(f);
+    [...box.children].find((p) => p.text === f.text)?.remove();   // the same again: only the latest
+    const p = document.createElement('p');
+    p.innerHTML = spoken(f.text, f.pic || undefined) + SHUT; p.className = f.who === me.id ? 'mine' : ''; p.text = f.text; p.at = p.born = now;
+    box.append(p); if (box.children.length > 3) box.firstChild.remove();
+  }
+  for (const p of [...box.children]) {
+    if (reading(p) && now - p.born < LINGER * 2) p.at = Math.max(p.at, now - LINGER + 1500);
+    p.classList.toggle('off', now - p.at > LINGER - 500);
+    if (now - p.at > LINGER) p.remove();
+  }
+}
+// Something drawn only when it has changed.
+const show = (id, key, html) => { const e = $(id); if (e.dataset.v !== key) { e.dataset.v = key; e.innerHTML = html(); } return e; };
 const set = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; };
 let last = '', held = false, card = '';
 addEventListener('pointerdown', (e) => { held = !!e.target.closest?.('#panel, #card'); }, true);
@@ -265,32 +300,34 @@ addEventListener('pointerup', () => { setTimeout(() => { held = false; }, 60); }
 addEventListener('pointercancel', () => { held = false; }, true);
 
 function refresh(now = false) {
-  set('level', String(level(me))); set('coins', num(me.coins)); set('load', `${load(me)}/${room(me)}`); set('day', `Day ${day(w)}`);
+  set('level', String(level(me))); set('coins', num(me.coins)); set('load', `${load(me)}/${room(me)}`);
+  const night = (w.t % DAY) / DAY > 0.73 && (w.t % DAY) / DAY < 0.95; set('date', day(w)); show('sky', String(night), () => sign(night ? 'moon' : 'sun', 22)); $('day').setAttribute('aria-label', `Day ${day(w)}${night ? ', night' : ''}`);
   $('bag-button').classList.toggle('full', load(me) >= room(me));
   $('hp').style.width = `${(me.hp / HP) * 100}%`; $('hp').parentElement.setAttribute('aria-label', `Health ${Math.round(me.hp)} of ${HP}`);
-  const here = marketOf(w, me.x, me.y), old = here ? null : marketNear(w, me, 7);
-  set('where', here ? here.name : old && ruined(old) ? `Ruins of ${old.name}` : 'The wild'); $('where').classList.toggle('wild', !safe(w, me)); $('where').setAttribute('aria-label', `${$('where').textContent}, ${safe(w, me) ? 'you are safe here' : 'nobody is safe here'}`);
-  // What you are at, with a button to make time run faster while you work.
+  const here = marketOf(w, me.x, me.y), old = here ? null : marketNear(w, me, 7), calm = safe(w, me);
+  show('where', `${calm} ${!!old && ruined(old)}`, () => sign(calm ? 'shield' : old && ruined(old) ? 'ruin' : 'swords', 20)).setAttribute('aria-label', `${here ? here.name : old && ruined(old) ? `Ruins of ${old.name}` : 'The wild'}, ${calm ? 'you are safe here' : 'nobody is safe here'}`);
+  // What you are at, with a button to make time run faster while you work or carry a full bag home.
   const at = doing();
   $('work').hidden = !at?.text;
   if (at?.text) {
-    set('doing', at.text); if ($('work').dataset.v !== at.icon) { $('work').dataset.v = at.icon; $('work-icon').innerHTML = icon(at.icon, 34); }
+    show('work-icon', at.icon, () => icon(at.icon, 36)).setAttribute('aria-label', at.text);
+    show('doing', `${at.n ?? ''} ${at.pics ?? ''} ${at.why ? at.text : ''}`, () => `${at.n > 1 ? `<b>×${at.n}</b>` : ''}${at.why ? spoken(at.text) : row(at.pics ?? '', 24)}`);
     $('work-bar').style.width = `${Math.min(1, at.f ?? 0) * 100}%`;
-    $('faster').hidden = !at.fast; $('faster').setAttribute('aria-pressed', ui.speed > 1); set('faster', ui.speed > 1 ? 'Slow down' : 'Speed up'); $('drop-queue').hidden = !at.queue;
+    $('faster').hidden = !at.fast; $('faster').setAttribute('aria-pressed', ui.speed > 1); $('faster').setAttribute('aria-label', ui.speed > 1 ? 'Slow down' : 'Speed up'); $('drop-queue').hidden = !at.queue;
   }
   ui.aim = ui.placing || ui.tab ? null : closest(w, me);
-  const o = ui.aim ?? (ui.tab ? closest(w, me) : null), sight = o ? `${o.verb} ${o.icon} ${o.n ?? ''} ${!!o.off}` : '';
-  if ($('act').dataset.v !== sight) { $('act').dataset.v = sight; $('act-icon').innerHTML = sign(o?.icon ?? 'hand', 40) + (o?.n > 1 ? `<i>${o.n}</i>` : ''); set('act-verb', o?.verb ?? ''); $('act').classList.toggle('none', !o || !!o.off); $('act').setAttribute('aria-label', o ? `${o.verb}${o.quest ? ` ${o.n} ${low(o.icon)}` : ''}` : 'Nothing close'); }
+  const o = ui.aim ?? (ui.tab ? closest(w, me) : null), badge = o?.badge ?? BADGE[o?.verb], sight = o ? `${o.verb} ${o.icon} ${o.n ?? ''} ${badge} ${!!o.off}` : '';
+  if ($('act').dataset.v !== sight) { $('act').dataset.v = sight; $('act-icon').innerHTML = sign(o?.icon ?? 'hand', 54) + (o?.n > 1 ? `<i>${o.n}</i>` : ''); $('act-badge').innerHTML = badge ? sign(badge, 28) : ''; $('act-badge').hidden = !badge; $('act').classList.toggle('none', !o || !!o.off); $('act').setAttribute('aria-label', o ? `${o.verb}${o.quest ? ` ${o.n} ${low(o.icon)}` : ITEMS[o.badge] ? ` ${low(o.badge)}` : ANIMALS[o.badge] ? ` a ${ANIMALS[o.badge].name.toLowerCase()}` : ''}${o.off ? '. You lack the tool or the skill' : ''}` : 'Nothing close'); }
+  $('craft-button').classList.toggle('can', Object.keys(RECIPES).some((id) => canQueue(w, me, id) > 0));
   suggest();
   drawFace();
-  const news = w.feed.filter((f) => w.t - f.t < 25 * Math.max(1, ui.speed)).slice(-3), feed = news.map((f) => f.text).join('\n');
-  if ($('feed').dataset.v !== feed) { $('feed').dataset.v = feed; $('feed').replaceChildren(...news.map((f) => Object.assign(document.createElement('p'), { textContent: f.text, className: f.who === me.id ? 'mine' : '' }))); }
+  heard();
   if (ui.visit?.near()) ui.visit.then();
   else if (ui.visit && me.task !== ui.visit.task) ui.visit = null;
   if ((HERE.includes(ui.tab) && !marketNear(w, me)) || (ui.tab === 'pile' && !beside(settler(w, ui.look), ui.at, 3.4))) close();
-  const step = ui.tab || ui.placing ? '' : nextStep(w, me);
-  if ($('hint').dataset.v !== step) { $('hint').dataset.v = step; $('hint').innerHTML = step; $('hint').hidden = !step; }
-  const p = ui.placing ? placing(w, me, ui.placing) : ui.pick && describe(w, me, ui.pick), html = p ? `<b>${p.title}</b><p>${p.text}</p>${p.action ?? ''}` : '';
+  const step = ui.tab || ui.placing ? null : nextStep(w, me), hint = step && step.text !== me.hush ? step.html + SHUT : '';   // one you dismissed stays away
+  show('hint', hint, () => hint).hidden = !hint;
+  const p = ui.placing ? placing(w, me, ui.placing) : ui.pick && describe(w, me, ui.pick), html = p ? `${p.title ? `<b>${p.title}</b>` : ''}<p class="facts">${p.facts}</p>${p.action ?? ''}` : '';
   if (html !== card && !(held && !now)) { card = html; $('card').innerHTML = html; $('card').hidden = !html; }
   const things = me.queue.length; $('craft-button').dataset.n = things;
   const waiting = String(w.bids.filter((b) => b.to === me.id).length), bag = $('bag-button');
@@ -299,18 +336,18 @@ function refresh(now = false) {
   ui.cover = innerWidth < 760 ? $('panel').offsetHeight : 0;   // how much of the map the page hides
   // Leave the panel alone while someone is typing in it or pressing on it.
   if (!now && (held || ($('page').contains(document.activeElement) && typing()))) return;
-  set('title', title(w, me, ui));
-  const tabs = tabsOf(me, ui), sub = subOf(me, ui), row = tabs ? Object.entries(tabs).map(([k, n]) => `<button data-tab="${k}" aria-pressed="${k === sub}">${n}</button>`).join('') : '';
-  if ($('tabs').dataset.v !== row) { $('tabs').dataset.v = row; $('tabs').innerHTML = row; $('title').classList.toggle('sr', !!tabs); }
-  if (ui.tab === 'craft') ui.wide = $('page').clientWidth - (innerWidth >= 1000 || (innerWidth >= 700 && innerHeight <= 520) ? 308 : 24);   // what the tree has beside its details
+  const h = title(w, me, ui), tall = tabsOf(me, ui); set('title', h.text); $('title').classList.toggle('sr', !h.named); show('about', h.about ?? '', () => h.about ?? ''); show('mark', h.sign ?? '', () => (h.sign ? sign(h.sign, 30) : '')).hidden = !!tall || !h.sign;
+  const tabs = tabsOf(me, ui), sub = subOf(me, ui), buttons = tabs ? Object.entries(tabs).map(([k, [n, s]]) => `<button data-tab="${k}" aria-pressed="${k === sub}" aria-label="${n}">${sign(s, 26)}</button>`).join('') : '';
+  show('tabs', buttons, () => buttons);
+  if (ui.tab === 'craft') ui.wide = $('page').clientWidth - 20;   // the room the tree has
   const body = page(w, me, ui);
   if (body !== last) {
-    const f = $('page').contains(document.activeElement) ? document.activeElement.id : null, top = $('page').scrollTop, inner = [...$('page').querySelectorAll('.tree, .detail')].map((o) => o.scrollTop);
+    const f = $('page').contains(document.activeElement) ? document.activeElement.id : null, top = $('page').scrollTop, inner = $('page').querySelector('.tree')?.scrollTop;
     last = body; $('page').innerHTML = body; $('page').scrollTop = top;
-    $('page').querySelectorAll('.tree, .detail').forEach((o, n) => { o.scrollTop = (n && ui.item !== ui.shown ? 0 : inner[n]) ?? 0; }); ui.shown = ui.item;
+    if (inner) { const o = $('page').querySelector('.tree'); if (o) o.scrollTop = inner; }
     if (f) $(f)?.focus({ preventScroll: true });
   }
-  if ($('map')) drawMap($('map'), V, w, me);
+  if ($('map')) drawMap($('map'), V, w, me, performance.now() / 1000);
   const doll = $('doll'); if (doll) onto(doll, 1.95, 0);
 }
 // Your own picture: whole on the page about you, and the head beside your health.
@@ -330,12 +367,13 @@ function alarm() {
   const attack = me.hurtAt - hurt > 10, isFull = load(me) >= room(me), filled = isFull && !full;
   hurt = me.hurtAt; full = isFull;
   if (ui.speed <= 1 || !(attack || filled)) return false;
-  pace(1); toast(`${attack ? 'You are under attack' : 'Your bag is full'}. Time runs at its normal speed again.`);
+  pace(1); if (attack || me.task?.k !== 'haul') toast(attack ? 'You are under attack. Time runs at its normal speed again.' : 'Your bag is full.');   // on the way home you are told already
   return true;
 }
 
 let before = performance.now(), owed = 0, words = 0, saveAt = before;
 function frame(now) {
+  requestAnimationFrame(frame);   // first, so that a slip in one frame never stops the game
   const dt = Math.min(0.1, (now - before) / 1000);
   before = now;
   if ($('intro').hidden && $('reset').hidden) owed += dt * ui.speed;
@@ -344,14 +382,35 @@ function frame(now) {
   if (press && now - press.t > 280 && !ui.placing) { press.held = true; const p = V.toWorld(press.x, press.y), dx = p.x - me.x, dy = p.y - me.y; if (Math.hypot(dx, dy) > 0.5) act(w, me.id, 'walk', { dx, dy }); }
   if (steering() && me.task?.k !== 'walk') steer();
   drawFrame(V, w, me, ui, now / 1000, dt);
-  if (now - words > 250) { words = now; refresh(); if (mini.offsetParent) drawMap(mini, V, w, me); }
-  if (toastAt && now - toastAt > 3500) { $('toast').hidden = true; toastAt = 0; }
+  if (now - words > (V.wave ? 60 : 250)) { words = now; refresh(); if (mini.offsetParent) drawMap(mini, V, w, me, now / 1000); }
+  document.body.classList.toggle('show', !!V.show);   // a zone is growing: the pages step aside
+  if (toastAt && now - toastAt > (reading($('toast')) ? 9000 : 3500)) { $('toast').hidden = true; toastAt = 0; }
   if (now - saveAt > 10000) { saveAt = now; write(); }
-  requestAnimationFrame(frame);
 }
 addEventListener('pagehide', write);
 document.addEventListener('visibilitychange', () => { if (document.hidden) write(); });
-$('craft-icon').innerHTML = sign('hammer', 30); $('bag-icon').innerHTML = sign('pack', 32);
+$('craft-icon').innerHTML = sign('anvil', 34); $('bag-icon').innerHTML = sign('pack', 34); $('faster').innerHTML = sign('fast', 26);
+
+// ---------------------------------------------------------------- what a picture means
+// The mouse resting on one, or a finger held on it, brings up its words. Such a press does nothing else.
+
+const TELLS = 'button[aria-label], [role=img][aria-label], [role=group][aria-label]:not(#tabs), li[aria-label], h2[aria-label], b[aria-label], th[aria-label]';
+let tipTimer = 0, tipOf = null, told = false, from = [0, 0];
+function hush() { clearTimeout(tipTimer); $('tip').hidden = true; }
+function tell(x, y, finger) {
+  const e = document.elementFromPoint(x, y)?.closest(TELLS), t = $('tip'); if (!e) return;
+  told = finger; tipOf = e; t.textContent = e.getAttribute('aria-label'); t.hidden = false;
+  const r = e.getBoundingClientRect(), { offsetWidth: a, offsetHeight: b } = t, over = r.top > b + 16;
+  t.style.left = `${Math.max(6, Math.min(innerWidth - a - 6, r.left + r.width / 2 - a / 2))}px`; t.style.top = `${over ? r.top - b - 8 : Math.min(innerHeight - b - 6, r.bottom + 8)}px`;
+}
+addEventListener('pointerover', (e) => { if (e.pointerType === 'mouse') { hush(); if (!e.buttons && e.target.closest?.(TELLS)) tipTimer = setTimeout(tell, 650, e.clientX, e.clientY, false); } });
+addEventListener('pointerdown', (e) => { hush(); told = false; from = [e.clientX, e.clientY]; if (e.pointerType !== 'mouse' && e.target.closest?.(TELLS)) tipTimer = setTimeout(tell, 450, ...from, true); }, true);
+addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' && e.pointerId !== stick.id && !told && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 9) hush(); });
+addEventListener('pointerup', () => { clearTimeout(tipTimer); if (told) tipTimer = setTimeout(hush, 1600); }, true);
+addEventListener('pointercancel', hush, true);
+addEventListener('click', (e) => { if (told) { told = false; e.stopPropagation(); e.preventDefault(); } }, true);
+addEventListener('contextmenu', (e) => { if (!e.target.closest?.('input')) e.preventDefault(); });
+
 refresh(true);
 requestAnimationFrame(frame);
 window.game = { get world() { return w; }, get me() { return me; }, ui, step, act };   // for the console

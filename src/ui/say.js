@@ -1,0 +1,63 @@
+// What the game has to say, in pictures and numbers. Whoever wants the words holds a finger on them.
+import { ITEMS, NODES, PROFESSIONS } from '../sim/data.js';
+import { icon, sign } from './icons.js';
+
+export const CRAFT_SIGN = { woodcutting: 'copper_axe', mining: 'copper_pick', herbalism: 'herb', skinning: 'copper_knife', fishing: 'rod', carpentry: 'plank', masonry: 'block', smithing: 'hammer', leatherworking: 'leather', cooking: 'stew', alchemy: 'salve', recycling: 'recycle', stealing: 'hand' };
+const idOf = Object.fromEntries(Object.values(ITEMS).map((i) => [i.name.toLowerCase(), i.id])), craftOf = Object.fromEntries(Object.entries(PROFESSIONS).map(([k, n]) => [n, CRAFT_SIGN[k]]));
+const thing = (name) => idOf[name] ?? 'sack', node = (name) => NODES.find((n) => n?.name.toLowerCase() === name)?.gives ?? 'hand';
+
+// Why something cannot be done: the words to look for, and the pictures that stand for them.
+const WHY = [
+  [/needs (\w+) (\d+)\. You have (\d+)/, (m) => `${craftOf[m[1]]}:${m[3]}/${m[2]} ban`],
+  [/^You need (\d+) coins|needs (\d+) coins set aside/, (m) => `coins:${m[1] ?? m[2]} ban`],
+  [/^You need (\d+) (.+?)( on top.*)?\.$/, (m) => `${thing(m[2])}:${m[1]} ban`],
+  [/^You have no (.+) to take apart/, (m) => `${thing(m[1])}:0 ban`],
+  [/from ([\d.]+) to ([\d.]+)/, (m) => `coins:${m[1]}–${+(+m[2]).toFixed(1)}`],
+  [/bite only on (.+?)\./, (m) => `${thing(m[1])}:0 ban`],
+  [/^This (.+?) is spent\. .* in (\d+) days/, (m) => `${node(m[1])}:0 clock sun:${m[2]}`],
+  [/Clear the (.+?) first/, (m) => `hammer ban ${node(m[1])}`],
+  [/bag is full, and so is your chest/, 'sack ban chest ban'],
+  [/bag is (too )?full|cannot carry any more|no room for that/, 'sack ban'],
+  [/queue is full/, 'anvil:12 ban'],
+  [/afford/, 'coins ban'],
+  [/fishing rod/, 'rod ban'],
+  [/dry land|build on water|It would sink/, 'water ban'],
+  [/off the map/, 'map ban'],
+  [/Keep nothing|You keep nothing|none left/, 'chest:0 ban'],
+  [/blocks new markets|stay inside the zone|inside a city’s zone\.$|has no zone/, 'ring ban'],
+  [/market square|all the markets/, 'castle ban'],
+  [/goblins of/, 'skull ban'],
+  [/goblin has its hands/, 'goblin hand chest'],
+  [/treasure (of|from)|Your treasure lies|the treasure/, 'chest ban'],
+  [/a road here/, 'road ban'],
+  [/close to (a|another) building|Build a house|There is no such building/, 'house ban'],
+  [/stone blocks to lay a road/, 'road block:0 plank:0'],
+  [/wear or wield/, 'recycle ban'],
+  [/cannot wear|Nothing is there/, 'helm ban'],
+  [/while under attack/, 'swords stew ban salve check'],
+  [/not hurt/, 'heart check'],
+  [/last one a moment/, 'clock'],
+  [/cannot use that/, 'heart ban'],
+  [/Nobody can fight/, 'swords ban shield'],
+  [/Go closer|Stand beside|not close enough/, 'boot'],
+  [/is at .+\.$|^Deliver this at/, 'boot castle'],
+  [/offers up|offers waiting|quests up/, 'tag ban'],
+  [/is a ruin/, 'ruin ban'],
+  [/largest there is|one as fast/, 'check'],
+  [/nobody to steal|nothing to gather/, 'hand ban'],
+  [/your own quest|not someone else|not for you|not yours/, 'person ban'],
+  [/is gone|are gone|is over/, 'eye:0'],
+  [/not carrying|do not have|no longer have|not that many|Choose how many|Ask for at least/, 'sack:0 ban'],
+  [/no such|cannot do that/, 'ban'],
+  [/Tap the map/, 'hand arrow pin'],
+  [/A new beginning/, 'sun'],
+  [/under attack/, 'swords'],
+  [/Bait|out of/, 'ban'],
+];
+export function picsOf(text) {
+  text = text.replace(/^You stop\. /, ''); for (const [words, pic] of WHY) { const m = words.exec(text); if (m) return typeof pic === 'string' ? pic : pic(m); } return null; }
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+// A row of pictures out of "wood:3 arrow castle". Items lie in a slot, signs do not.
+export const row = (pic, size = 26) => pic.split(' ').filter(Boolean).map((o) => { const [id, n] = o.split(':'); return `<span>${ITEMS[id] ? icon(id, size) : sign(id, id === 'arrow' ? size * 0.7 : size)}${n ? `<b>${n}</b>` : ''}</span>`; }).join('');
+export function spoken(text, pic = picsOf(text)) { return pic ? `<span class="says" role="img" aria-label="${esc(text)}">${row(pic)}</span>` : esc(text); }

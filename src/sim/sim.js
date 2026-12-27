@@ -19,7 +19,7 @@ const nameFor = (n) => { const k = n - 1 + NAMES.length, again = Math.floor(k / 
 export function createWorld(seed = 1, { settlers = D.SETTLERS, player = true } = {}) {
   const land = makeLand(seed);
   const w = {
-    v: 12, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
+    v: 13, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
     markets: [], buildings: [], settlers: [], animals: [], drops: [], quests: [], listings: [], bids: [], roads: [], camps: [], campAt: D.LAIR_FIRST,
     econ: { made: { sales: 0, cityQuests: 0, daily: 0 }, burned: { shop: 0, tax: 0, mounts: 0, chests: 0, left: 0 }, index: 1, traded: 0, days: [] },
     feed: [], deaths: 0, clock: 0,
@@ -102,8 +102,10 @@ export function saveWorld(w) {
   return JSON.stringify({ ...rest, left: chunks(left), spent });
 }
 export function loadWorld(text) {
+  const save = JSON.parse(text);
+  if (save.v < 13) { melt(save); text = JSON.stringify(save); }
   D.recallStolen(text);
-  const { left, spent, ...rest } = JSON.parse(text);
+  const { left, spent, ...rest } = save;
   if (rest.v === 1) {   // before roads and mounts, when each city had a steward
     rest.v = 2; rest.roads = []; rest.econ.burned.mounts = 0;
     for (const m of rest.markets) delete m.tax;
@@ -131,21 +133,47 @@ export function loadWorld(text) {
   if (rest.v === 9) { rest.v = 10; for (const s of rest.settlers) { s.skills.stealing = 1; s.thefts = 0; s.robbedAt = -9999; } }   // before anyone stole
   if (rest.v === 10) { rest.v = 11; for (const s of rest.settlers) s.log = []; }   // before treasures had a log
   if (rest.v === 11) { rest.v = 12; for (const s of rest.settlers) s.queue = []; }   // before crafts could be queued
-  if (rest.v !== 12) throw new Error('A save from another version');
+  if (rest.v === 12) rest.v = 13;   // when there were metal bars
+  if (rest.v !== 13) throw new Error('A save from another version');
   attachLand(rest, makeLand(rest.seed));
   if (old) { tidySquares(rest); attachLand(rest, makeLand(rest.seed)); }
   rest.left = unpack(left).map((n, i) => (rest.kind[i] ? n : 0));
   if (dull) rest.kind.forEach((k, i) => { if (NODES[k]?.water) rest.left[i] = NODES[k].amount; });
   for (let i = 0; i < spent.length; i += 2) rest.spentAt[spent[i]] = spent[i + 1];
+  for (const m of rest.markets) if (m.reach) m.reach = Math.max(D.REACH_BASE, m.reach - ((m.reach - D.REACH_BASE) % D.RING));   // from before zones grew by whole rings
   refreshZones(rest);
   if (bare) for (const s of rest.settlers) keepPiles(rest, s);
   for (const s of rest.settlers) keepLog(rest, s);
   return rest;
 }
 
+// Metal bars are gone. Each turns back into the two pieces of ore it was made of.
+function melt(o) {
+  const BAR = /^(copper|iron)_bar(?=~|$)/, ore = (id) => id.replace(BAR, '$1_ore');
+  for (const s of o.settlers) {
+    if (BAR.test(s.task?.id)) s.task = null;
+    if (s.queue) s.queue = s.queue.filter((q) => !BAR.test(q.id));
+    for (const q of s.daily?.list ?? []) if (q.k === 'craft' && BAR.test(q.id)) Object.assign(q, { id: 'copper_knife', want: 1, got: 0 });
+    if (s.mind) for (const k of ['price', 'sold']) for (const id in s.mind[k]) if (BAR.test(id)) delete s.mind[k][id];
+  }
+  (function walk(x) {
+    if (!x || typeof x !== 'object') return;
+    for (const k of Object.keys(x)) {
+      const v = x[k];
+      if (BAR.test(k) && typeof v === 'number') { delete x[k]; x[ore(k)] = (x[ore(k)] ?? 0) + v * 2; }
+      else if ((k === 'item' || k === 'id') && BAR.test(v)) {
+        x[k] = ore(v);
+        for (const n of ['n', 'want', 'got']) if (Number.isFinite(x[n])) x[n] *= 2;
+        for (const n of ['price', 'each']) if (Number.isFinite(x[n])) x[n] /= 2;
+      } else if (k === 'pic' && typeof v === 'string') x[k] = v.replace(/(copper|iron)_bar/g, '$1_ore');
+      else walk(v);
+    }
+  })(o);
+}
+
 // Forges and tanneries are gone. Whoever built one gets the materials back.
 function takeDown(w) {
-  const parts = { forge: { block: 14, plank: 6, copper_bar: 4 }, tannery: { plank: 14, block: 6, leather: 6 } };
+  const parts = { forge: { block: 14, plank: 6, copper_ore: 8 }, tannery: { plank: 14, block: 6, leather: 6 } };
   for (const b of w.buildings) if (parts[b.k]) for (const [id, n] of Object.entries(parts[b.k])) { const s = settler(w, b.owner), m = market(w, b.market); if (s && m) put(chest(s, m), id, n); }
   w.buildings = w.buildings.filter((b) => !parts[b.k]);
   for (const s of w.settlers) if (parts[s.task?.b]) s.task = null;
@@ -275,6 +303,9 @@ function spend(s, m, id, n) { const a = Math.min(n, count(s.inv, id)); put(s.inv
 export const isHot = (id) => ITEMS[id]?.from !== undefined;
 const variants = (bag, id) => Object.keys(bag ?? {}).filter((k) => isHot(k) && ITEMS[k].base === id);
 export const stock = (s, m, id) => holding(s, m, id) + [s.inv, m && s.chests[m.id]].reduce((a, bag) => a + variants(bag, id).reduce((b, k) => b + bag[k], 0), 0);
+// To make a better version of something, the one you wear will do.
+export const wears = (s, id) => { const slot = ITEMS[id]?.slot, on = slot && s.eq[slot]; return !!on && baseOf(on) === id; };
+export const parts = (s, m, id) => stock(s, m, id) + (wears(s, id) ? 1 : 0);
 function useUp(s, m, id, n, whose = {}) {
   const a = Math.min(n, holding(s, m, id));
   spend(s, m, id, a); n -= a;
@@ -341,11 +372,11 @@ export function stealChance(w, s, o, id, m) {
 function theft(w, s, o, { id, m }) {
   const bag = (m ? o.chests[m] : o.inv) ?? {}, free = room(s) - load(s);
   if (!m) id = Object.keys(bag).length ? pick(w, Object.keys(bag)) : null;
-  if (!count(bag, id) || free < 1) { if (!s.mind) say(w, 'There is nothing in it.', s.id); return; }
+  if (!count(bag, id) || free < 1) { if (!s.mind) say(w, 'There is nothing in it.', s.id, 'chest:0'); return; }
   const lucky = rand(w) < stealChance(w, s, o, id, m), back = ITEMS[id].from === s.id;
   o.robbedAt = w.t;
   if (!lucky) {
-    if (!s.mind) say(w, `They noticed your hand. You got nothing from ${o.name}.`, s.id);
+    if (!s.mind) say(w, `They noticed your hand. You got nothing from ${o.name}.`, s.id, 'eye hand ban');
     if (o.mind && !safe(w, o)) o.foe = { id: s.id, prey: false, t: w.t };
     return;
   }
@@ -355,7 +386,7 @@ function theft(w, s, o, { id, m }) {
   s.got = { id: baseOf(id), t: w.t }; learn(w, s, 'stealing', Math.max(1, Math.min(100, (ITEMS[id].value - D.HANDFUL[0]) / 0.4)));
   // Taking back what is yours is no theft.
   if (!back) { s.thefts++; s.shadow = Math.min(1, s.shadow + v / D.THEFT_WEIGHT); did(w, s, 'rob', undefined, v); }
-  if (!s.mind) say(w, back ? `You took back your ${what} from ${o.name}.` : `You stole ${what} from ${o.name}.${s.thefts === 1 ? ' It feels heavier than it should.' : ''}`, s.id);
+  if (!s.mind) say(w, back ? `You took back your ${what} from ${o.name}.` : `You stole ${what} from ${o.name}.${s.thefts === 1 ? ' It feels heavier than it should.' : ''}`, s.id, `${back ? 'check' : 'hand'} ${baseOf(id)}:${n}`);
   keepPiles(w, o);
 }
 
@@ -366,14 +397,14 @@ export function cannotCraft(w, s, id, m = cityAt(w, s)) {
   if (!r) return 'There is no such recipe.';
   if (s.skills[r.prof] < r.req) return `${r.name} needs ${D.PROFESSIONS[r.prof]} ${r.req}. You have ${s.skills[r.prof]}.`;
   let used = 0;
-  for (const [k, q] of Object.entries(r.in)) { if (stock(s, m, k) < q) return `You need ${q} ${ITEMS[k].name.toLowerCase()}.`; used += q; }
+  for (const [k, q] of Object.entries(r.in)) { if (parts(s, m, k) < q) return `You need ${q} ${ITEMS[k].name.toLowerCase()}.`; used += q; }
   return !m && load(s) - used + (r.makes ?? 1) > room(s) ? 'Your bag is too full for that.' : null;
 }
 
 // ---- the craft queue. s.queue is what a settler means to make, first things first, the one in
 // hand included. It waits while they do anything else, and goes on when they stand idle.
 // What there will be of a thing once all of that is made.
-const ahead = (s, m, id) => s.queue.reduce((a, q) => a + ((q.id === id ? RECIPES[id].makes ?? 1 : 0) - (RECIPES[q.id].in[id] ?? 0)) * q.n, stock(s, m, id));
+const ahead = (s, m, id) => s.queue.reduce((a, q) => a + ((q.id === id ? RECIPES[id].makes ?? 1 : 0) - (RECIPES[q.id].in[id] ?? 0)) * q.n, parts(s, m, id));
 // How many of this could be made after that.
 export function canQueue(w, s, id, m = cityAt(w, s)) {
   const r = RECIPES[id];
@@ -386,13 +417,32 @@ export function cannotQueue(w, s, id, m = cityAt(w, s)) {
   if (short) return `You need ${short[1]} ${low(short[0])} on top of what your queue uses.`;
   return s.queue.length >= D.QUEUE && s.queue.at(-1).id !== id ? 'Your queue is full.' : null;
 }
+// All that has to be made to end up with one more of these, first things first, as [id, times]. Null if
+// something you cannot make is missing.
+export function planOf(w, s, id, m = cityAt(w, s)) {
+  const left = {}, list = [];
+  const make = (k, n) => {
+    const r = RECIPES[k];
+    if (!r || s.skills[r.prof] < r.req) return false;
+    for (const [p, q] of Object.entries(r.in)) {
+      left[p] ??= ahead(s, m, p);
+      const short = q * n - Math.max(0, left[p]), each = RECIPES[p]?.makes ?? 1, times = Math.ceil(short / each);
+      if (short > 0) { if (!make(p, times)) return false; left[p] += times * each; }
+      left[p] -= q * n;
+    }
+    const known = list.find((o) => o[0] === k); if (known) known[1] += n; else list.push([k, n]);
+    return true;
+  };
+  return make(id, 1) ? list : null;
+}
 // Take up the first thing in the queue that can be made here and now.
 function nextCraft(w, s) {
   const m = cityAt(w, s), q = s.queue.find((o) => !cannotCraft(w, s, o.id, m));
   if (q) s.task = { k: 'craft', id: q.id, n: q.n, t: 0, m: m?.id ?? null, queued: true };
 }
 
-export function say(w, text, who = null) { w.feed.push({ t: w.t, text, who }); if (w.feed.length > 60) w.feed.shift(); }
+// `pic` says the same in pictures: names of signs and items, each with a number after a colon if need be.
+export function say(w, text, who = null, pic = '') { w.feed.push({ t: w.t, text, who, pic }); if (w.feed.length > 60) w.feed.shift(); }
 
 export const mint = (w, s, why, n) => { s.coins += n; w.econ.made[why] += n; };
 const burn = (w, why, n) => { w.econ.burned[why] += n; };
@@ -409,7 +459,13 @@ function gift(w, s, m, id, n) {
   did(w, s, 'give', undefined, v);
 }
 
-function refreshZones(w) { for (const m of w.markets) m.reach = reachOf(m); drawZones(w); }
+function refreshZones(w) {
+  for (const m of w.markets) {
+    const was = m.reach; m.reach = reachOf(m);
+    if (m.reach !== was && w.t) for (const s of w.settlers) if (!s.mind && s.home === m.id) say(w, m.reach > was ? `The zone of ${m.name} has grown to ${m.reach} tiles.` : m.reach ? `${m.name} has run low on supplies, and its zone has shrunk to ${m.reach} tiles.` : `${m.name} has fallen to ruin.`, s.id, m.reach > was ? `castle up ring:${m.reach}` : m.reach ? `castle ban ring:${m.reach}` : 'ruin');
+  }
+  drawZones(w);
+}
 
 // ---------------------------------------------------------------- commands
 
@@ -432,7 +488,7 @@ function haul(w, s) {
 function filled(w, s) {
   if (load(s) < room(s)) return false;
   s.task = null;
-  if (!s.mind) { const why = haul(w, s); say(w, why ?? `Your bag is full. You take it to your treasure in ${market(w, s.task.m).name}.`, s.id); }
+  if (!s.mind) { const why = haul(w, s); say(w, why ?? `Your bag is full. You take it to your treasure in ${market(w, s.task.m).name}.`, s.id, why ? '' : 'sack arrow chest'); }
   return true;
 }
 
@@ -480,17 +536,24 @@ const ACTS = {
     put(s.inv, id, -n); put(c.hoard, id, n); warm(c, s, (ITEMS[id].value * n) / D.BOND_COST);
     if (bond(c, s) >= D.AT_PEACE) for (const a of w.animals) if (a.camp === c.id && a.foe === s.id) { a.foe = null; a.hurtAt = -99; }
     const said = [[D.FRIENDS, `${c.name} calls you a friend. Its goblins will leave your chests alone.`], [D.AT_PEACE, `The goblins of ${c.name} will start no fights with you.`]].find(([k]) => before < k && bond(c, s) >= k);
-    if (said && !s.mind) say(w, said[1], s.id);
+    if (said && !s.mind) say(w, said[1], s.id, 'goblin_glad heart');
   },
   craft(w, s, { id, n = 1 }) {
     const m = cityAt(w, s), why = cannotCraft(w, s, id, m);
     if (why) return why;
     s.task = { k: 'craft', id, n: whole(n) ? n : 1, t: 0, m: m?.id ?? null };
   },
-  // Add to the queue: as many as there will be parts for, if that is fewer.
+  // Add to the queue: as many as there will be parts for, if that is fewer. For just one, parts that can be made are made as well.
   queue(w, s, { id, n = 1 }) {
     if (!whole(n)) return 'Choose how many.';
-    const m = cityAt(w, s), why = cannotQueue(w, s, id, m), last = s.queue.at(-1);
+    const m = cityAt(w, s), why = cannotQueue(w, s, id, m), last = s.queue.at(-1), plan = why && n === 1 && s.queue.length < D.QUEUE ? planOf(w, s, id, m) : null;
+    if (plan?.length > 1) {   // the parts for it come first
+      const fresh = plan.filter(([k]) => !s.queue.some((q) => q.id === k));
+      if (s.queue.length + fresh.length > D.QUEUE) return 'Your queue is full.';
+      for (const [k, q] of plan) { const old = s.queue.find((o) => o.id === k); if (old) old.n += q; else s.queue.push({ id: k, n: q }); }
+      if (s.task?.k !== 'craft') nextCraft(w, s);
+      return;
+    }
     if (why) return why;
     n = Math.min(n, canQueue(w, s, id, m));
     if (last?.id === id) last.n += n; else s.queue.push({ id, n });
@@ -591,7 +654,7 @@ const ACTS = {
       burn(w, 'tax', tax);
       traded(w, l.item, l.price, cost);
       if (seller.mind) seller.mind.sold[l.item] = (seller.mind.sold[l.item] ?? 0) + n;
-      else say(w, `${s.name} bought ${n} ${ITEMS[l.item].name.toLowerCase()} from you for ${Math.round(cost - tax)} coins.`, seller.id);
+      else say(w, `${s.name} bought ${n} ${ITEMS[l.item].name.toLowerCase()} from you for ${Math.round(cost - tax)} coins.`, seller.id, `${baseOf(l.item)}:${n} arrow coins:${Math.round(cost - tax)}`);
     }
     l.n -= n; receive(w, s, m, l.item, n);
     if (!l.n) w.listings.splice(w.listings.indexOf(l), 1);
@@ -619,7 +682,7 @@ const ACTS = {
     if (q.by) {
       const o = settler(w, q.by);
       s.coins += q.each * n; put(chest(o, m), q.item, n);
-      if (!o.mind) say(w, `${s.name} delivered ${n} ${ITEMS[q.item].name.toLowerCase()} for your quest at ${m.name}.`, o.id);
+      if (!o.mind) say(w, `${s.name} delivered ${n} ${ITEMS[q.item].name.toLowerCase()} for your quest at ${m.name}.`, o.id, `scroll ${q.item}:${n} arrow chest`);
     } else { mint(w, s, 'cityQuests', q.each * n); gift(w, s, m, q.item, n); }
     if (q.got >= q.want) { w.quests.splice(w.quests.indexOf(q), 1); if (!q.by) m.questAt[ITEMS[q.item].supply] = w.t + 90; }
   },
@@ -636,7 +699,7 @@ const ACTS = {
     if (w.bids.filter((b) => b.by === s.id).length >= 10) return 'You already have ten offers waiting.';
     s.coins -= price * n;
     w.bids.push({ id: w.nextId++, m: m.id, by: s.id, to, item: id, n, price, ends: w.t + D.BID_LIFE });
-    if (!o.mind) say(w, `${s.name} offers ${Math.round(price * n)} coins for ${n} ${ITEMS[id].name.toLowerCase()} in your chest in ${m.name}.`, to);
+    if (!o.mind) say(w, `${s.name} offers ${Math.round(price * n)} coins for ${n} ${ITEMS[id].name.toLowerCase()} in your chest in ${m.name}.`, to, `tag ${baseOf(id)}:${n} arrow coins:${Math.round(price * n)}`);
   },
   answer(w, s, { bid, yes }) {
     const b = byId(w.bids, bid), o = b && settler(w, b.by);
@@ -644,7 +707,7 @@ const ACTS = {
     if (b.to !== s.id) return 'That offer is not for you.';
     if (!yes) {
       endBid(w, b);
-      if (o.mind) o.mind.no = { ...o.mind.no, [`${s.id}:${b.item}`]: w.t }; else say(w, `${s.name} turned down your offer for ${ITEMS[b.item].name.toLowerCase()}.`, o.id);
+      if (o.mind) o.mind.no = { ...o.mind.no, [`${s.id}:${b.item}`]: w.t }; else say(w, `${s.name} turned down your offer for ${ITEMS[b.item].name.toLowerCase()}.`, o.id, `tag ${baseOf(b.item)} ban`);
       return;
     }
     const m = market(w, b.m), box = chest(s, m), cost = b.price * b.n, tax = cost * D.TAX;
@@ -652,7 +715,7 @@ const ACTS = {
     w.bids.splice(w.bids.indexOf(b), 1);
     put(box, b.item, -b.n); put(chest(o, m), b.item, b.n);
     s.coins += cost - tax; burn(w, 'tax', tax); traded(w, b.item, b.price, cost);
-    if (!o.mind) say(w, `${s.name} accepted: ${b.n} ${ITEMS[b.item].name.toLowerCase()} is now in your chest in ${m.name}.`, o.id);
+    if (!o.mind) say(w, `${s.name} accepted: ${b.n} ${ITEMS[b.item].name.toLowerCase()} is now in your chest in ${m.name}.`, o.id, `check ${baseOf(b.item)}:${b.n} arrow chest`);
   },
   cancel(w, s, { quest, offer, bid }) {
     const q = byId(w.quests, quest), l = byId(w.listings, offer), b = byId(w.bids, bid);
@@ -687,7 +750,7 @@ const ACTS = {
     for (const [id, n] of Object.entries(next.in)) useUp(s, m, id, n);
     s.coins -= next.coins; burn(w, 'chests', next.coins);
     s.upgrades[m.id] = (s.upgrades[m.id] ?? 0) + 1;
-    say(w, `${s.name} now ${s.mind ? 'has' : 'have'} ${/^[aeiou]/i.test(next.name) ? 'an' : 'a'} ${next.name.toLowerCase()} in ${m.name}.`, s.id);
+    say(w, `${s.name} now ${s.mind ? 'has' : 'have'} ${/^[aeiou]/i.test(next.name) ? 'an' : 'a'} ${next.name.toLowerCase()} in ${m.name}.`, s.id, `person chest up:${next.room}`);
   },
   fetch(w, s, { id, n, m: city }) {
     const m = cityAt(w, s, s, city);
@@ -716,7 +779,7 @@ const ACTS = {
     if (s.mount && D.MOUNTS[s.mount].speed >= b.speed) return 'You already have one as fast.';
     if (s.coins < b.price) return 'You cannot afford that.';
     s.coins -= b.price; burn(w, 'mounts', b.price); s.mount = id;
-    say(w, `${s.name} bought a ${b.name.toLowerCase()} in ${m.name}.`, s.id);
+    say(w, `${s.name} bought a ${b.name.toLowerCase()} in ${m.name}.`, s.id, `person ${id}`);
   },
   // While paving is on, every tile you walk over becomes road.
   pave(w, s, { on }) {
@@ -807,7 +870,7 @@ function stepSettler(w, s, dt) {
 
   if (T.k === 'gather' && !w.kind[T.i]) {   // used up on the way, and then built or paved over
     s.task = null;
-    if (!s.mind) say(w, 'Someone has built over what you were going to gather.', s.id);
+    if (!s.mind) say(w, 'Someone has built over what you were going to gather.', s.id, 'hammer ban');
     return;
   }
   const pocket = T.k === 'steal' && !T.m, mark = T.k === 'fight' ? byId(T.prey ? w.animals : w.settlers, T.id) : T.k === 'skin' ? byId(w.animals, T.id) : pocket ? settler(w, T.from) : null;
@@ -829,14 +892,14 @@ function stepSettler(w, s, dt) {
       s.task = null;
       if (!m) { haul(w, s); break; }   // the treasure was moved while you were on your way
       ACTS.stowAll(w, s, { m: m.id });
-      say(w, `You put ${before - load(s)} items in your treasure in ${m.name}.${load(s) ? ` There is no room for the other ${load(s)}.` : ''}`, s.id);
+      say(w, `You put ${before - load(s)} items in your treasure in ${m.name}.${load(s) ? ` There is no room for the other ${load(s)}.` : ''}`, s.id, `sack:${before - load(s)} arrow chest${load(s) ? ` ban sack:${load(s)}` : ''}`);
       break;
     }
     case 'gather': {
       const k = w.kind[T.i], id = NODES[k].gives, r = RAW[id];
       if (filled(w, s)) break;
       if (!w.left[T.i]) { nextNode(w, s, k); break; }
-      if ((r.tool && !power(s, r.tool)) || (r.uses && !stock(s, null, r.uses))) { s.task = null; if (!s.mind && r.uses && power(s, r.tool)) say(w, `You are out of ${ITEMS[r.uses].name.toLowerCase()}.`, s.id); break; }
+      if ((r.tool && !power(s, r.tool)) || (r.uses && !stock(s, null, r.uses))) { s.task = null; if (!s.mind && r.uses && power(s, r.tool)) say(w, `You are out of ${ITEMS[r.uses].name.toLowerCase()}.`, s.id, `${r.uses}:0 ban`); break; }
       if (NODES[k].water) s.dir = Math.sign((T.i % SIZE) + 0.5 - s.x) || 1;
       if ((T.t += dt) < swingTime(s, id)) break;
       T.t = 0;
@@ -880,7 +943,7 @@ function stepSettler(w, s, dt) {
       for (const id of Object.keys(c.hoard).sort((p, q) => ITEMS[q].value - ITEMS[p].value)) moveItems(c.hoard, s.inv, id, room(s) - load(s));
       s.coins += coins; c.coins = 0; c.cleared = !w.animals.some((a) => a.camp === c.id);
       if (load(s) > before || coins) warm(c, s, -0.5);
-      if (!s.mind) say(w, `You took ${load(s) - before} items${coins ? ` and ${Math.round(coins)} coins` : ''} from the chest in ${c.name}.${Object.keys(c.hoard).length ? ' There is more, but you cannot carry it.' : ''}`, s.id);
+      if (!s.mind) say(w, `You took ${load(s) - before} items${coins ? ` and ${Math.round(coins)} coins` : ''} from the chest in ${c.name}.${Object.keys(c.hoard).length ? ' There is more, but you cannot carry it.' : ''}`, s.id, `chest arrow sack:${load(s) - before}${coins ? ` coins:${Math.round(coins)}` : ''}`);
       filled(w, s);
       break;
     }
@@ -891,8 +954,16 @@ function stepSettler(w, s, dt) {
       if ((T.t += dt) < craftTime(s, T.id)) break;
       T.t = 0;
       const whose = {};
-      for (const [k, q] of Object.entries(r.in)) useUp(s, m, k, q, whose);
-      receive(w, s, m, madeOf(T.id, whose), r.makes ?? 1); did(w, s, 'craft', T.id, r.makes ?? 1); s.got = { id: T.id, t: w.t }; learn(w, s, r.prof, r.req);
+      for (const [k, q] of Object.entries(r.in)) {
+        if (stock(s, m, k) < q && wears(s, k)) { const { slot } = ITEMS[k]; put(s.inv, s.eq[slot], 1); delete s.eq[slot]; }
+        useUp(s, m, k, q, whose);
+      }
+      const made = madeOf(T.id, whose), { slot, power: good } = ITEMS[T.id];
+      receive(w, s, m, made, r.makes ?? 1); did(w, s, 'craft', T.id, r.makes ?? 1); s.got = { id: T.id, t: w.t }; learn(w, s, r.prof, r.req);
+      if (slot && good > power(s, slot)) {   // better than what they wear, so on it goes
+        ACTS.equip(w, s, { id: made });
+        if (!s.mind) say(w, `You put on the ${low(T.id)} you made.`, s.id, `${T.id} arrow helm`);
+      }
       if (T.queued) { const i = s.queue.findIndex((q) => q.id === T.id); if (--s.queue[i].n <= 0) s.queue.splice(i, 1); }
       if (--T.n <= 0) { s.task = null; if (s.queue.length) nextCraft(w, s); }
       break;
@@ -918,7 +989,7 @@ function stepSettler(w, s, dt) {
         if (--T.n > 0) break;
       }
       s.task = null;
-      if (!s.mind) say(w, `${why ? `You stop. ${why} ` : ''}You took ${T.done > 1 ? `${T.done} × ` : 'one '}${low(T.id)} apart and saved ${Object.entries(T.got).map(([k, n]) => `${n} ${low(k)}`).join(', ') || 'nothing'}.`, s.id);
+      if (!s.mind) say(w, `${why ? `You stop. ${why} ` : ''}You took ${T.done > 1 ? `${T.done} × ` : 'one '}${low(T.id)} apart and saved ${Object.entries(T.got).map(([k, n]) => `${n} ${low(k)}`).join(', ') || 'nothing'}.`, s.id, `${baseOf(T.id)}:${T.done} arrow ${Object.entries(T.got).map(([k, n]) => `${baseOf(k)}:${n}`).join(' ') || 'ban'}`);
       break;
     }
     case 'build': {
@@ -939,7 +1010,7 @@ function pave(w, s) {
   const wet = w.ground[i] === WATER, [[id, n]] = Object.entries(wet ? D.ROAD.water : D.ROAD.land);
   if (stock(s, null, id) < n) {
     s.paving = false;
-    if (!s.mind) { s.task = null; say(w, `The road stops here: you are out of ${ITEMS[id].name.toLowerCase()}s.`, s.id); }
+    if (!s.mind) { s.task = null; say(w, `The road stops here: you are out of ${ITEMS[id].name.toLowerCase()}s.`, s.id, `road ${id}:0 ban`); }
     return;
   }
   useUp(s, null, id, n); w.road[i] = 1; w.roads.push(i); w.kind[i] = 0; w.left[i] = 0;
@@ -956,10 +1027,10 @@ function finishBuilding(w, s, k, x, y) {
     s.home = m.id; refreshZones(w);
     // Whatever lay here before, perhaps from a ruin close by, is put down beside the new square.
     for (const o of w.settlers) for (const id in o.piles) if (onSquare(m, o.piles[id].x, o.piles[id].y, 1.6)) { const p = o.piles[id]; delete o.piles[id]; o.piles[id] = pileSpot(w, o, market(w, +id), p); }
-    say(w, `${s.name} founded ${m.name}.`, s.id);
+    say(w, `${s.name} founded ${m.name}.`, s.id, 'person arrow castle');
   } else {
     w.buildings.push({ id: w.nextId++, k, x, y, owner: s.id, market: here.id, look: 1, born: w.t });
-    if (k !== 'house' || !s.mind) say(w, `${s.name} built a ${BUILDINGS[k].name.toLowerCase()} in ${here.name}.`, s.id);
+    if (k !== 'house' || !s.mind) say(w, `${s.name} built a ${BUILDINGS[k].name.toLowerCase()} in ${here.name}.`, s.id, `person arrow ${k}`);
   }
 }
 
@@ -989,8 +1060,8 @@ function die(w, s, from) {
   if (ruined(h)) h = alive[0] ?? h;
   const by = from.k ? `a ${ANIMALS[from.k].name.toLowerCase()}` : from.name;
   if (!from.k) { from.kills++; from.task = null; did(w, from, 'defeat', s.id); }
-  if (!s.mind) say(w, `You were killed by ${by}. Everything you carried and wore is where you fell.`, s.id);
-  else if (!from.k) say(w, `${from.name} robbed and killed ${s.name}.`);
+  if (!s.mind) say(w, `You were killed by ${by}. Everything you carried and wore is where you fell.`, s.id, `${from.k ?? 'person'} skull arrow sack`);
+  else if (!from.k) say(w, `${from.name} robbed and killed ${s.name}.`, null, 'person swords skull');
   s.fell = { x: s.x, y: s.y, t: w.t };
   Object.assign(s, { inv: {}, eq: {}, queue: [], hp: D.HP, task: null, paving: false, x: h.x + between(w, -2, 2), y: h.y + 1.5, deaths: s.deaths + 1 });
   if (s.mind) { s.mind.trip = null; s.mind.next = w.t + 5; }

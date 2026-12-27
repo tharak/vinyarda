@@ -1,5 +1,5 @@
 // The land: terrain from a seed, what grows on it, and which market holds which tile.
-import { SIZE, REACH_BASE, REACH_BASE_AT, RUIN_BELOW, REACH_PER_ROOT, ROAD_SPEED, WATER_SPEED, CAST } from './data.js';
+import { SIZE, REACH_BASE, RING, RING_COST, RING_KEEP, RUIN_BELOW, REVIVE_AT, ROAD_SPEED, WATER_SPEED, CAST } from './data.js';
 
 export const WATER = 0, SAND = 1, GRASS = 2, FOREST = 3, HILL = 4;
 
@@ -77,12 +77,19 @@ function findStart(ground, kind) {
   return best;
 }
 
-// How far a market reaches, from what its people have given it. Without supplies it
-// is a ruin: the cross still stands and still trades, but it protects nobody.
+// How far a market reaches: from how far it reached so far and what its people have given it. It
+// takes all four supplies to grow, while any of them will do to hold on. Without supplies it is a
+// ruin: the cross still stands and still trades, but it protects nobody.
+const costOf = (ring) => RING_COST * ring * ring, ringOf = (m) => Math.max(0, Math.floor((m.reach - REACH_BASE) / RING));
+// How much of each supply the city needs to grow once more.
+export const goalOf = (m) => (ruined(m) ? REVIVE_AT / 4 : costOf(ringOf(m) + 1));
 export function reachOf(m) {
-  let all = 0, r = 0;
-  for (const v of Object.values(m.supplies)) { all += v; r += REACH_PER_ROOT * Math.sqrt(v); }
-  return all < RUIN_BELOW ? 0 : r + REACH_BASE * Math.min(1, all / REACH_BASE_AT);
+  const all = Object.values(m.supplies), sum = all.reduce((a, b) => a + b, 0), least = Math.min(...all);
+  if (sum < (ruined(m) ? REVIVE_AT : RUIN_BELOW)) return 0;
+  let ring = ringOf(m);
+  while (ring && sum < 4 * costOf(ring) * RING_KEEP) ring--;
+  while (least >= costOf(ring + 1)) ring++;
+  return REACH_BASE + ring * RING;
 }
 export const ruined = (m) => m.reach === 0;
 

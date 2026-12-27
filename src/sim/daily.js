@@ -67,7 +67,7 @@ function honestQuest(w, s, list) {
 }
 
 const defeat = (w, s, o) => {
-  if (!o.mind) S.say(w, 'You feel watched.', o.id);
+  if (!o.mind) S.say(w, 'You feel watched.', o.id, 'eye');
   return { k: 'defeat', id: o.id, want: 1, got: 0, dark: true, pay: D.DAILY_PAY };
 };
 function darkQuest(w, s, list) {
@@ -92,6 +92,6 @@ export function did(w, s, k, id, n = 1) {
     q.got = Math.min(q.want, q.got + n);
     if (q.got < q.want) continue;
     S.mint(w, s, 'daily', q.pay);
-    if (!s.mind) S.say(w, `Daily quest done. You earned ${q.pay} coins.`, s.id);
+    if (!s.mind) S.say(w, `Daily quest done. You earned ${q.pay} coins.`, s.id, `sun check coins:${q.pay}`);
   }
 }

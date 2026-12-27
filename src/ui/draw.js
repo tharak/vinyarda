@@ -1,12 +1,14 @@
 // Puts a frame together: ground, roads, shade, then everything that stands on the land from the
 // back to the front, then mist, sunbeams and the light of the hour, and last the words.
-import { SIZE, NODES, BUILDINGS, ANIMALS, SQUARE, HP, DAY, THEFT_TIME } from '../sim/data.js';
+import { SIZE, NODES, BUILDINGS, ANIMALS, SQUARE, HP, DAY, THEFT_TIME, baseOf } from '../sim/data.js';
 import { FOREST, HILL, SAND, WATER } from '../sim/world.js';
 import { riding, treasure, level, market, cannotBuild, cannotPile, swingTime, craftTime, recycleTime } from '../sim/sim.js';
 import { CALM, clamp, dice, ease, ell, hash, INK, lay, line, poly, shadeOf, sharp, sheet } from './paint.js';
 import { drawLand, drawRoads, makeLand } from './land.js';
 import { drawShoal, glint, nodeOf } from './nature.js';
 import { chimneyOf, fire, flag, hallOf, houseOf, lairOf, LOW, marketOf, paving, pileOf, relicOf, rune, runeAt, sackOf, smoke, WARD, wardOf } from './town.js';
+import { advance, begin, blaze, gauges, gaze, paintTint, ping, ripple } from './wave.js';
+import { stamp } from './icons.js';
 import { blow, beastOf, chips, drawBench, drawCast, drawHat, fishing, personOf, tunicOf, working } from './folk.js';
 
 export function makeView(canvas) {
@@ -24,13 +26,6 @@ export function fit(V) {
 
 // ---------------------------------------------------------------- zones
 
-function paintTint(w, c) {
-  c ??= sheet(SIZE, SIZE);
-  const g = c.getContext('2d'), img = g.createImageData(SIZE, SIZE);
-  for (let i = 0; i < w.zone.length; i++) if (w.zone[i]) img.data.set([255, 226, 150, 80], i * 4);
-  g.putImageData(img, 0, 0);
-  return c;
-}
 // The edge of the zones follows the tiles. Here it becomes smooth lines, with a ward stone now and then.
 function edgesOf(w) {
   const W = SIZE + 1, at = new Map(), edges = [], add = (a, b) => { const e = { a, b, used: false }; edges.push(e); for (const v of [a, b]) { if (!at.has(v)) at.set(v, []); at.get(v).push(e); } };
@@ -50,10 +45,10 @@ function edgesOf(w) {
     for (let k = 0; k < 4; k++) p = p.map((o, i) => { if (!ring && (!i || i === n - 1)) return o; const a = p[(i + n - 1) % n], b = p[(i + 1) % n]; return { x: (a.x + 2 * o.x + b.x) / 4, y: (a.y + 2 * o.y + b.y) / 4 }; });
     if (ring) p.push(p[0]);
     let all = 0; for (let i = 1; i < p.length; i++) all += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
-    const step = all / Math.max(1, Math.round(all / 3.4)), posts = [p[0]]; let gone = 0;
-    for (let i = 1; i < p.length; i++) { const l = Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y); while (gone + l >= step * posts.length - 1e-6 && l > 0) { const f = (step * posts.length - gone) / l; posts.push({ x: p[i - 1].x + (p[i].x - p[i - 1].x) * f, y: p[i - 1].y + (p[i].y - p[i - 1].y) * f }); } gone += l; }
+    const step = all / Math.max(1, Math.round(all / 3.4)), posts = [{ ...p[0], i: 0 }]; let gone = 0;
+    for (let i = 1; i < p.length; i++) { const l = Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y); while (gone + l >= step * posts.length - 1e-6 && l > 0) { const f = (step * posts.length - gone) / l; posts.push({ x: p[i - 1].x + (p[i].x - p[i - 1].x) * f, y: p[i - 1].y + (p[i].y - p[i - 1].y) * f, i }); } gone += l; }
     const path = new Path2D(); p.forEach((o) => path.lineTo(o.x, o.y));
-    lines.push({ path, posts });
+    lines.push({ path, posts, line: p, home: posts.map((o) => ({ ...o })) });
   }
   return lines;
 }
@@ -111,18 +106,21 @@ const SPLINTERS = { 1: ['#d6ae78', '#8a6848', '#5a7d3c'], 2: ['#c9c2b6', '#87827
 
 export function drawFrame(V, w, me, ui, t, dt) {
   const { g } = V;
-  if (V.world !== w) { V.world = w; V.land = makeLand(w); V.relics = relicsOf(w); V.seen.clear(); V.tintAt = -1; V.zones = null; V.away = false; }
-  if (Math.abs(w.t - V.tintAt) > 0.9 || V.tintAt < 0) {
+  if (V.world !== w) { V.world = w; V.land = makeLand(w); V.relics = relicsOf(w); V.seen.clear(); V.tintAt = -1; V.zones = V.wave = V.fills = null; V.pull = 1; V.away = false; }
+  if (!V.wave && (Math.abs(w.t - V.tintAt) > 0.9 || V.tintAt < 0)) {
     V.tintAt = w.t; if (V.seen.size > 800) V.seen.clear();
-    if (!V.zones || w.zone.some((z, i) => z !== V.zones[i])) { V.zones = w.zone.slice(); V.tint = paintTint(w, V.tint); V.edges = edgesOf(w); }
+    if (!V.zones || w.zone.some((z, i) => z !== V.zones[i])) { const old = V.zones, was = V.reaches; V.zones = w.zone.slice(); V.reaches = new Map(w.markets.map((m) => [m.id, m.reach])); V.edges = edgesOf(w); if (old) begin(V, w, old, was, t); else paintTint(w, V); }
   }
-  V.tile = (V.w < 520 ? 34 : 42) * V.zoom; V.px = sharp(V.tile * V.dpr, V.zoom !== 1);
+  advance(V, w, me, t);
+  // While the city you are in grows, you see all of it.
+  const whole = (V.w < 520 ? 34 : 42) * V.zoom, G = ui.placing ? null : gaze(V, me, t), far = G ? Math.min(1, Math.max(0.4, (Math.min(V.w, V.h * 0.8) / 2 / (G.reach + 1.6)) / whole)) : 1;
+  V.show = !!G?.busy; V.pull = G ? 1 + (far - 1) * G.on : 1; V.tile = whole * V.pull; V.px = sharp(whole * V.dpr, V.zoom !== 1);
   // A device that cannot keep up gets a world with less going on in the air, and then a coarser picture.
   V.slow = (V.slow ?? 0) + (clamp(dt, 0, 0.1) - (V.slow ?? 0)) * 0.02; if (V.slow > 0.03) V.plain = true; else if (V.slow < 0.019) V.plain = false;
-  V.lag = V.slow > 0.034 ? (V.lag ?? 0) + Math.min(dt, 0.1) : 0; if (V.lag > 2.5 && V.dpr > 1.2) { V.most = V.dpr > 1.5 ? 1.5 : 1.2; V.lag = 0; V.slow = 0.02; fit(V); V.px = sharp(V.tile * V.dpr, V.zoom !== 1); }
+  V.lag = V.slow > 0.034 ? (V.lag ?? 0) + Math.min(dt, 0.1) : 0; if (V.lag > 2.5 && V.dpr > 1.2) { V.most = V.dpr > 1.5 ? 1.5 : 1.2; V.lag = 0; V.slow = 0.02; fit(V); V.px = sharp(whole * V.dpr, V.zoom !== 1); }
   V.beat = (V.beat ?? 0) + 1;
   const eye = smoothed(V, me, dt), S = sky(w), px = V.px, s = V.tile * V.dpr;
-  look(V, eye, ui.placing, dt, ui.cover);
+  look(V, G ? { x: eye.x + (G.m.x - eye.x) * G.on, y: eye.y + (G.m.y - eye.y) * G.on } : eye, ui.placing, dt, V.show ? 0 : ui.cover);
   const ox = V.ox = Math.round(V.dpr * (V.w / 2 - V.x * V.tile)), oy = V.oy = Math.round(V.dpr * (V.h / 2 - V.y * V.tile)), base = () => g.setTransform(s, 0, 0, s, ox, oy);
   g.imageSmoothingEnabled = true; g.globalAlpha = 1;
   drawLand(V.land, g, V, t);
@@ -136,6 +134,7 @@ export function drawFrame(V, w, me, ui, t, dt) {
   drawRoads(g, w, x0, y0, x1, y1);
   for (const m of w.markets) if (seen(m, 7)) lay(g, paving(m, SQUARE, px), m.x, m.y);
   g.lineCap = 'round'; for (const e of V.edges) { const v = CALM ? 0.5 : 0.5 + Math.sin(t * 1.3) * 0.2; for (const [c, l, a] of [[WARD, 0.34, 0.13], [WARD, 0.12, 0.22], ['#e4fff8', 0.035, 0.6]]) { g.globalAlpha = a * (0.6 + v * 0.7); g.strokeStyle = c; g.lineWidth = l; g.stroke(e.path); } g.globalAlpha = 1; }
+  ripple(g, V, t);
 
   // Whatever stands on the land: `p` is a kept picture, `f` draws the rest, `cast` a shadow.
   const all = [], lamps = [], add = (o) => all.push(o), folk = [];
@@ -215,7 +214,9 @@ export function drawFrame(V, w, me, ui, t, dt) {
     const n = Math.floor(t / 50), a = (t % 50) / 13, q = hash(n + 11);   // now and then a few birds cross over
     if (a < 1 && S.night < 0.5) for (let j = 0; j < 5; j++) { const u = V.x - hw - 2 + a * (hw * 2 + 5) - Math.abs(j - 2) * 0.55, v = V.y - hh * 0.6 + (q % 100) / 100 * hh + (j - 2) * 0.5 - a * 1.5, f = Math.sin(t * 9 + j) * 0.1; for (const [dy, tone, z] of [[1.6, '#15102b33', 0.8], [0, '#221a26', 1]]) { line(g, tone, 0.045 * z, u - 0.2 * z, v + dy - 0.07 - f, u - 0.05, v + dy, u, v + dy + 0.02, u + 0.05, v + dy, u + 0.2 * z, v + dy - 0.07 - f); } }
   }
+  if (V.wave) for (const o of V.wave.grows) lamps.push([o.m.x, o.m.y, o.to * 1.3, clamp((t - V.wave.t) * 0.8)]);
   daylight(V, S, w, t, lamps, [x0, y0, x1, y1], s, ox, oy);
+  base(); blaze(g, V, t, glowOf());
 
   base();
   if (ui.placing) {
@@ -223,7 +224,7 @@ export function drawFrame(V, w, me, ui, t, dt) {
     g.globalAlpha = 0.7; lay(g, pile ? heap(treasure(me, pile), me) : p.k === 'market' ? marketOf({ look: 1 }, px) : houseOf({ id: 0, look: 1 }, px), p.x, p.y + (pile ? 0 : 0.3)); g.globalAlpha = 1;
     g.strokeStyle = why ? '#d63a26' : '#ffe9b8'; g.lineWidth = 0.08; g.strokeRect(p.x - 1, p.y - 1, 2, 2);
   }
-  drawLabels(V, w, me, ui, t, seen, piles);
+  drawLabels(V, w, me, ui, t, seen, piles, dt);
 }
 
 const woods = (w, x, y) => { let n = 0; for (let b = Math.max(0, y - 2); b <= Math.min(SIZE - 1, y + 2); b++) for (let a = Math.max(0, x - 2); a <= Math.min(SIZE - 1, x + 2); a++) { const i = b * SIZE + a; if (w.kind[i] === 1 && w.left[i]) n++; } return n > 3; };
@@ -265,36 +266,25 @@ function look(V, eye, spot, dt, cover) {
   V.x = x; V.y = y;
 }
 
-function drawLabels(V, w, me, ui, t, seen, piles) {
+// What floats above the land: gauges, signs and numbers, and no words.
+function drawLabels(V, w, me, ui, t, seen, piles, dt) {
   const { g } = V, at = (x, y) => [V.w / 2 + (x - V.x) * V.tile, V.h / 2 + (y - V.y) * V.tile];
   g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
   g.textAlign = 'center'; g.lineJoin = 'round';
   const word = (s, x, y, size, c = '#f8ecca', edge = INK) => { g.font = `800 ${size + 1}px 'Alegreya Sans', sans-serif`; g.strokeStyle = edge; g.lineWidth = 3.5; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); };
-  const title = (s, x, y, size, c) => { g.font = `700 ${size}px 'Grenze Gotisch', Georgia, serif`; g.strokeStyle = INK; g.lineWidth = 6; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); };
   const bar = (x, y, f, c) => { g.fillStyle = INK; g.fillRect(x - 19, y - 3, 38, 6); g.fillStyle = c; g.fillRect(x - 18, y - 2, 36 * Math.max(0, Math.min(1, f)), 4); };
-  for (const m of w.markets) if (seen(m, 4)) { const [x, y] = at(m.x, m.y - 2.55); title(m.name, x, y, 31, m.reach === 0 ? '#b9b2a6' : '#ffdf8f'); }
-  for (const c of w.camps) if (seen(c, 4)) { const [x, y] = at(c.x, c.y - 3.1); title(c.name, x, y, 26, '#c8f08a'); }
-  // What each building is, once you are near enough to use it, and what each treasure is worth.
-  for (const m of w.markets) if (Math.hypot(m.x - me.x, m.y - me.y) < 8) for (const [k, o] of Object.entries(SQUARE)) {
-    if (k === 'market') continue;
-    const [x, y] = at(m.x + o.x, m.y + o.y + 0.52);
-    word(o.name, x, y, 13);
-  }
-  for (const { s, p, value } of piles) if (s === me || (value >= 1 && Math.hypot(p.x - me.x, p.y - me.y) < 7)) {
-    const [x, y] = at(p.x, p.y + 0.52);
-    word(ui.num(value), x, y + (s === me ? 4 : 1), s === me ? 16 : 13, '#ffd97a');
-    if (s !== me) word(s.name, x, y + 14, 12);
-  }
+  const sign = (id, x, y, z) => { const c = stamp(id, 64); if (c) g.drawImage(c, x - z / 2, y - z / 2, z, z); };
+  // What each building is for, once you are near enough to use it.
+  if (!V.show) for (const m of w.markets) if (Math.hypot(m.x - me.x, m.y - me.y) < 8) for (const [k, o] of Object.entries(SQUARE)) if (k !== 'market') sign(o.sign, ...at(m.x + o.x, m.y + o.y + 0.34), 26);
+  for (const { s, p, value } of piles) if (s === me || (value >= 1 && Math.hypot(p.x - me.x, p.y - me.y) < 7)) { const [x, y] = at(p.x, p.y + 0.52); word(ui.num(value), x, y + (s === me ? 4 : 1), s === me ? 16 : 13, '#ffd97a'); }
   for (const s of w.settlers) if (seen(s)) {
     const p = V.seen.get(s.id) ?? s, [x, y] = at(p.x, p.y - (s.moving && riding(w, s) ? 1.68 : 1.2) - (s.eq.vanity ? 0.24 : 0));
-    // The level everyone can see, then the name.
-    const lv = String(level(s)), name = s === me ? '' : s.name; g.font = "800 14px 'Alegreya Sans', sans-serif";
-    const a = g.measureText(lv).width, b = name ? g.measureText(name).width + 5 : 0;
-    word(lv, x - b / 2, y - (s === me ? 6 : 0), 13, '#ffd97a'); if (name) word(name, x + (a + 5) / 2, y, 13, ui.pick?.id === s.id ? '#ffd97a' : '#ffffff');
+    word(String(level(s)), x, y - (s === me ? 6 : 0), 13, ui.pick?.id === s.id ? '#ffffff' : '#ffd97a');   // the level everyone can see
     if (s.hp < HP - 1) bar(x, y - (s === me ? 24 : 18), s.hp / HP, '#d6402f');
-    if (s.got && w.t - s.got.t < 0.9 && s === me) word(`+1 ${ui.nameOf(s.got.id)}`, x, y - 14 - (w.t - s.got.t) * 22, 14, '#ffd97a');
+    if (s.got && w.t - s.got.t < 0.9 && s === me) { const up = y - 26 - (w.t - s.got.t) * 26; word('+1', x - 13, up + 5, 15, '#ffd97a'); sign(baseOf(s.got.id), x + 11, up, 26); }
   }
   for (const a of w.animals) if (!a.dead && a.hp < ANIMALS[a.k].hp && seen(a)) { const [x, y] = at(a.x, a.y - (a.k === 'deer' ? 1.95 : a.camp ? 1.35 : 1.25)); bar(x, y, a.hp / ANIMALS[a.k].hp, '#d6402f'); }
+  for (const m of w.markets) if (seen(m, 4)) gauges(g, V, m, ...at(m.x, m.y - 2.95), 13, t, dt);
   const T = me.task;
   if (T && T.t > 0 && !me.moving) {
     const full = T.k === 'gather' ? swingTime(me, NODES[w.kind[T.i]]?.gives ?? 'wood') : T.k === 'skin' ? swingTime(me, 'hide') : T.k === 'craft' ? craftTime(me, T.id) : T.k === 'recycle' ? recycleTime(me, T.id) : T.k === 'build' ? BUILDINGS[T.b].time : T.k === 'open' ? 3 : T.k === 'steal' ? THEFT_TIME : 1;
@@ -324,7 +314,7 @@ function chart(canvas, V, w) {
   const f = g.createRadialGradient(n / 2, n / 2, n * 0.35, n / 2, n / 2, n * 0.74); f.addColorStop(0, 'rgba(74,40,14,0)'); f.addColorStop(1, 'rgba(74,40,14,.55)'); g.fillStyle = f; g.fillRect(0, 0, n, n);
   return c.c;
 }
-export function drawMap(canvas, V, w, me) {
+export function drawMap(canvas, V, w, me, t = 0) {
   const g = canvas.getContext('2d'), n = canvas.width, k = n / SIZE, big = n > 300;
   if (!V.land) return;
   g.imageSmoothingEnabled = true; g.drawImage(chart(canvas, V, w), 0, 0);
@@ -336,6 +326,7 @@ export function drawMap(canvas, V, w, me) {
   const sign = (x, y, z, c, ...shapes) => { for (const [tone, wide] of [[INK, z * 0.36], [c, 0]]) for (const p of shapes) { const q = p.map((v, i) => (i % 2 ? y : x) + v * z); g.beginPath(); for (let i = 0; i < q.length; i += 2) g.lineTo(q[i], q[i + 1]); g.closePath(); if (wide) { g.strokeStyle = tone; g.lineWidth = wide; g.lineJoin = 'round'; g.stroke(); } g.fillStyle = tone; g.fill(); } }, z = big ? n / 38 : n / 26;
   for (const c of w.camps) if (c.seen[me.id]) { const x = c.x * k, y = c.y * k; sign(x, y, z * 0.8, '#efe0b6', [-0.7, -0.4, 0, -0.8, 0.7, -0.4, 0.6, 0.3, 0.32, 0.4, 0.3, 0.75, -0.3, 0.75, -0.32, 0.4, -0.6, 0.3], [-0.62, -0.5, -1.15, -1.1, -0.95, -0.3], [0.62, -0.5, 1.15, -1.1, 0.95, -0.3]); for (const q of [-1, 1]) ell(g, x + q * z * 0.24, y - z * 0.05, z * 0.15, z * 0.17, INK); }   // a horned skull
   for (const m of w.markets) sign(m.x * k, m.y * k, z, m.reach === 0 ? '#8a8078' : '#a3231b', [-0.9, 0.7, -0.9, -0.7, -0.55, -0.7, -0.55, -0.4, -0.2, -0.4, -0.2, -1.0, 0.2, -1.0, 0.2, -0.4, 0.55, -0.4, 0.55, -0.7, 0.9, -0.7, 0.9, 0.7, 0.22, 0.7, 0.22, 0.2, 0, 0, -0.22, 0.2, -0.22, 0.7]);
+  ping(g, V, k, t);
   for (const [c, l] of [[INK, 5], ['#ffdf8f', 2.4]]) { g.strokeStyle = c; g.lineWidth = l * (big ? 1.3 : 1); g.beginPath(); g.arc(me.x * k, me.y * k, Math.max(6, n / 40), 0, 7); g.stroke(); }
   if (me.fell && w.t - me.fell.t < 300) { g.strokeStyle = '#c3281b'; g.lineWidth = Math.max(2.5, n / 110); const x = me.fell.x * k, y = me.fell.y * k, r = Math.max(4, n / 50); g.beginPath(); g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); g.stroke(); }
   if (big) {   // a wind rose where the sea is

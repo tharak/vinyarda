@@ -10,7 +10,6 @@ const R = (x, y, w, h, fill, r = 0) => `<rect x="${x}" y="${y}" width="${w}" hei
 const many = (list, f) => list.map((a) => f(...a)).join('');
 
 const rock = (ore, a = '#8f8b84', b = '#b9b5ac') => P('M3 25 6 14 14 6 24 10 29 25z', a) + P('M3 25 6 14 14 6 13 17 10 25z', b) + (ore ? many([[10, 15], [18, 12], [22, 20], [15, 21]], (x, y) => P(`M${x - 3} ${y} ${x} ${y - 3.4} ${x + 3} ${y} ${x} ${y + 3.4}z`, ore)) : '');
-const bar = ([c, d, l]) => P('M5 24 10 13h13l5 11z', c) + P('M10 13 12 9h11l0 4z', l) + P('M23 13V9l5 15z', d) + L('M12 17h8', l, 1.6);
 const fish = (body, belly, long, marks) => (long
   ? P('M2 17Q8 10 21 13L29 9 27 17 29 24 21 20Q8 23 2 17z', body) + P('M4 18Q10 22 21 20 12 18 4 18z', belly) + many([[10], [14], [18]], (x) => L(`M${x} 13.6v3`, marks, 1.5)) + O(6.5, 16, 1, INK)
   : P('M3 16Q9 7 21 14L29 8 27 16 29 24 21 18Q9 25 3 16z', body) + P('M5 17Q11 23 21 18 12 19 5 17z', belly) + many([[12, 13], [16, 14.4], [14, 16.5]], (x, y) => O(x, y, 0.9, marks)) + O(7, 15, 1.1, INK));
@@ -36,8 +35,6 @@ const DRAWN = {
   pike: () => fish('#4f7d58', '#d5e0b8', true, '#2f5439'),
   plank: () => R(3, 7, 26, 8, '#cf9d66', 1) + R(3, 17, 26, 8, WOOD, 1) + L('M7 11h12M12 21h12', '#8d5f36', 1.3) + many([[5.6, 9], [26.4, 13], [5.6, 19], [26.4, 23]], (x, y) => O(x, y, 0.9, DARK)),
   block: () => P('M4 13 11 7h17l-6 6z', '#eeeae0') + R(4, 13, 18, 13, '#d3cdbf') + P('M22 13 28 7v12l-6 7z', '#aba597') + L('M7 17h6M13 22h6', '#bdb7a8', 1.4),
-  copper_bar: () => bar(COPPER),
-  iron_bar: () => bar(IRON),
   leather: () => R(4, 9, 22, 15, '#a9713f', 2) + `<path d="M6.5 11.5h17v10h-17z" fill="none" stroke="#e3b27e" stroke-width="1.3" stroke-dasharray="2.4 1.8"/>` + O(26, 16.5, 3.4, '#8a5a30', 7.5) + O(26, 16.5, 1.5, '#c98d55', 4),
   line: () => R(8, 5, 16, 4, WOOD, 1.5) + R(8, 23, 16, 4, WOOD, 1.5) + R(10, 9, 12, 14, '#eef3f2') + L('M10 12h12M10 15h12M10 18h12M10 21h12', '#9db3b5', 1.2) + L('M22 19q6 1 5 8', '#9db3b5', 1.4),
   bait: () => L('M10 15Q8 6 14 8t7-4', '#e07f76', 3.6) + O(16, 17, 10, '#5f4527', 3) + P('M6 17v8q0 3 10 3t10-3v-8q0 3-10 3T6 17z', '#8d97a3') + L('M9 23.6q7 1.8 14 0', '#c3cad1', 1.4),
@@ -62,7 +59,7 @@ const DRAWN = {
   antlered_hood: () => L('M10 13Q4 9 5 2M6 8 2 6M22 13q6-4 5-11M26 8l4-2', '#e2d3b4', 2.4) + P('M6 28Q4 10 16 9q12 1 10 19z', '#7d5229') + P('M10 28q-1-12 6-13 7 1 6 13z', '#3a2a20') + L('M8 24q0-10 8-12 8 2 8 12', '#c98d55', 1.4),
 };
 // Signs for places and for the buttons on the map.
-const GOLD = '#d9a83c', SHINE = '#ffe08a';
+const GOLD = '#d9a83c', SHINE = '#ffe08a', RED = '#c93a29';
 const SIGNS = {
   coins: () => O(20, 23, 9, '#a06c1c', 4.6) + O(20, 20.5, 9, GOLD, 4.6) + O(12, 16, 9, '#a06c1c', 4.6) + O(12, 13.5, 9, GOLD, 4.6) + O(12, 13, 5.6, SHINE, 2.6) + L('M13.5 21q3 3 6 3', SHINE, 1.4),
   scroll: () => P('M8 5h17q-3 3-2 7l2 15H11Q9 13 8 5z', '#ead7a4') + O(8, 7, 3, '#c9ac6c') + O(25, 26, 3, '#c9ac6c') + L('M13 11h7M13.6 15h7M14.2 19h5', '#7a5a35', 1.6) + O(19, 24, 3, '#a92a1f'),
@@ -75,8 +72,54 @@ const SIGNS = {
   helm: () => P('M16 2q4 2 3 6-3-2-6 0-1-4 3-6z', '#c3281b') + P('M6 27V15Q6 6 16 6t10 9v12l-6 2V19h-8v10z', IRON[1]) + P('M6 27V15Q6 6 16 6v4Q10 12 10 19v9z', IRON[2]) + R(6, 14.6, 20, 3, GOLD) + R(14.6, 7, 2.8, 14, GOLD),
   hand: () => P('M9 29q-2-5-5-9-1-3 2-3l4 3V7q0-2 2-2t2 2V4.6q0-2 2-2t2 2V7q0-2 2-2t2 2v3q0-2 2-2t2 2v11q0 5-3 8z', '#e0b48a') + L('M14 8v7M18 8v7M22 10v5', '#a97750', 1.2),
   fast: () => P('M4 6l11 10L4 26z', GOLD) + P('M16 6l11 10-11 10z', GOLD) + P('M4 6l11 10H4zM16 6l11 10H16z', SHINE),
+  // for what a word would say
+  arrow: () => P('M4 12.5h13V7l12 9-12 9v-5.5H4z', GOLD) + P('M4 12.5h13V7l12 9H4z', SHINE),
+  ban: () => L('M16 5.5a10.5 10.5 0 1 0 .1 0zM8.8 8.8l14.4 14.4', RED, 4),
+  check: () => L('M5 17l7.5 7.5L27 8', '#7fd06a', 5),
+  cross: () => L('M8 8l16 16M24 8 8 24', '#e0503c', 5),
+  up: () => P('M16 3l12 13h-6.5v12h-11V16H4z', '#2f9c90') + P('M16 3 4 16h6.5v12H16z', '#7fe0cf'),
+  into: () => R(4, 19, 24, 10, '#8a5a34', 1.5) + R(4, 19, 24, 3, GOLD) + P('M12.6 2h6.8v8h5L16 18.6 7.6 10h5z', '#7fe0cf'),
+  out: () => R(4, 19, 24, 10, '#8a5a34', 1.5) + R(4, 19, 24, 3, GOLD) + P('M12.6 17.6h6.8v-7h5L16 2 7.6 10.6h5z', '#ffb27a'),
+  heart: () => P('M16 28Q3 19 4 11q2-7 8-5 3 1 4 4 1-3 4-4 6-2 8 5 1 8-12 17z', RED) + O(10.5, 11, 2.6, '#ff9a86', 2),
+  swords: () => [1, -1].map((k) => `<g transform="translate(16 0) scale(${k} 1)">${P('M-13 2l6 1.6L8 19.4 5 22.4-11.4 8z', IRON[k > 0 ? 0 : 2]) + L('M2.6 24.6l8-8', GOLD, 3) + L('M7 21l5.4 6', DARK, 3.4)}</g>`).join(''),
+  shield: () => P('M16 2l12 4q1 16-12 24Q3 22 4 6z', '#1d7a6f') + P('M16 2 4 6q-1 16 12 24z', '#46b3a4') + L('M16 8v14M10 13h12', SHINE, 2.6),
+  boot: () => P('M9 3h10v13l8 4q3 2 2 7H8q-1-6 1-10z', '#8a5a34') + P('M9 3h5v14l-3 8H8q-1-6 1-8z', '#b98350') + R(8, 25, 21, 3, DARK, 1) + R(8, 3, 12, 3, TAN, 1),
+  house: () => R(6, 14, 20, 14, '#e2c793') + P('M2 16 16 4l14 12-2 2H4z', RED) + P('M2 16 16 4v5L5 18z', '#e0685a') + P('M13 28v-7q0-3 3-3t3 3v7z', '#5a3a24') + R(21, 19, 3, 4, '#8fc7d6'),
+  ruin: () => P('M4 28V13l4-3 2 5 3-2v5l5-4 2 5 4-8 4 4v13z', '#8a8078') + P('M4 28V13l4-3 2 5v13z', '#aaa198') + P('M13 28v-4q0-3 3-3t3 3v4z', '#3a2a20') + L('M25 11q1-5-2-7M25 8q2-1 3-4', '#5a7d3c', 1.8),
+  clock: () => O(16, 16, 13, GOLD) + O(16, 16, 10.4, '#f3e4b8') + L('M16 9v7l5 3', INK, 2.4),
+  person: () => P('M4 29q0-12 12-12t12 12z', '#4d8f86') + P('M4 29q0-12 12-12v12z', '#6fb0a5') + O(16, 10, 6.6, '#e0b48a') + P('M9.4 9.4Q9 2 16 2t6.6 7.4Q19 5.6 9.4 9.4z', '#6b4326'),
+  people: () => P('M15 27q0-10 8-10t8 10z', '#a97750') + O(23, 11, 4.8, '#c99a6e') + P('M1 29q0-12 10-12t10 12z', '#4d8f86') + O(11, 11, 6, '#e0b48a') + P('M5 10.4Q5 4 11 4t6 6.4Q14 7 5 10.4z', '#6b4326'),
+  recycle: () => L('M6.6 13A10 10 0 0 1 23 8.6M25.4 19A10 10 0 0 1 9 23.4', '#46b3a4', 3.6) + P('M19 13.4 28 12 24.6 3.6zM13 18.6 4 20l3.4 8.4z', '#7fe0cf'),
+  again: () => L('M24.6 11A10.4 10.4 0 1 0 26.4 18', GOLD, 4) + P('M17.6 12.6 28.6 13 27 2.6z', SHINE),
+  road: () => P('M12 29q-7-6 2-12t3-14h8q4 9-4 15t2 11z', '#7a5a38') + many([[14, 26, 3.2], [20, 24.5, 2.8], [13.5, 20.5, 2.8], [19, 18.4, 2.8], [17, 14, 2.6], [22, 12.4, 2.4], [20.4, 7.6, 2.4], [22.6, 4.6, 1.8]], (x, y, r) => O(x, y, r, '#b9b5ac', r * 0.75)),
+  sun: () => L('M16 2v4M16 26v4M2 16h4M26 16h4M6 6l3 3M23 23l3 3M26 6l-3 3M9 23l-3 3', GOLD, 2.6) + O(16, 16, 7.6, GOLD) + O(14.6, 14.4, 4.8, SHINE),
+  moon: () => P('M20 3Q8 5 8 16t13 12Q9 32 4 21 1 7 13 3q4-1 7 0z', '#c6d4ee') + P('M13 3Q1 7 4 21q-1-11 9-18z', '#ffffff') + O(23, 10, 1.6, SHINE) + O(26, 18, 1.1, SHINE),
+  tag: () => P('M4 5l12-1 13 14-11 11L4 16z', '#ead7a4') + P('M4 5l12-1L4 16z', '#fff3cc') + O(9.4, 9.6, 2.2, INK) + O(17, 17.4, 4.6, GOLD) + O(16.6, 17, 2.4, SHINE),
+  basket: () => L('M7 14Q8 3 16 3t9 11', DARK, 2.6) + P('M3 13h26l-4 15H7z', WOOD) + L('M5 18h22M6 23h20M12 14l1.6 13M20 14l-1.6 13', DARK, 1.6) + R(2, 12, 28, 3.6, TAN, 1.6),
+  book: () => P('M3 7q7-3 13 1 6-4 13-1v19q-7-2-13 1-6-3-13-1z', '#8f1d15') + P('M5 7q6-2 10.6 1.4V25Q11 22.6 5 24zM27 7q-6-2-10.6 1.4V25Q21 22.6 27 24z', '#f3e4b8') + L('M7.4 12h5M7.4 16h5M19.6 12h5M19.6 16h5', '#7a5a35', 1.4),
+  quill: () => P('M5 14h17v15H5z', '#ead7a4') + L('M8.4 19h7M8.4 23h10', '#7a5a35', 1.6) + P('M29 2Q16 5 14 19q9-1 13-10z', IRON[2]) + L('M29 2Q19 8 12.6 23', IRON[1], 1.6),
+  star: () => P('M16 2l4.4 9.4L30 13l-7 7 1.6 10L16 25l-8.6 5L9 20l-7-7 9.6-1.6z', GOLD) + P('M16 2l4.4 9.4L16 16 11.6 11.4zM16 16 2 13l7 7z', SHINE),
+  pin: () => O(16, 28, 7, '#0005', 2.4) + P('M16 28Q5 16 6 11 7 3 16 3t10 8q1 5-10 17z', RED) + P('M16 28Q5 16 6 11 7 3 16 3z', '#e0685a') + O(16, 11.6, 4, '#ffeec2'),
+  ring: () => O(16, 17, 14, '#17655f', 10.6) + O(16, 17, 11.4, '#46b3a4', 8.4) + O(16, 17, 8.6, '#7ea34e', 6) + R(14, 10, 4, 9, '#c9c5c4') + P('M12 11 16 5l4 6z', RED),
+  anvil: () => P('M1 15h21q6 0 7 3-6 1-9 5h-3v2l5 5H8l5-5v-2Q5 22 1 15z', IRON[1]) + P('M1 15h21q6 0 7 3H4z', IRON[2]) + L('M14 9 27 4', DARK, 3) + P('M7 5l7-3 4 8-7 3z', GOLD) + P('M7 5l7-3 1.4 3-7 3z', SHINE),
+  dice: () => R(5, 5, 22, 22, '#f3e4b8', 4) + many([[10.6, 10.6], [21.4, 10.6], [16, 16], [10.6, 21.4], [21.4, 21.4]], (x, y) => O(x, y, 2.3, '#8f1d15')),
+  ask: () => O(16, 16, 13.4, '#1d7a6f') + L('M11.4 12.4q0-5 4.8-5t4.6 4.4q0 3-4.6 5v2.4', '#fff3cc', 3.2) + O(16.1, 24, 2, '#fff3cc'),
+  eye: () => P('M2 16Q9 6 16 6t14 10q-7 10-14 10T2 16z', '#fff3cc') + O(16, 16, 6.4, '#1d7a6f') + O(16, 16, 3, INK) + O(14.2, 14, 1.4, '#ffffff'),
+  water: () => many([[9, '#8fd0e0'], [16, '#4d9dbb'], [23, '#2f7596']], (y, c) => L(`M3 ${y}q3.2-4 6.5 0t6.5 0 6.5 0 6.5 0`, c, 3.6)),
+  tree: () => R(14, 20, 4, 10, DARK) + O(16, 12, 11, '#3d6b35', 10) + O(12.6, 9.4, 6.4, '#6d9a4a', 5.6) + O(20, 15, 5, '#2c5636', 4.4),
+  goods: () => P('M3 6q5 2 9-1 4 3 9 1-1 6 1 10-5 0-6 5-3-2-6 0-1-5-7-5 2-5 0-10z', HIDE) + P('M11 28l2-9 6-5 8 3 4 7-2 4z', '#6e6a70') + P('M13 19l6-5 8 3-7 4z', '#94909a') + P('M16 23l3-2 2 3-3 2z', COPPER[1]) + P('M23 21l3-1 2 3-3 1z', COPPER[2]),
+  wolf: () => P('M4 3l8 6h8l8-6-1 13-6 9-5 4-5-4-6-9z', '#7f8a96') + P('M4 3l8 6h4v20l-5-4-6-9z', '#a3aeb9') + P('M11 17l5 3 5-3-2 8-3 3-3-3z', '#e6ebf0') + P('M8.4 13.6l5 1.6-3.4 1.6zM23.6 13.6l-5 1.6 3.4 1.6z', SHINE) + O(16, 25, 2, INK, 1.6),
+  boar: () => P('M5 5l7 4h8l7-4-1 11-4 10H10L6 16z', '#7a5138') + P('M5 5l7 4h4v17h-6L6 16z', '#97694a') + O(16, 23, 5.6, '#d29a86', 4.4) + O(14, 23, 1.2, INK) + O(18, 23, 1.2, INK) + L('M8.6 24q-1.6-3 0-6M23.4 24q1.6-3 0-6', '#fff3cc', 2.4) + O(11.6, 14.6, 1.4, INK) + O(20.4, 14.6, 1.4, INK),
+  deer: () => L('M11 11Q4 9 5 2M7 7 2 5M21 11q7-2 6-9M25 7l5-2', '#e2d3b4', 2.4) + P('M7 12l5-1h8l5 1-4 4-2 11q-3 4-6 0l-2-11z', '#a9743f') + P('M7 12l5-1h4v18q-2 0-3-2l-2-11z', '#c6935c') + O(12.6, 17, 1.3, INK) + O(19.4, 17, 1.3, INK) + O(16, 26.6, 2.4, INK, 1.8),
+  horse: () => P('M8 30Q7 17 14 9l1-6 4 4q8 4 10 13l-4 4q-4-1-6-4 0 5 3 10z', '#9b5f35') + P('M8 30Q5 15 15 3l1 5Q9 17 12 30z', '#4a2c1a') + O(20.6, 12.4, 1.4, INK),
+  courser: () => P('M8 30Q7 17 14 9l1-6 4 4q8 4 10 13l-4 4q-4-1-6-4 0 5 3 10z', '#eee7dc') + P('M8 30Q5 15 15 3l1 5Q9 17 12 30z', GOLD) + O(20.6, 12.4, 1.4, INK),
+  goblin: () => gob('M10.4 15.6l4 1.6M21.6 15.6l-4 1.6', L('M12 23q4 2 8 0', INK, 1.8)),
+  goblin_mad: () => gob('M9.6 12.6l5 2.6M22.4 12.6l-5 2.6', P('M10.6 21h10.8l-2 4.4h-6.8z', '#5b1410') + P('M12 21l1.4 3 1.4-3zM17.2 21l1.4 3 1.4-3z', '#fff3cc')),
+  goblin_afraid: () => gob('M10 12.6l3.4-2M22 12.6l-3.4-2', O(16, 23.4, 2.6, '#5b1410', 2.2) + P('M26 5q4 5 0 7-4-2 0-7z', '#8fd0e0')),
+  goblin_glad: () => gob('M10 13.4q1.6-2 3.4 0M18.6 13.4q1.8-2 3.4 0', L('M11 21q5 5 10 0', INK, 2)),
 };
-export const drawn = (id) => id in DRAWN;
+function gob(brow, mouth) { return P('M7 12-0 7l5 11zM25 12l7-5-5 11z', '#5f8a3a') + O(16, 17, 10.6, '#7fae4b', 11) + O(13, 12.6, 5, '#9ccb64', 4) + O(12.4, 16.8, 1.9, '#fff3cc') + O(19.6, 16.8, 1.9, '#fff3cc') + O(12.6, 16.9, 1, INK) + O(19.4, 16.9, 1, INK) + P('M16 17l2 3.6h-4z', '#5f8a3a') + L(brow, '#2f4a1c', 2) + mouth; }
+export const drawn = (id) => id in DRAWN || id in SIGNS;
 
 const kept = {};
 // Every icon is drawn twice: first dark and a little wider, which gives it an outline.
@@ -86,3 +129,15 @@ export function icon(id, size = 32, cls = 'item') {
   return `<svg class="${cls}" viewBox="-0.5 -0.5 33 33" width="${size}" height="${size}" aria-hidden="true">${inner}</svg>`;
 }
 export const sign = (id, size = 32) => icon(id, size, 'sign');   // without a slot around it
+// The same picture for a canvas: null until the browser has read it.
+const stamps = new Map();
+export function stamp(id, px) {
+  const key = `${id} ${px}`;
+  if (!stamps.has(key)) {
+    stamps.set(key, null);
+    const o = new Image();
+    o.onload = () => { const c = document.createElement('canvas'); c.width = c.height = px; c.getContext('2d').drawImage(o, 0, 0, px, px); stamps.set(key, c); };
+    o.src = `data:image/svg+xml,${encodeURIComponent(icon(id, px).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '))}`;
+  }
+  return stamps.get(key);
+}

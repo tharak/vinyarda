@@ -1,57 +1,74 @@
 // The pages that open over the map. Each is a function from the world to HTML; buttons carry the
-// command they send in data-do and data-args.
+// command they send in data-do and data-args. They speak in pictures and numbers. Only the thing you
+// tapped says its name; everything else keeps its words in aria-label, and main.js shows them to
+// whoever holds a finger or the mouse on it.
 import * as D from '../sim/data.js';
-import { dist, marketOf, ruined } from '../sim/world.js';
+import { dist, goalOf, marketOf, ruined } from '../sim/world.js';
 import { bond, fearOf, greedOf } from '../sim/goblins.js';
 import * as S from '../sim/sim.js';
 import { craftPage } from './tree.js';
-import { icon } from './icons.js';
+import { icon, sign } from './icons.js';
+import { CRAFT_SIGN, row as says, spoken } from './say.js';
+import { SUPPLY_SIGN } from './wave.js';
 
 const { ITEMS, RECIPES, SUPPLIES, BUILDINGS, PROFESSIONS, SLOTS } = D;
-// Pages that hold a lot have tabs, and show one part at a time.
+// Pages that hold a lot have tabs, and show one part at a time. Each is a name and a sign.
 const TABS = {
-  me: { gear: 'Gear', bag: 'Bag', skills: 'Skills', today: 'Today' },
-  market: { sell: 'Sell', buy: 'Buy', stables: 'Stables' },
-  pile: { goods: 'Goods', chest: 'Chest', log: 'Log' },
-  quests: { wanted: 'Wanted', today: 'Today', post: 'Post' },
-  world: { map: 'Map', places: 'Places', coins: 'Coins' },
+  me: { gear: ['Gear', 'helm'], bag: ['Bag', 'sack'], skills: ['Skills', 'star'], today: ['Today', 'sun'] },
+  market: { sell: ['Sell', 'coins'], buy: ['Buy', 'basket'], stables: ['Stables', 'horse'] },
+  pile: { goods: ['Goods', 'sack'], chest: ['Chest', 'chest'], log: ['Log', 'book'] },
+  quests: { wanted: ['Wanted', 'scroll'], today: ['Today', 'sun'], post: ['Post', 'quill'] },
+  world: { map: ['Map', 'map'], places: ['Places', 'castle'], coins: ['Coins', 'coins'] },
 };
 export const tabsOf = (me, ui) => (ui.tab === 'pile' && ui.look !== me.id ? null : TABS[ui.tab] ?? null);
 export function subOf(me, ui) { const t = tabsOf(me, ui); return t && (t[ui.sub?.[ui.tab]] ? ui.sub[ui.tab] : Object.keys(t)[0]); }
-export const title = (w, me, ui) => ({ me: 'You', world: 'The world', craft: 'Craft', menu: 'Menu', market: `${S.marketNear(w, me)?.name} market`, pile: ui.look === me.id ? 'Your treasure' : `${S.settler(w, ui.look)?.name}’s treasure` })[ui.tab] ?? D.SQUARE[ui.tab].name;
+// What a page is called, the sign that stands for it, and whether its name is worth showing.
+export function title(w, me, ui) {
+  const m = S.marketNear(w, me), at = marketOf(w, me.x, me.y) ?? S.marketNear(w, me, 999), other = ui.tab === 'pile' && ui.look !== me.id && S.settler(w, ui.look);
+  return { me: { text: 'You' }, world: { text: 'The world' }, craft: ITEMS[ui.item] ? { text: ITEMS[ui.item].name, sign: 'anvil', named: true, about: `${use(ui.item)}${fact('coins', num(ITEMS[ui.item].value), 'Worth')}` } : { text: 'Craft', sign: 'anvil' }, menu: { text: 'Menu', sign: 'ask' }, market: { text: `${m?.name} market` }, city: { text: at?.name, sign: ruined(at) ? 'ruin' : 'castle', named: true }, pile: other ? { text: other.name, sign: 'chest', named: true } : { text: 'Your treasure' } }[ui.tab] ?? { text: D.SQUARE[ui.tab].name, sign: D.SQUARE[ui.tab].sign };
+}
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const num = (n) => (n >= 10000 ? `${+(n / 1000).toFixed(n >= 100000 ? 0 : 1)}k` : (Math.round(n * 10) / 10).toLocaleString('en', { maximumFractionDigits: n < 100 ? 1 : 0 }));
 const coin = (n) => `<b class="coin">${num(n)}</b>`;
-const btn = (label, name, args = {}, cls = '', off = false) => `<button class="${cls}" data-do="${name}" data-args="${esc(JSON.stringify(args))}"${off ? ' disabled' : ''}>${label}</button>`;
-// A bar with its words inside: what it is on the left, how far along on the right.
-const bar = (f, text, end = '', cls = '') => `<span class="bar ${cls}"><i style="width:${Math.round(Math.max(0, Math.min(1, f)) * 100)}%"></i><span>${text}</span>${end === '' ? '' : `<b>${end}</b>`}</span>`;
+const art = (id, size = 22) => (ITEMS[id] ? icon(id, size, 'sign') : sign(id, size));
+// A picture with a number, and what it means for whoever asks.
+const fact = (id, n, label, cls = '') => `<span class="fact ${cls}" role="img" aria-label="${esc(label)}">${art(id)}${n === '' ? '' : `<b>${n}</b>`}</span>`;
+const btn = (face, label, name, args = {}, cls = '', off = false) => `<button class="${cls}" data-do="${name}" data-args="${esc(JSON.stringify(args))}" aria-label="${esc(label)}"${off ? ' disabled' : ''}>${face}</button>`;
+// A button with a picture on it, and a number if one matters.
+const does = (id, n, ...rest) => btn(`${art(id, 24)}${n === '' ? '' : `<span>${n}</span>`}`, ...rest);
+// A bar with what it is about inside, and how far along it is.
+const bar = (f, face, end = '', cls = '', label = '') => `<span class="bar ${cls}"${label ? ` role="img" aria-label="${esc(label)}"` : ''}><i style="width:${Math.round(Math.max(0, Math.min(1, f)) * 100)}%"></i><span>${face}</span>${end === '' ? '' : `<b>${end}</b>`}</span>`;
+// A number with less and more on either side of it.
+const field = (id, n, min, max, by, label, what) => `<span class="field" role="group" aria-label="${esc(label)}">${art(what, 24)}<button data-step="${-by}" data-for="${id}" aria-label="Less">−</button><input id="${id}" type="number" inputmode="decimal" min="${min}" max="${max}" step="any" value="${n}" aria-label="${esc(label)}"><button data-step="${by}" data-for="${id}" aria-label="More">+</button></span>`;
+const half = (v) => Math.max(0.1, Math.round(v * 5) / 10);
 const tiles = (n) => `${Math.round(n)} ${Math.round(n) === 1 ? 'tile' : 'tiles'}`;
-const people = (n) => (n ? `home to ${n}` : 'nobody lives here');
 const low = (id) => ITEMS[id].name.toLowerCase();
-// The plain name of a thing, and in red whose it is if it was stolen.
-const name = (id) => `<b>${ITEMS[D.baseOf(id)].name}</b>`;
-const pic = (id) => icon(D.baseOf(id), 36);
+const pic = (id, size = 36) => `<span class="pic" role="img" aria-label="${esc(ITEMS[D.baseOf(id)].name)}">${icon(D.baseOf(id), size)}</span>`;
+const nothing = (id, label) => `<p class="nothing" role="img" aria-label="${esc(label)}">${art(id, 44)}</p>`;
+const rule = (id, label) => `<h2 aria-label="${esc(label)}">${art(id, 24)}</h2>`;
 // Things side by side, each with how many there are. `under` is a word beneath it, such as a price.
 const tilesOf = (w, me, list, sel, under = null) => `<div class="slots">${list.map(([id, n]) => `<button class="cell${ITEMS[id].from === me.id ? ' mine' : S.isHot(id) ? ' gone' : ''}" data-sel="${id}" aria-pressed="${sel === id}" aria-label="${esc(ITEMS[D.baseOf(id)].name)}${n ? `, ${n}` : ''}${ITEMS[id].from === me.id ? ', yours' : S.isHot(id) ? ', stolen' : ''}${under ? `, ${under(id)} coins` : ''}">${icon(D.baseOf(id), 38)}${n ? `<i>${n > 999 ? '999+' : n}</i>` : ''}${under ? `<span>${under(id)}</span>` : ''}</button>`).join('')}</div>`;
 const byWorth = (bag) => Object.entries(bag).sort((a, b) => ITEMS[b[0]].value * b[1] - ITEMS[a[0]].value * a[1]);
 const byName = (ids) => ids.sort((a, b) => ITEMS[a].name.localeCompare(ITEMS[b].name));
-const picked = (id, line, w, me) => `<div class="head">${pic(id)}<div><h3>${ITEMS[D.baseOf(id)].name}</h3><p class="dim">${line}</p></div></div>${hot(w, me, id) ? `<p>${hot(w, me, id)}</p>` : ''}`;
-// What wearing it does, in a few words.
-const does = (id) => { const { slot, power: n } = ITEMS[id]; return { weapon: `${n} a blow`, armor: `Takes ${Math.round(n * 100)}% off blows`, bag: `Carry ${n} more`, rod: n > 1 ? `Fishes ${n}× as fast` : 'Lets you fish', vanity: 'Looks good' }[slot] ?? `Works ${n}× as fast`; };
+const hot = (w, me, id) => { if (!S.isHot(id)) return ''; const mine = ITEMS[id].from === me.id, who = S.settler(w, ITEMS[id].from)?.name ?? 'someone'; return fact('hand', mine ? '' : esc(who), mine ? 'Yours, stolen from you' : `Stolen from ${who}`, 'hot'); };
+// What wearing or using it does.
+const use = (id) => { const { slot, power: n, heal } = ITEMS[D.baseOf(id)], word = { weapon: ['swords', n, `${n} a blow`], armor: ['shield', `${Math.round(n * 100)}%`, `Takes ${Math.round(n * 100)}% off blows`], bag: ['sack', `+${n}`, `Carry ${n} more`], vanity: ['star', '', 'Looks good'] }[slot] ?? (slot ? ['fast', `${n}×`, `Works ${n}× as fast`] : heal ? ['heart', `+${heal}`, `Heals ${heal}`] : null); return word ? fact(...word) : ''; };
+const picked = (id, facts, w, me) => `<div class="head">${pic(id)}<div><h3>${ITEMS[D.baseOf(id)].name}</h3><p class="facts">${facts}${use(id)}${hot(w, me, id)}</p></div></div>`;
 const GHOST = { axe: 'copper_axe', pick: 'copper_pick', knife: 'copper_knife', rod: 'rod', weapon: 'copper_sword', armor: 'leather_armor', bag: 'bag', vanity: 'copper_crown' };
-const CRUDE = { axe: 'A crude axe', pick: 'A crude pickaxe', knife: 'A crude knife', weapon: 'A crude club, 6 a blow' };
-const hot = (w, me, id) => (S.isHot(id) ? ` <span class="hot">${ITEMS[id].from === me.id ? 'yours, stolen' : `stolen from ${esc(S.settler(w, ITEMS[id].from)?.name ?? 'someone')}`}</span>` : '');
-const clock = (s) => (s > 90 ? `${Math.round(s / 60)} min` : `${Math.max(0, Math.round(s))} s`);
-const parts = (o, have) => Object.entries(o).map(([id, n]) => `<span class="${have(id) >= n ? 'ok' : 'short'}">${n} ${low(id)}<small> (${have(id)})</small></span>`).join('');
+const clock = (s) => (s > 90 ? `${Math.round(s / 60)}m` : `${Math.max(0, Math.round(s))}s`);
+const need = (id, n, have) => `<span class="need ${have >= n ? 'ok' : 'short'}" role="img" aria-label="${esc(`${ITEMS[id].name}: ${have} of ${n}`)}">${icon(id, 34)}<b>${num(Math.min(have, n))}/${n}</b></span>`;
+const walk = (o, x, y, me) => does('boot', Math.round(dist(o, me)), `Walk there, ${tiles(dist(o, me))}`, 'go', { x, y });
 
+// The first things to do, in pictures: what for, and how far along you are.
 const STEPS = [
-  ['Gather 10 wood', 'Walk up to a tree and press the red button, or just tap the tree.', (w, s) => s.skills.woodcutting > 4 || S.count(s.inv, 'wood') >= 10],
-  ['Give something to the city', 'Go to the market, pick an item and give it. The zone grows.', (w, s) => w.markets.some((m) => m.given[s.id])],
-  ['Earn your first coins', 'Sell at the market, or fill a quest from the notice board.', (w, s) => s.coins > 0 || w.buildings.some((b) => b.owner === s.id)],
-  ['Wear a better tool', 'Tap Craft to see what everything is made of. You can also buy one, or ask for it on the notice board.', (w, s) => ['axe', 'pick', 'knife', 'rod'].some((k) => s.eq[k])],
-  ['Build a house', 'Start at the builder’s yard. It needs planks, stone blocks and leather.', (w, s) => w.buildings.some((b) => b.owner === s.id && b.k === 'house')],
+  ['Gather 10 wood. Walk up to a tree and press the red button', (w, s) => `copper_axe arrow wood:${Math.min(10, S.count(s.inv, 'wood'))}/10`, (w, s) => s.skills.woodcutting > 4 || S.count(s.inv, 'wood') >= 10],
+  ['Give something to the city at the market. When all four supplies are full, the zone grows', () => 'wood arrow castle arrow ring', (w, s) => w.markets.some((m) => m.given[s.id])],
+  ['Earn your first coins. Sell at the market, or fill a quest from the notice board', () => 'stone arrow scroll arrow coins', (w, s) => s.coins > 0 || w.buildings.some((b) => b.owner === s.id)],
+  ['Wear a better tool. Make it with the anvil button, or buy it', () => 'anvil arrow copper_axe', (w, s) => ['axe', 'pick', 'knife', 'rod'].some((k) => s.eq[k])],
+  ['Build a house at the builder’s yard, from planks, stone blocks and leather', () => 'plank block leather arrow house', (w, s) => w.buildings.some((b) => b.owner === s.id && b.k === 'house')],
 ];
+export function nextStep(w, me) { const s = STEPS.find(([, , done]) => !done(w, me)); return s ? { text: s[0], html: spoken(s[0], s[1](w, me)) } : null; }
 
 const PAGES = {
   me: {
@@ -60,72 +77,70 @@ const PAGES = {
       const m = S.cityAt(w, me), slot = SLOTS[ui.slot] ? ui.slot : null, at = [...new Set([...Object.keys(me.inv), ...Object.keys((m && me.chests[m.id]) ?? {})])].filter((id) => ITEMS[id].slot);
       const fits = (k) => at.filter((id) => ITEMS[id].slot === k && id !== me.eq[k]).sort((a, b) => ITEMS[b].power - ITEMS[a].power), better = (k) => fits(k).some((id) => ITEMS[id].power > S.power(me, k));
       const cell = (k) => `<button class="cell${me.eq[k] ? '' : ' none'}${S.isHot(me.eq[k]) ? ' gone' : ''}" data-slot="${k}" aria-pressed="${slot === k}" aria-label="${SLOTS[k].name}: ${me.eq[k] ? esc(ITEMS[D.baseOf(me.eq[k])].name) : 'empty'}${better(k) ? ', you have a better one' : ''}">${icon(D.baseOf(me.eq[k]) ?? GHOST[k], 40)}${better(k) ? '<i class="up">▲</i>' : ''}</button>`;
-      const row = (id, worn) => `<li>${pic(id)}<span class="grow">${name(id)}${hot(w, me, id)}<span class="dim">${does(id)}${worn ? ', worn now' : ''}</span></span>${worn ? btn('Take off', 'unequip', { slot: ITEMS[id].slot }) : btn('Wear', 'equip', { id }, ITEMS[id].power > S.power(me, ITEMS[id].slot) ? 'main' : '')}</li>`;
-      const list = slot ? fits(slot) : at.filter((id) => id !== me.eq[ITEMS[id].slot]), can = slot ? Object.keys(RECIPES).filter((id) => ITEMS[id].slot === slot) : [];
+      const row = (id, worn) => `<li${worn ? ' class="worn"' : ''}>${pic(id)}<span class="facts grow">${use(id)}${hot(w, me, id)}</span>${worn ? '' : S.cannotRecycle(w, me, id, m) ? '' : does('recycle', '', `Take apart. Each part comes back ${Math.round(S.salvage(me) * 100)}% of the time`, 'recycle', { id, n: 1 })}${worn ? does('out', '', 'Take off', 'unequip', { slot: ITEMS[id].slot }) : does('helm', ITEMS[id].power > S.power(me, ITEMS[id].slot) ? '▲' : '', 'Wear', 'equip', { id }, ITEMS[id].power > S.power(me, ITEMS[id].slot) ? 'main' : '')}</li>`;
+      const list = slot ? fits(slot) : at.filter((id) => id !== me.eq[ITEMS[id].slot]), can = slot ? Object.keys(RECIPES).filter((id) => ITEMS[id].slot === slot) : [], ride = me.mount && D.MOUNTS[me.mount];
       return `<div class="doll"><div>${['vanity', 'armor', 'weapon', 'bag'].map(cell).join('')}</div><figure><canvas id="doll" width="10" height="10" aria-hidden="true"></canvas></figure><div>${['axe', 'pick', 'knife', 'rod'].map(cell).join('')}</div></div>
-      <ul class="stats"><li><b>${Math.round(me.hp)}</b>Health</li><li><b>${S.power(me, 'weapon')}</b>Hits for</li><li><b>${Math.round(S.power(me, 'armor') * 100)}%</b>Armour</li><li><b>${S.room(me)}</b>Carries</li></ul>
-      ${slot ? `<h2 id="fits">${SLOTS[slot].name}</h2>${me.eq[slot] ? '' : `<p class="note">${CRUDE[slot] ? `${CRUDE[slot]}. It cannot be lost.` : 'Nothing yet.'}</p>`}<ul class="rows">${me.eq[slot] ? row(me.eq[slot], true) : ''}${list.map((id) => row(id)).join('')}</ul>
-      <p class="note">What you can make for it:</p><div class="chips">${can.map((id) => `<button class="chip" data-make="${id}">${icon(id, 24)}${ITEMS[id].name}</button>`).join('')}</div>`
-      : list.length ? `<h2>In your bag${m ? ' and treasure' : ''}</h2><ul class="rows">${list.map((id) => row(id)).join('')}</ul>` : `<p class="note">Tap a slot to see what fits it.${me.mount ? ` You also own a ${D.MOUNTS[me.mount].name.toLowerCase()}.` : ''}</p>`}`;
+      <p class="facts stats">${fact('heart', Math.round(me.hp), 'Health')}${fact('swords', S.power(me, 'weapon'), 'Hits for')}${fact('shield', `${Math.round(S.power(me, 'armor') * 100)}%`, 'Armour')}${fact('sack', S.room(me), 'Carries')}${ride ? fact(me.mount, `${ride.speed}×`, ride.name) : ''}</p>
+      ${slot ? `<ul class="rows" id="fits">${me.eq[slot] ? row(me.eq[slot], true) : ''}${list.map((id) => row(id)).join('')}</ul>
+      <div class="chips made">${art('anvil', 24)}${can.map((id) => `<button class="cell small" data-make="${id}" aria-label="Make: ${esc(ITEMS[id].name)}">${icon(id, 32)}</button>`).join('')}</div>`
+      : list.length ? `<ul class="rows">${list.map((id) => row(id)).join('')}</ul>` : ''}`;
     },
 
     bag(w, me, ui) {
       const items = byWorth(me.inv), it = me.inv[ui.sel] ? ui.sel : null, m = S.cityAt(w, me), far = !marketOf(w, me.x, me.y), can = Object.entries(BUILDINGS.market.in).every(([id, n]) => S.stock(me, null, id) >= n);
       return `${offersFor(w, me)}
-      <div class="room">${bar(S.load(me) / S.room(me), `${S.load(me)} of ${S.room(me)}`)}${items.length && m ? btn('Put in treasure', 'stowAll', { m: m.id }, 'main') : ''}</div>
-      ${items.length ? tilesOf(w, me, items, it) : '<p class="note">Your bag is empty.</p>'}
-      ${it ? `<div class="sheet">${picked(it, `${me.inv[it]} carried, worth ${num(S.priceFor(me, it) * me.inv[it])}${ITEMS[it].slot ? `. ${does(it)}` : ''}`, w, me)}<div class="acts">${ITEMS[it].slot ? btn('Wear', 'equip', { id: it }, 'main') : ''}${ITEMS[it].heal ? btn('Use', 'use', { id: it }, 'main') : ''}${m ? btn('Put in treasure', 'stow', { id: it, n: me.inv[it], m: m.id }) : ''}${S.cannotRecycle(w, me, it) ? '' : btn('Take apart', 'recycle', { id: it, n: 1 })}<button data-make="${D.baseOf(it)}">Uses</button></div></div>` : ''}
-      ${far && can ? '<h2>Found a city</h2><p>You carry all that a new market needs.</p><div class="acts"><button class="main" data-place="market">Choose a spot</button></div>' : ''}
+      <div class="room">${bar(S.load(me) / S.room(me), art('sack', 20), `${S.load(me)}/${S.room(me)}`, '', 'How full your bag is')}${items.length && m ? does('into', '', 'Put it all in your treasure', 'stowAll', { m: m.id }, 'main') : ''}</div>
+      ${items.length ? tilesOf(w, me, items, it) : nothing('sack', 'Your bag is empty')}
+      ${it ? `<div class="sheet">${picked(it, `${fact('sack', me.inv[it], 'Carried')}${fact('coins', num(S.priceFor(me, it) * me.inv[it]), 'Worth')}`, w, me)}<div class="acts">${ITEMS[it].slot ? does('helm', '', 'Wear', 'equip', { id: it }, 'main') : ''}${ITEMS[it].heal ? does('heart', '', 'Use', 'use', { id: it }, 'main') : ''}${m ? does('into', me.inv[it], 'Put in your treasure', 'stow', { id: it, n: me.inv[it], m: m.id }) : ''}${S.cannotRecycle(w, me, it) ? '' : does('recycle', '', 'Take apart', 'recycle', { id: it, n: 1 })}<button data-make="${D.baseOf(it)}" aria-label="What it is good for">${art('anvil', 24)}</button></div></div>` : ''}
+      ${far && can ? `<div class="acts"><button class="main" data-place="market" aria-label="Found a city: choose a spot">${art('castle', 26)}${art('pin', 24)}</button></div>` : ''}
       ${me.paving || S.stock(me, null, 'block') || S.stock(me, null, 'plank') > 1 ? road(w, me) : ''}`;
     },
 
-    skills: (w, me) => `<ul class="crafts">${Object.entries(PROFESSIONS).map(([k, n]) => `<li>${bar(me.skills[k] / 100, n, me.skills[k])}</li>`).join('')}</ul>
-      <p class="note">You learn by doing. Hard work teaches more than easy work.</p>`,
+    skills: (w, me) => `<ul class="crafts">${Object.entries(PROFESSIONS).map(([k, n]) => `<li>${bar(me.skills[k] / 100, art(CRAFT_SIGN[k], 24), me.skills[k], '', `${n}: ${me.skills[k]} of 100. You learn by doing`)}</li>`).join('')}</ul>`,
 
-    today: (w, me) => (me.daily ? todays(w, me) : '<p class="note">The first ones come soon.</p>'),
+    today: (w, me) => (me.daily ? todays(w, me) : nothing('clock', 'The first ones come soon')),
   },
 
-  craft: (w, me, ui) => craftPage(w, me, ui, { btn, esc, num, clock }),
+  craft: (w, me, ui) => craftPage(w, me, ui, { btn, esc, clock }),
 
   market: {
     sell(w, me, ui) {
       const m = S.marketNear(w, me), box = S.chest(me, m), ids = byName([...new Set([...Object.keys(me.inv), ...Object.keys(box)])]), mine = w.listings.filter((l) => l.m === m.id && l.by === me.id);
       const id = ids.includes(ui.sel) ? ui.sel : null, a = S.count(me.inv, id), b = S.count(box, id), v = id && S.priceFor(me, id), n = Math.max(1, Math.min(a + b, ui.qty ?? a + b)), price = ui.price ?? Math.round(v * 20) / 10;
-      return `${ids.length ? `${tilesOf(w, me, ids.map((k) => [k, S.count(me.inv, k) + S.count(box, k)]), id)}${id ? '' : `<p class="note">Tap what you want to sell, or to give to ${m.name}.</p>`}` : '<p class="note">You have nothing here yet, neither in your bag nor in your treasure.</p>'}
-      ${id ? `<div class="sheet">${picked(id, `${a ? `${a} carried` : ''}${a && b ? ', ' : ''}${b ? `${b} in your treasure` : ''}`, w, me)}${v < ITEMS[id].value ? '<p class="hot">Honest hands get only half for stolen goods.</p>' : ''}
-        <div class="acts"><label>How many <input id="qty" type="number" inputmode="numeric" min="1" max="${a + b}" value="${n}"></label>${btn('Give', 'give', { id, n: '#qty' }, 'main')}${btn(`Sell for ${num(v)}`, 'sell', { id, n: '#qty' })}</div>
-        <div class="acts"><label>Or ask for <input id="price" type="number" inputmode="decimal" min="${v}" max="${v * D.MARKUP}" step="0.1" value="${price}"></label>${btn('Put up for sale', 'list', { id, n: '#qty', price: '#price' })}</div><p class="dim">Prices are for one. Settlers may pay ${num(v)} to ${num(v * D.MARKUP)}.</p></div>` : ''}
-      ${mine.length ? `<h2>Your offers</h2><ul class="rows">${mine.map((l) => `<li>${pic(l.item)}<span class="grow">${name(l.item)} × ${l.n}${hot(w, me, l.item)}</span>${coin(l.price)}${btn('Take back', 'cancel', { offer: l.id })}</li>`).join('')}</ul>` : ''}`;
+      return `${ids.length ? tilesOf(w, me, ids.map((k) => [k, S.count(me.inv, k) + S.count(box, k)]), id) : nothing('sack', 'You have nothing here yet, neither in your bag nor in your treasure')}
+      ${id ? `<div class="sheet">${picked(id, `${a ? fact('sack', a, 'Carried') : ''}${b ? fact('chest', b, 'In your treasure') : ''}${fact('coins', num(v), v < ITEMS[id].value ? 'Honest hands get only half for stolen goods' : 'The market pays this for one', v < ITEMS[id].value ? 'hot' : '')}`, w, me)}
+        <div class="acts">${field('qty', n, 1, a + b, 1, 'How many', 'sack')}${does('castle', '', `Give to ${m.name}`, 'give', { id, n: '#qty' }, 'main')}${btn(`<b class="coin" id="sell-sum">${num(v * n)}</b>`, 'Sell to the market', 'sell', { id, n: '#qty' }, 'price')}</div>
+        <div class="acts">${field('price', price, v, v * D.MARKUP, half(v), `Your price for one, from ${num(v)} to ${num(v * D.MARKUP)}`, 'coins')}${does('tag', '', 'Put up for sale to other settlers', 'list', { id, n: '#qty', price: '#price' })}</div></div>` : ''}
+      ${mine.length ? `${rule('tag', 'Your offers')}<ul class="rows">${mine.map((l) => `<li>${pic(l.item)}<span class="facts grow"><b>${l.n}</b>${coin(l.price)}${hot(w, me, l.item)}</span>${does('cross', '', 'Take back', 'cancel', { offer: l.id })}</li>`).join('')}</ul>` : ''}`;
     },
     buy(w, me, ui) {
       const m = S.marketNear(w, me), others = w.listings.filter((l) => l.m === m.id && l.by !== me.id), shelf = Object.keys(m.shelf).filter((id) => ITEMS[id]), ids = byName([...new Set([...others.map((l) => l.item), ...shelf])]);
       const deals = (id) => others.filter((l) => l.item === id).sort((a, b) => a.price - b.price), cost = (id) => deals(id)[0]?.price ?? S.priceFor(me, id) * D.MARKUP, id = ids.includes(ui.sel) ? ui.sel : null, l = id && deals(id)[0], stock = S.count(m.shelf, id), v = id && S.priceFor(me, id);
-      return `${ids.length ? tilesOf(w, me, ids.map((k) => [k, deals(k).reduce((a, o) => a + o.n, 0) + S.count(m.shelf, k)]), id, (k) => num(cost(k))) : '<p class="note">Nothing yet. The shelf fills as people sell.</p>'}
-      ${id ? `<div class="sheet">${picked(id, `${l ? `${deals(id).reduce((a, o) => a + o.n, 0)} from settlers` : ''}${l && stock ? ', ' : ''}${stock ? `${stock} on the shelf` : ''}`, w, me)}<div class="acts">${l ? `${btn(`Buy 1 for ${num(l.price)}`, 'take', { offer: l.id, n: 1 }, 'main', me.coins < l.price)}${l.n >= 5 ? btn(`5 for ${num(l.price * 5)}`, 'take', { offer: l.id, n: 5 }, '', me.coins < l.price * 5) : ''}` : btn(`Buy 1 for ${num(v * D.MARKUP)}`, 'buy', { id, n: 1 }, 'main', me.coins < v * D.MARKUP)}</div></div>` : ''}
-      <p class="note">The market buys at base price and sells at ${D.MARKUP} times that. Settlers trade anywhere in between, less a tax of ${Math.round(D.TAX * 100)}%.</p>`;
+      const buy = (n, each, name, args, cls) => btn(`<span class="times">×${n}</span>${coin(each * n)}`, `Buy ${n} for ${num(each * n)} coins`, name, { ...args, n }, cls, me.coins < each * n);
+      return `${ids.length ? tilesOf(w, me, ids.map((k) => [k, deals(k).reduce((a, o) => a + o.n, 0) + S.count(m.shelf, k)]), id, (k) => num(cost(k))) : nothing('basket', 'Nothing yet. The shelf fills as people sell')}
+      ${id ? `<div class="sheet">${picked(id, `${l ? fact('people', deals(id).reduce((a, o) => a + o.n, 0), 'From settlers') : ''}${stock ? fact('castle', stock, 'On the shelf of the market') : ''}`, w, me)}<div class="acts">${l ? `${buy(1, l.price, 'take', { offer: l.id }, 'main')}${l.n >= 5 ? buy(5, l.price, 'take', { offer: l.id }, '') : ''}` : buy(1, v * D.MARKUP, 'buy', { id }, 'main')}</div></div>` : ''}`;
     },
-    stables: (w, me) => (ruined(S.marketNear(w, me)) ? '<p class="note">Only a living city keeps stables.</p>' : `<ul class="rows">${Object.entries(D.MOUNTS).map(([id, b]) => { const has = me.mount && D.MOUNTS[me.mount].speed >= b.speed; return `<li><div class="grow"><b>${b.name}</b><div class="dim">${Math.round((b.speed - 1) * 100)}% faster than on foot</div></div>${has ? `<span class="dim">${me.mount === id ? 'Yours' : 'Yours is faster'}</span>` : btn(num(b.price), 'mount', { id }, 'price', me.coins < b.price)}</li>`; }).join('')}</ul><p class="note">A mount is yours for good, even if you die. You ride once you are under way, unless you swim, lay road or were just hurt.</p>`),
+    stables: (w, me) => (ruined(S.marketNear(w, me)) ? nothing('ruin', 'Only a living city keeps stables') : `<ul class="rows">${Object.entries(D.MOUNTS).map(([id, b]) => { const has = me.mount && D.MOUNTS[me.mount].speed >= b.speed; return `<li><span class="pic" role="img" aria-label="${b.name}. Yours for good, even if you die">${sign(id, 44)}</span><span class="facts grow">${fact('boot', `${b.speed}×`, `${Math.round((b.speed - 1) * 100)}% faster than on foot`)}</span>${has ? sign('check', 26) : btn(coin(b.price), `Buy the ${b.name.toLowerCase()}`, 'mount', { id }, 'price main', me.coins < b.price)}</li>`; }).join('')}</ul>`),
   },
 
   pile: {
     goods(w, me, ui) {
       const m = S.market(w, ui.at), box = S.chest(me, m), bag = byWorth(me.inv), room = S.chestRoom(w, me, m), used = S.chestLoad(me, m), [from, id] = ui.sel?.split(':') ?? [], n = from === 'bag' ? S.count(me.inv, id) : from === 'box' ? S.count(box, id) : 0;
-      const grid = (k, list) => tilesOf(w, me, list, from === k ? id : null).replaceAll('data-sel="', `data-sel="${k}:`), some = (does) => [...new Set([1, 10, n])].filter((k) => k <= n).map((k) => btn(`${does === 'stow' ? 'Put in' : 'Take'} ${k === n && n > 1 ? `all ${n}` : k}`, does, { id, n: k, m: m.id }, k === n ? 'main' : '')).join('');
+      const grid = (k, list) => tilesOf(w, me, list, from === k ? id : null).replaceAll('data-sel="', `data-sel="${k}:`), some = (k) => [...new Set([1, 10, n])].filter((q) => q <= n).map((q) => does(k === 'stow' ? 'into' : 'out', q, `${k === 'stow' ? 'Put in' : 'Take'} ${q}`, k, { id, n: q, m: m.id }, q === n ? 'main' : '')).join('');
       const elsewhere = w.markets.filter((o) => o !== m && (S.treasure(me, o) || S.chestLevel(w, me, o)));
       return `${offersFor(w, me)}
-      <div class="room"><b class="worth">${num(S.treasure(me, m))}</b><span class="grow dim">${me.home === m.id ? `${num(me.coins)} in coins, the rest in goods` : `in goods. Your coins lie in ${S.market(w, me.home).name}`}</span>${ruined(m) ? '' : '<button data-place="pile">Move it</button>'}</div>
-      <div class="room">${bar(used / room, `${used} of ${room}`)}${bag.length ? btn('Put in all I carry', 'stowAll', { m: m.id }, 'main', used >= room) : ''}</div>
-      ${Object.keys(box).length ? grid('box', byWorth(box)) : '<p class="note">No goods here yet.</p>'}
-      ${bag.length ? `<h2>In your bag</h2>${grid('bag', bag)}` : ''}
-      ${n ? `<div class="sheet">${picked(id, `${n} ${from === 'bag' ? 'carried' : 'in here'}, worth ${num(S.priceFor(me, id) * n)}`, w, me)}<div class="acts">${some(from === 'bag' ? 'stow' : 'fetch')}</div></div>` : ''}
-      ${elsewhere.length ? `<h2>Elsewhere</h2><ul class="rows">${elsewhere.map((o) => `<li><div class="grow"><b>${o.name}</b><div class="dim">Worth ${coin(S.treasure(me, o))}, ${tiles(dist(o, me))} away</div></div>${btn('Walk', 'go', me.piles[o.id] ? { x: me.piles[o.id].x + 1, y: me.piles[o.id].y } : { x: o.x, y: o.y + 1.4 })}</li>`).join('')}</ul>` : ''}`;
+      <div class="room"><b class="worth coin" aria-label="What it is all worth">${num(S.treasure(me, m))}</b><span class="facts grow">${me.home === m.id ? fact('coins', num(me.coins), 'In coins, the rest in goods') : ''}</span>${ruined(m) ? '' : `<button data-place="pile" aria-label="Move your treasure">${art('pin', 24)}</button>`}</div>
+      <div class="room">${bar(used / room, art('chest', 20), `${used}/${room}`, '', 'How full the chest is')}${bag.length ? does('into', S.load(me), 'Put in all you carry', 'stowAll', { m: m.id }, 'main', used >= room) : ''}</div>
+      ${Object.keys(box).length ? grid('box', byWorth(box)) : nothing('chest', 'No goods here yet')}
+      ${bag.length ? `${rule('sack', 'In your bag')}${grid('bag', bag)}` : ''}
+      ${n ? `<div class="sheet">${picked(id, `${fact(from === 'bag' ? 'sack' : 'chest', n, from === 'bag' ? 'Carried' : 'In here')}${fact('coins', num(S.priceFor(me, id) * n), 'Worth')}`, w, me)}<div class="acts">${some(from === 'bag' ? 'stow' : 'fetch')}</div></div>` : ''}
+      ${elsewhere.length ? `${rule('castle', 'Elsewhere')}<ul class="rows">${elsewhere.map((o) => `<li><b class="grow">${o.name}</b>${coin(S.treasure(me, o))}${me.piles[o.id] ? walk(o, me.piles[o.id].x + 1, me.piles[o.id].y, me) : walk(o, o.x, o.y + 1.4, me)}</li>`).join('')}</ul>` : ''}`;
     },
     chest(w, me, ui) {
       const m = S.market(w, ui.at), level = S.chestLevel(w, me, m), now = D.CHESTS[level], next = D.CHESTS[level + 1];
-      return `<p>You have a ${now.name.toLowerCase()} with room for ${now.room}. You keep it even if you die. But everyone can see what is in it, make you an offer, or try to steal some.</p>
-      ${!next ? '<p class="note">This is the largest chest there is.</p>' : !level ? `<h2>${next.name}, room for ${next.room}</h2><p>Build a house in ${m.name} and your box becomes a proper chest. After that you can keep upgrading it.</p>` : `<h2>${next.name}, room for ${next.room}</h2>
-        <ul class="rows">${Object.entries(next.in).map(([id, n]) => { const have = S.stock(me, m, id); return `<li>${pic(id)}<span class="grow ${have >= n ? 'ok' : 'short'}"><b>${ITEMS[id].name}</b> ${Math.min(have, n)} of ${n}</span>${have < n ? `<button data-ask="${id}" data-n="${n - have}">Ask for ${n - have}</button>` : ''}</li>`; }).join('')}<li><span class="grow ${me.coins >= next.coins ? 'ok' : 'short'}"><b>Coins</b> ${num(next.coins)}</span></li></ul>
-        <div class="acts">${btn('Upgrade', 'upgrade', { m: m.id }, 'main', !!S.cannotUpgrade(w, me, m))}<span class="dim">The goods and the coins are used up.</span></div>`}`;
+      return `<div class="grows" role="img" aria-label="${esc(`${now.name}, room for ${now.room}${next ? `. Next: ${next.name}, room for ${next.room}` : ', the largest there is'}. Everyone can see what is in it, make you an offer, or try to steal some`)}">${sign('chest', 44)}<b>${now.room}</b>${next ? `${sign('arrow', 24)}${sign('chest', 54)}<b>${next.room}</b>` : sign('check', 30)}</div>
+      ${!next ? '' : !level ? `<div class="grows" role="img" aria-label="Build a house in ${m.name}, and your box becomes a proper chest">${sign('house', 44)}${sign('arrow', 24)}${sign('chest', 44)}</div>` : `<div class="needs">${Object.entries(next.in).map(([id, n]) => { const have = S.stock(me, m, id); return have < n ? `<button class="asks" data-ask="${id}" data-n="${n - have}" aria-label="${esc(`${ITEMS[id].name}: ${have} of ${n}. Ask for ${n - have} on the notice board`)}">${need(id, n, have)}${art('scroll', 20)}</button>` : need(id, n, have); }).join('')}<span class="need ${me.coins >= next.coins ? 'ok' : 'short'}" role="img" aria-label="Coins">${sign('coins', 34)}<b>${num(next.coins)}</b></span></div>
+        <div class="acts">${does('up', num(next.room), 'Upgrade. The goods and the coins are used up', 'upgrade', { m: m.id }, 'main', !!S.cannotUpgrade(w, me, m))}</div>`}`;
     },
     log: (w, me, ui) => logged(w, me, S.market(w, ui.at)),
   },
@@ -134,130 +149,117 @@ const PAGES = {
     wanted(w, me) {
       const m = S.marketNear(w, me), here = m ? w.quests.filter((q) => q.m === m.id) : [], far = w.quests.filter((q) => q.m !== m?.id && q.by !== me.id), own = w.quests.filter((q) => q.by === me.id && q.m !== m?.id);
       const row = (q, near) => {
-        const o = S.market(w, q.m), left = q.want - q.got, n = Math.min(left, near ? S.holding(me, m, q.item) : 0), mine = q.by === me.id;
-        return `<li>${pic(q.item)}<div class="grow"><b>${left} ${low(q.item)}</b> <span class="dim">for ${q.by ? (mine ? 'you' : S.settler(w, q.by).name) : `the city${near ? '' : ` of ${o.name}`}`}</span><div class="dim">${coin(q.each)} each, ${near ? '' : `at ${o.name}, ${tiles(dist(o, me))} away, `}${clock(q.ends - w.t)} left</div></div>${mine ? btn('Withdraw', 'cancel', { quest: q.id }) : near ? (n ? btn(`Deliver ${n}`, 'deliver', { quest: q.id, n }, 'main') : '') : btn('Walk', 'go', { x: o.x, y: o.y + 1.4 })}</li>`;
+        const o = S.market(w, q.m), left = q.want - q.got, n = Math.min(left, near ? S.holding(me, m, q.item) : 0), mine = q.by === me.id, who = q.by ? (mine ? 'you' : S.settler(w, q.by).name) : 'the city';
+        return `<li>${pic(q.item)}<span class="facts grow"><b class="many">${left}</b>${coin(q.each)}${fact(q.by ? 'person' : 'castle', '', `For ${who}${near ? '' : `, at ${o.name}`}`)}${fact('clock', clock(q.ends - w.t), 'Time left')}</span>${mine ? does('cross', '', 'Withdraw', 'cancel', { quest: q.id }) : near ? (n ? does('into', n, `Deliver ${n}`, 'deliver', { quest: q.id, n }, 'main') : '') : walk(o, o.x, o.y + 1.4, me)}</li>`;
       };
-      return `${here.length ? `<ul class="rows">${here.map((q) => row(q, true)).join('')}</ul>` : '<p class="note">Nobody here needs anything right now.</p>'}
-      ${own.length ? `<h2>Yours elsewhere</h2><ul class="rows">${own.map((q) => row(q, false)).join('')}</ul>` : ''}
-      ${far.length ? `<h2>Elsewhere</h2><ul class="rows">${far.sort((a, b) => dist(S.market(w, a.m), me) - dist(S.market(w, b.m), me)).slice(0, 20).map((q) => row(q, false)).join('')}</ul>` : ''}`;
+      return `${here.length ? `<ul class="rows">${here.map((q) => row(q, true)).join('')}</ul>` : nothing('scroll', 'Nobody here needs anything right now')}
+      ${own.length ? `${rule('person', 'Yours elsewhere')}<ul class="rows">${own.map((q) => row(q, false)).join('')}</ul>` : ''}
+      ${far.length ? `${rule('boot', 'Elsewhere')}<ul class="rows">${far.sort((a, b) => dist(S.market(w, a.m), me) - dist(S.market(w, b.m), me)).slice(0, 20).map((q) => row(q, false)).join('')}</ul>` : ''}`;
     },
     today: (w, me) => PAGES.me.today(w, me),
+    // What you ask for: tap the picture to choose another.
     post(w, me, ui) {
       const f = (ui.ask ??= { id: 'plank', n: 5, each: '' }), v = ITEMS[f.id].value, each = f.each || Math.round(v * 15) / 10;
-      return `<div class="sheet flat"><label>Ask for <select id="ask-id">${Object.values(ITEMS).map((i) => `<option value="${i.id}"${i.id === f.id ? ' selected' : ''}>${i.name}</option>`).join('')}</select></label>
-      <label>How many <input id="ask-n" type="number" inputmode="numeric" min="1" value="${f.n}"></label><label>Reward for each <input id="ask-each" type="number" inputmode="decimal" min="${v}" max="${v * D.MARKUP}" step="0.1" value="${each}"></label>
-      <div class="acts">${btn('Post it', 'post', { id: f.id, n: '#ask-n', each: '#ask-each' }, 'main')}<span class="dim"><span id="ask-sum">${num(f.n * each)}</span> coins are set aside now</span></div></div>`;
+      return `<div class="sheet flat"><div class="acts"><button class="cell" data-choose aria-pressed="${!!ui.choosing}" aria-label="Asking for: ${esc(ITEMS[f.id].name)}. Tap for others">${icon(f.id, 40)}</button><h3 class="grow">${ITEMS[f.id].name}</h3></div>
+      ${ui.choosing ? `<div class="slots every">${Object.values(ITEMS).map((i) => `<button class="cell" data-ask-for="${i.id}" aria-pressed="${i.id === f.id}" aria-label="${esc(i.name)}">${icon(i.id, 36)}</button>`).join('')}</div>` : ''}
+      <div class="acts">${field('ask-n', f.n, 1, 999, 1, 'How many', 'sack')}${field('ask-each', each, v, v * D.MARKUP, half(v), `Reward for each, from ${num(v)} to ${num(v * D.MARKUP)}`, 'coins')}</div>
+      <div class="acts">${btn(`${art('quill', 26)}<b class="coin" id="ask-sum">${num(f.n * each)}</b>`, 'Post it. These coins are set aside now', 'post', { id: f.id, n: '#ask-n', each: '#ask-each' }, 'main')}</div></div>`;
     },
   },
 
   build(w, me) {
-    const here = marketOf(w, me.x, me.y), m = S.marketNear(w, me) ?? here;
-    return `${Object.entries(BUILDINGS).map(([k, b]) => { const have = (id) => S.stock(me, k === 'market' ? null : m, id); return `<h2>${b.name}</h2><p class="note">${b.text}</p><div class="parts">${parts(b.in, have)}</div>${k === 'market' ? '<p class="note">It uses only what you carry: take it all into the wild, then choose the spot from your bag.</p>' : `<div class="acts"><button class="main" data-place="${k}">Choose a spot</button></div>`}`; }).join('')}
+    const m = S.marketNear(w, me) ?? marketOf(w, me.x, me.y);
+    return `${Object.entries(BUILDINGS).map(([k, b]) => { const home = k !== 'market'; return `<div class="plan"><span role="img" aria-label="${esc(`${b.name}. ${b.text}${home ? '' : ' It uses only what you carry: take it all into the wild, then choose the spot from your bag'}`)}">${sign(home ? 'house' : 'castle', 54)}</span><div class="needs">${Object.entries(b.in).map(([id, n]) => need(id, n, S.stock(me, home ? m : null, id))).join('')}</div>${home ? `<button class="main" data-place="${k}" aria-label="Choose a spot">${art('pin', 26)}</button>` : `<span class="facts">${fact('sack', '', 'Only what you carry counts')}${fact('boot', '', 'Take it all into the wild')}</span>`}</div>`; }).join('')}
     ${road(w, me)}`;
   },
 
+  // What the city has, and what it still needs before its zone grows.
   city(w, me) {
-    const m = marketOf(w, me.x, me.y) ?? S.marketNear(w, me, 999), top = S.board(w, m), most = Math.max(200, ...Object.values(m.supplies)), near = S.marketNear(w, me) === m;
+    const m = marketOf(w, me.x, me.y) ?? S.marketNear(w, me, 999), top = S.board(w, m), near = S.marketNear(w, me) === m, goal = goalOf(m), dead = ruined(m);
     const folk = w.settlers.filter((s) => s.home === m.id).length, built = w.buildings.filter((b) => b.market === m.id), lost = built.filter((b) => b.look < 0.55).length;
-    return `<h2 class="big">${m.name}</h2>
-    ${ruined(m) ? '<p>This is a ruin. It has no zone, so anyone here can be attacked. Give it supplies and the zone comes back.</p>' : `<p>Its zone reaches ${m.reach.toFixed(1)} tiles. ${folk === 1 ? 'One settler lives' : `${folk || 'No'} settlers live`} here${built.length ? `, with ${built.length} built${lost ? ` and ${lost} of those abandoned` : ''}` : ''}.</p>`}
-    <ul class="crafts">${Object.entries(SUPPLIES).map(([k, s]) => `<li>${bar(m.supplies[k] / most, s.name, num(m.supplies[k]))}</li>`).join('')}</ul>
-    <p class="note">Upkeep uses up 63% of each a day. Four in balance reach much further than one large pile.</p>
-    <h2>Who holds it up</h2>
-    ${top.length ? `<ol class="crafts">${top.slice(0, 8).map((o, i) => `<li>${bar(o.v / top[0].v, `${i + 1}. ${esc(o.name)}`, num(o.v), o.id === me.id ? 'gold' : '')}</li>`).join('')}</ol>` : '<p class="note">Nobody has given anything lately.</p>'}
-    ${me.home === m.id ? `<p class="note">This is your home. ${ruined(m) ? 'While it is a ruin, you wake in the nearest living city instead.' : 'You wake here if you die.'}</p>` : btn('Make this my home', 'settle', {}, '', !near)}`;
+    return `<div class="grows" role="img" aria-label="${dead ? 'A ruin has no zone, and protects nobody. Fill all four and it lives again' : `The zone reaches ${m.reach} tiles. Once all four are full it grows to ${m.reach + D.RING}`}">${sign(dead ? 'ruin' : 'ring', 44)}<b>${m.reach}</b>${sign('arrow', 24)}${sign('ring', 56)}<b>${dead ? D.REACH_BASE : m.reach + D.RING}</b></div>
+    <ul class="supplies">${Object.entries(SUPPLIES).map(([k, s]) => { const f = m.supplies[k] / goal; return `<li>${bar(f, art(SUPPLY_SIGN[k], 26), `${num(Math.min(m.supplies[k], goal))}/${num(goal)}`, f >= 1 ? 'gold' : '', `${s.name}. Upkeep uses up 63% a day`)}<span role="img" aria-label="Counts as ${s.name.toLowerCase()}, among other things">${s.raw.map((id) => art(id, 20)).join('')}</span></li>`; }).join('')}</ul>
+    <p class="facts">${fact('people', folk, 'Settlers who live here')}${fact('house', built.length, 'Houses built here')}${lost ? fact('ruin', lost, 'Abandoned houses', 'hot') : ''}<span class="grow"></span>${me.home === m.id ? fact('heart', '', dead ? 'This is your home. While it is a ruin, you wake in the nearest living city instead' : 'This is your home. You wake here if you die') : btn(`${art('house', 24)}${art('heart', 20)}`, 'Make this my home', 'settle', {}, '', !near)}</p>
+    ${top.length ? `<ol class="crafts one">${top.slice(0, 8).map((o, i) => `<li>${bar(o.v / top[0].v, `${i + 1}. ${esc(o.name)}`, num(o.v), o.id === me.id ? 'gold' : '')}</li>`).join('')}</ol>` : ''}`;
   },
 
   world: {
     map: () => '<canvas id="map" width="480" height="480" aria-label="Map of the world. Red marks are living markets, grey ones are abandoned."></canvas>',
-    places: (w, me) => `${prices(w, me)}${lairs(w, me)}`,
+    places(w, me) {
+      const lairs = w.camps.filter((c) => c.seen[me.id]).sort((a, b) => dist(a, me) - dist(b, me));
+      return `<ul class="rows">${[...w.markets].sort((a, b) => dist(a, me) - dist(b, me)).map((m) => `<li>${sign(ruined(m) ? 'ruin' : 'castle', 32)}<div class="grow"><b>${m.name}</b><span class="facts">${fact('ring', m.reach, 'How far its zone reaches')}${fact('people', w.settlers.filter((s) => s.home === m.id).length, 'Settlers who live there')}${fact('tag', w.listings.filter((l) => l.m === m.id).length, 'Offers at its market')}</span></div>${walk(m, m.x, m.y + 1.4, me)}</li>`).join('')}
+      ${lairs.map((c) => `<li>${sign('skull', 32)}<div class="grow"><b>${c.name}</b><span class="facts">${mood(bond(c, me))}</span></div>${walk(c, c.x, Math.min(D.SIZE - 1, c.y + 7), me)}</li>`).join('')}</ul>`;
+    },
+    // Where coins come from, and where they go.
     coins(w) {
-      const e = w.econ, days = e.days.slice(-8);
-      return `<ul class="facts"><li><span>In settlers’ hands</span><b>${num(S.circulating(w))}</b></li><li><span>Made by market purchases</span><b>${num(e.made.sales)}</b></li><li><span>Made by city quests</span><b>${num(e.made.cityQuests)}</b></li><li><span>Made by daily quests</span><b>${num(e.made.daily)}</b></li><li><span>Spent at the ${D.MARKUP}× shelf, gone</span><b>${num(e.burned.shop)}</b></li><li><span>Spent on mounts, gone</span><b>${num(e.burned.mounts)}</b></li><li><span>Spent on chests, gone</span><b>${num(e.burned.chests)}</b></li><li><span>Tax on settler sales, gone</span><b>${num(e.burned.tax)}</b></li>${e.burned.left ? `<li><span>Taken along by those who left</span><b>${num(e.burned.left)}</b></li>` : ''}<li><span>Settlers now pay, times base</span><b>${e.index.toFixed(2)}×</b></li></ul>
-      ${days.length > 1 ? `<table><thead><tr><th>Day</th><th>Coins</th><th>Prices</th><th>Living cities</th></tr></thead><tbody>${days.map((d, i) => `<tr><td>${e.days.length - days.length + i}</td><td>${num(d.coins)}</td><td>${d.index.toFixed(2)}×</td><td>${d.reach.filter((r) => r > 0).length} of ${d.markets}</td></tr>`).join('')}</tbody></table>` : ''}`;
+      const e = w.econ, days = e.days.slice(-8), line = (id, n, label, cls) => `<li class="${cls}">${fact(id, '', label)}<b class="coin">${n >= 0.5 ? (cls === 'less' ? '−' : '+') : ''}${num(n)}</b></li>`;
+      return `<div class="grows" role="img" aria-label="Coins in settlers’ hands, and what they now pay each other, times the base price">${sign('coins', 40)}<b>${num(S.circulating(w))}</b><span class="grow"></span>${sign('tag', 30)}<b>${e.index.toFixed(1)}×</b></div>
+      <ul class="flows">${line('basket', e.made.sales, 'Made by market purchases', 'more')}${line('scroll', e.made.cityQuests, 'Made by city quests', 'more')}${line('sun', e.made.daily, 'Made by daily quests', 'more')}${line('castle', e.burned.shop, `Spent at the ${D.MARKUP}× shelf, gone`, 'less')}${line('horse', e.burned.mounts, 'Spent on mounts, gone', 'less')}${line('chest', e.burned.chests, 'Spent on chests, gone', 'less')}${line('tag', e.burned.tax, 'Tax on settler sales, gone', 'less')}${e.burned.left ? line('boot', e.burned.left, 'Taken along by those who left', 'less') : ''}</ul>
+      ${days.length > 1 ? `<table><thead><tr>${[['sun', 'Day'], ['coins', 'Coins'], ['tag', 'Prices'], ['castle', 'Living cities']].map(([id, n]) => `<th aria-label="${n}">${art(id, 22)}</th>`).join('')}</tr></thead><tbody>${days.map((d, i) => `<tr><td>${e.days.length - days.length + i}</td><td>${num(d.coins)}</td><td>${d.index.toFixed(1)}×</td><td>${d.reach.filter((r) => r > 0).length}/${d.markets}</td></tr>`).join('')}</tbody></table>` : ''}`;
     },
   },
 
-  menu: (w, me, ui) => `<button id="help">Rules and controls</button>
-    <h2>Start again</h2><label class="line">World number <input id="seed" type="number" inputmode="numeric" min="1" value="${ui.seed ?? w.seed}"></label>
-    <p class="note">The same number always gives the same land.</p><button id="reset-button">Reset world</button>`,
+  menu: (w, me, ui) => `<div class="acts"><button id="help" aria-label="How to play">${art('ask', 34)}</button></div>
+    <div class="acts"><span class="field" role="group" aria-label="World number. The same number always gives the same land">${art('map', 24)}<input id="seed" type="number" inputmode="numeric" min="1" value="${ui.seed ?? w.seed}" aria-label="World number"></span><button id="reset-button" class="steal" aria-label="Start over">${art('again', 26)}</button></div>`,
 };
 
 function offersFor(w, me) {
   const bids = w.bids.filter((b) => b.to === me.id), sent = w.bids.filter((b) => b.by === me.id), name = (id) => S.settler(w, id).name;
-  return `${bids.length ? `<h2>Offers for your things</h2><ul class="rows">${bids.map((b) => { const o = S.market(w, b.m), short = S.count(me.chests[b.m], b.item) < b.n; return `<li><div class="grow"><b>${b.n} ${low(b.item)}</b> <span class="dim">for ${esc(name(b.by))}</span><div class="dim">${coin(b.price * b.n)} coins, ${num(b.price / S.priceFor(me, b.item))}× base, in ${o.name}${short ? '. You no longer have that many' : ''}</div></div>${btn('Accept', 'answer', { bid: b.id, yes: true }, 'main', short)}${btn('Decline', 'answer', { bid: b.id, yes: false })}</li>`; }).join('')}</ul>` : ''}
-    ${sent.length ? `<h2>Offers you made</h2><ul class="rows">${sent.map((b) => `<li><div class="grow"><b>${b.n} ${low(b.item)}</b> <span class="dim">from ${esc(name(b.to))}</span><div class="dim">${coin(b.price * b.n)} coins set aside, ${clock(b.ends - w.t)} left</div></div>${btn('Withdraw', 'cancel', { bid: b.id })}</li>`).join('')}</ul>` : ''}`;
+  return `${bids.length ? `${rule('tag', 'Offers for your things')}<ul class="rows">${bids.map((b) => { const o = S.market(w, b.m), short = S.count(me.chests[b.m], b.item) < b.n; return `<li>${pic(b.item)}<span class="facts grow"><b class="${short ? 'short' : ''}">${b.n}</b>${sign('arrow', 16)}${coin(b.price * b.n)}${fact('person', '', `${name(b.by)} offers ${num(b.price / S.priceFor(me, b.item))}× the base price, in ${o.name}${short ? '. You no longer have that many' : ''}`)}</span>${does('check', '', 'Accept', 'answer', { bid: b.id, yes: true }, 'main', short)}${does('cross', '', 'Decline', 'answer', { bid: b.id, yes: false })}</li>`; }).join('')}</ul>` : ''}
+    ${sent.length ? `${rule('clock', 'Offers you made')}<ul class="rows">${sent.map((b) => `<li>${pic(b.item)}<span class="facts grow"><b>${b.n}</b>${coin(b.price * b.n)}${fact('person', '', `Asked of ${name(b.to)}`)}${fact('clock', clock(b.ends - w.t), 'Time left')}</span>${does('cross', '', 'Withdraw', 'cancel', { bid: b.id })}</li>`).join('')}</ul>` : ''}`;
 }
 function todays(w, me) {
-  return `<ul class="deeds">${me.daily.list.map((q) => daily(w, me, q)).join('')}</ul><p class="note">New ones in ${clock(D.DAY - (w.t % D.DAY))}.</p>`;
+  return `<ul class="deeds">${me.daily.list.map((q) => daily(w, me, q)).join('')}</ul><p class="facts">${fact('clock', clock(D.DAY - (w.t % D.DAY)), 'Until new ones come')}</p>`;
 }
 function road(w, me) {
-  return `<h2>Road</h2><p class="note">Everyone travels ${Math.round((D.ROAD_SPEED - 1) * 100)}% faster on it. You lay it as you walk: 1 stone block a tile, or 2 planks over water. You carry ${S.stock(me, null, 'block')} blocks and ${S.stock(me, null, 'plank')} planks.</p>
-    <div class="acts">${me.paving ? btn('Stop laying road', 'pave', { on: false }, 'main') : btn('Lay road as I walk', 'pave', { on: true })}</div>
-    ${me.paving ? `<div class="acts">${w.markets.filter((o) => dist(o, me) > 4).sort((a, b) => dist(a, me) - dist(b, me)).slice(0, 3).map((o) => btn(`Towards ${o.name}`, 'go', { x: o.x, y: o.y + 1.4 })).join('')}</div>` : ''}`;
+  return `<div class="plan"><span role="img" aria-label="A road. Everyone travels ${Math.round((D.ROAD_SPEED - 1) * 100)}% faster on it. You lay it as you walk: 1 stone block a tile, or 2 planks over water">${sign('road', 46)}</span><span class="facts grow">${fact('boot', `${D.ROAD_SPEED}×`, 'How fast you are on it')}${fact('block', S.stock(me, null, 'block'), 'Stone blocks you carry')}${fact('plank', S.stock(me, null, 'plank'), 'Planks you carry')}</span>${me.paving ? does('cross', '', 'Stop laying road', 'pave', { on: false }, 'main') : does('road', '', 'Lay road as you walk', 'pave', { on: true })}</div>
+    ${me.paving ? `<div class="acts">${w.markets.filter((o) => dist(o, me) > 4).sort((a, b) => dist(a, me) - dist(b, me)).slice(0, 3).map((o) => btn(`${art('castle', 22)}<span>${o.name}</span>`, `Towards ${o.name}`, 'go', { x: o.x, y: o.y + 1.4 })).join('')}</div>` : ''}`;
 }
 
 // What someone else keeps, and what you would pay for it.
 function another(w, me, ui, s, m) {
-  const items = Object.entries(s.chests[m.id] ?? {}).sort((a, b) => ITEMS[b[0]].value * b[1] - ITEMS[a[0]].value * a[1]), it = s.chests[m.id]?.[ui.want] ? ui.want : null, v = it && S.priceFor(me, it), has = it && s.chests[m.id][it];
+  const items = byWorth(s.chests[m.id] ?? {}), it = s.chests[m.id]?.[ui.want] ? ui.want : null, v = it && S.priceFor(me, it), has = it && s.chests[m.id][it];
   const n = Math.max(1, Math.min(has || 1, ui.bidN ?? 1)), price = ui.bidPrice ?? Math.round((v || 1) * 20) / 10;
-  return `<div class="room"><b class="worth">${num(S.treasure(s, m))}</b><span class="grow dim">${s.home === m.id ? `${num(s.coins)} in coins, the rest in goods` : 'all of it in goods'}</span></div>
-    ${items.length ? tilesOf(w, me, items, it).replaceAll('data-sel=', 'data-want=') : '<p class="note">There are no goods in it.</p>'}
-    ${it ? `<div class="head">${pic(it)}<div><h3>${ITEMS[D.baseOf(it)].name}</h3><p class="dim">${has} in there${hot(w, me, it)}</p></div></div>` : ''}
-    ${it ? `${sneaking(w, me, s, m, it, has)}<div class="sheet"><label>How many <input id="bid-n" type="number" inputmode="numeric" min="1" max="${has}" value="${n}"></label><label>Offer for each <input id="bid-price" type="number" inputmode="decimal" min="${v}" max="${v * D.MARKUP}" step="0.1" value="${price}"></label><div class="acts">${btn('Make the offer', 'bid', { to: s.id, id: it, n: '#bid-n', price: '#bid-price', m: m.id }, 'main')}<span class="dim"><span id="bid-sum">${num(n * price)}</span> coins are set aside. From ${num(v)} to ${num(v * D.MARKUP)} each</span></div></div>` : items.length ? '<p class="note">Pick something to offer coins for it, or to steal it.</p>' : ''}
+  return `<div class="room"><b class="worth coin" aria-label="What it is all worth">${num(S.treasure(s, m))}</b>${s.home === m.id ? fact('coins', num(s.coins), 'In coins, the rest in goods') : ''}</div>
+    ${items.length ? tilesOf(w, me, items, it).replaceAll('data-sel=', 'data-want=') : nothing('chest', 'There are no goods in it')}
+    ${it ? `<div class="sheet">${picked(it, fact('chest', has, 'In there'), w, me)}${sneaking(w, me, s, m, it, has)}
+      <div class="acts">${field('bid-n', n, 1, has, 1, 'How many', 'sack')}${field('bid-price', price, v, v * D.MARKUP, half(v), `Your offer for each, from ${num(v)} to ${num(v * D.MARKUP)}`, 'coins')}${btn(`${art('tag', 24)}<b class="coin" id="bid-sum">${num(n * price)}</b>`, 'Make the offer. The coins are set aside', 'bid', { to: s.id, id: it, n: '#bid-n', price: '#bid-price', m: m.id }, 'main')}</div></div>` : ''}
     ${offersFor(w, me)}`;
 }
 
 // What happened to your treasure here, newest first. Of a theft it says what is gone, not who has it.
-const DEED = { in: 'Put in', out: 'Taken out', stolen: 'Stolen', back: 'Taken back by its owner' };
+const DEED = { in: ['into', 'Put in'], out: ['out', 'Taken out'], stolen: ['hand', 'Stolen'], back: ['person', 'Taken back by its owner'] };
 function logged(w, me, m) {
-  const list = me.log.filter((e) => e.m === m.id || e.m === null).slice(0, 12), day = (t) => Math.floor(t / D.DAY) + 1, now = day(w.t);
-  const when = (t) => (w.t - t < 60 ? 'just now' : day(t) === now ? `${Math.floor((w.t - t) / 60)} min ago` : `day ${day(t)}`);
-  return list.length ? `<ul class="rows log">${list.map((e) => `<li${e.k === 'stolen' ? ' class="gone"' : ''}><span class="grow"><b>${DEED[e.k]}</b> ${num(e.n)} ${e.id === 'coins' ? 'coins' : low(e.id)}${e.m === null ? ' from your bag' : ''}</span><span class="dim">${when(e.t)}</span></li>`).join('')}</ul><p class="note">Newest first. It does not say who was at your treasure.</p>` : '<p class="note">Nothing has gone in or out yet.</p>';
+  const list = me.log.filter((e) => e.m === m.id || e.m === null).slice(0, 14), day = (t) => Math.floor(t / D.DAY) + 1, now = day(w.t);
+  const when = (t) => (day(t) === now ? fact('clock', w.t - t < 60 ? '0m' : `${Math.floor((w.t - t) / 60)}m`, 'Minutes ago') : fact('sun', day(t), 'On this day'));
+  return list.length ? `<ul class="rows log">${list.map((e) => { const [id, what] = DEED[e.k], said = `${what}${e.m === null ? ' from your bag' : ''}: ${num(e.n)} ${e.id === 'coins' ? 'coins' : low(e.id)}`; return `<li class="${e.k === 'stolen' ? 'gone' : ''}" aria-label="${esc(said)}">${sign(id, 26)}${e.m === null ? sign('sack', 20) : ''}<span class="grow facts">${art(e.id, 28)}<b>${num(e.n)}</b></span>${when(e.t)}</li>`; }).join('')}</ul>` : nothing('book', 'Nothing has gone in or out yet');
 }
 
 // How likely you are to get away with it.
 function sneaking(w, me, s, m, it, has) {
-  const back = ITEMS[it].from === me.id, n = Math.min(has, S.handful(me, it), Math.max(1, S.room(me) - S.load(me))), busy = me.task?.k === 'steal', full = S.load(me) >= S.room(me);
-  const near = dist(s, me) < 4 ? `${esc(s.name)} is standing right there.` : S.wary(w, s) > 0.4 ? `${esc(s.name)} is on the lookout.` : '';
-  return `<div class="sheet"><div class="acts">${btn(busy ? 'Reaching in…' : back ? `Take back ${n}` : `Steal ${n}`, 'steal', { from: s.id, id: it, m: m.id }, back ? 'main' : 'steal', busy || full)}<span class="dim">${full ? 'Your bag is full.' : `${Math.round(S.stealChance(w, me, s, it, m.id) * 100)}% to get away with it. ${near}`}</span></div>${back ? `<p>This is yours. ${esc(s.name)} has it, but nobody can blame you for taking it back.</p>` : S.isHot(it) ? `<p class="hot">It was stolen from ${esc(S.settler(w, ITEMS[it].from)?.name ?? 'someone')} before.</p>` : ''}</div>`;
+  const back = ITEMS[it].from === me.id, n = Math.min(has, S.handful(me, it), Math.max(1, S.room(me) - S.load(me))), busy = me.task?.k === 'steal', full = S.load(me) >= S.room(me), by = dist(s, me) < 4, wary = by || S.wary(w, s) > 0.4;
+  return `<div class="acts">${does('hand', n, back ? `Take back ${n}. It is yours, and nobody can blame you` : `Steal ${n}`, 'steal', { from: s.id, id: it, m: m.id }, back ? 'main' : 'steal', busy || full)}<span class="facts">${full ? spoken('Your bag is full.') : `${fact('eye', `${Math.round(S.stealChance(w, me, s, it, m.id) * 100)}%`, `How likely you are to get away with it${by ? `. ${s.name} is standing right there` : wary ? `. ${s.name} is on the lookout` : ''}`, wary ? 'hot' : '')}`}</span></div>`;
 }
 
-// Where a settler you are looking for can be found, as far as anyone can tell.
-function whereabouts(w, me, o) {
-  const m = marketOf(w, o.x, o.y);
-  return m ? `${o.name} is safe in ${m.name} for now.` : `${o.name} is out in the wild, ${tiles(dist(o, me))} away.`;
-}
 function daily(w, me, q) {
-  const done = q.got >= q.want, o = q.k === 'defeat' && S.settler(w, q.id), m = q.m && S.market(w, q.m), it = q.id && ITEMS[q.id] && low(q.id);
-  const [title, text] = {
-    gather: () => [`Gather ${q.want} ${it}`, ''],
-    craft: () => [`Make ${q.want} ${it}`, ''],
-    give: () => [`Give a city goods worth ${q.want}`, ''],
-    hunt: () => [`Kill ${q.want > 1 ? q.want : 'a'} ${D.ANIMALS[q.id].name.toLowerCase()}${q.want > 1 ? 's' : ''}`, ''],
-    defeat: () => [`Defeat ${esc(o.name)}`, me.shadow > 0.15 ? `${esc(o.name)} wants what is yours.` : `${esc(o.name)} has far more than anyone needs.`],
-    rob: () => [`Steal goods worth ${q.want}`, 'Or take them from the fallen. They carry what should be yours.'],
-    strip: () => [`Gather ${q.want} ${it} around ${m.name}`, `Why should ${m.name} have it?`],
+  const done = q.got >= q.want, o = q.k === 'defeat' && S.settler(w, q.id), m = q.m && S.market(w, q.m), it = q.id && ITEMS[q.id] && low(q.id), at = o && marketOf(w, o.x, o.y);
+  const [pics, text] = {
+    gather: () => [`${CRAFT_SIGN[D.RAW[q.id].prof]} ${q.id}`, `Gather ${q.want} ${it}`],
+    craft: () => [`anvil ${q.id}`, `Make ${q.want} ${it}`],
+    give: () => ['castle coins', `Give a city goods worth ${q.want}`],
+    hunt: () => [`swords ${q.id}`, `Kill ${q.want > 1 ? q.want : 'a'} ${D.ANIMALS[q.id].name.toLowerCase()}${q.want > 1 ? 's' : ''}`],
+    defeat: () => ['swords person', `Defeat ${o.name}. ${me.shadow > 0.15 ? `${o.name} wants what is yours.` : `${o.name} has far more than anyone needs.`} ${at ? `Safe in ${at.name} for now` : `Out in the wild, ${tiles(dist(o, me))} away`}`],
+    rob: () => ['hand chest', `Steal goods worth ${q.want}, or take them from the fallen. They carry what should be yours`],
+    strip: () => [`${CRAFT_SIGN[D.RAW[q.id].prof]} ${q.id} castle`, `Gather ${q.want} ${it} around ${m.name}. Why should ${m.name} have it?`],
   }[q.k]();
-  const more = done ? '' : `${text}${o ? ` ${whereabouts(w, me, o)}` : ''}`, go = done ? '' : o && !S.safe(w, o) ? btn('Go there', 'go', { x: o.x, y: o.y }) : m ? btn('Go there', 'go', { x: m.x, y: Math.min(D.SIZE - 1, m.y + m.reach + 2) }) : '';
-  return `<li>${bar(q.got / q.want, title, `${done ? 'Done' : `${Math.floor(q.got)}/${q.want}`} ${coin(q.pay)}`, done ? 'gold' : '')}${more || go ? `<div class="line"><span class="dim">${more}</span>${go}</div>` : ''}</li>`;
-}
-
-function lairs(w, me) {
-  const known = w.camps.filter((c) => c.seen[me.id]).sort((a, b) => dist(a, me) - dist(b, me));
-  return `<h2>Goblin lairs</h2>${known.length ? `<ul class="rows">${known.map((c) => `<li><div class="grow"><b>${c.name}</b><div class="dim">${tiles(dist(c, me))} away. ${feeling(bond(c, me))}</div></div>${btn('Walk', 'go', { x: c.x, y: Math.min(D.SIZE - 1, c.y + 7) })}</li>`).join('')}</ul>` : '<p class="note">You know of none. You learn where one is by coming close to it, or when its goblins rob your city.</p>'}
-    <p class="note">What goblins steal ends up in the chest in their lair. They attack when they want what you carry more than they fear you, and they fear a group more than one alone. Gifts win them over. Blows and theft do the opposite.</p>`;
-}
-
-function prices(w, me) {
-  return `<h2>Markets</h2><ul class="rows">${[...w.markets].sort((a, b) => dist(a, me) - dist(b, me)).map((m) => `<li><div class="grow"><b>${m.name}</b> <span class="dim">${ruined(m) ? 'a ruin' : people(w.settlers.filter((s) => s.home === m.id).length)}</span><div class="dim">${tiles(dist(m, me))} away, ${ruined(m) ? 'no zone' : `reaches ${m.reach.toFixed(0)}`}, ${w.listings.filter((l) => l.m === m.id).length} offers</div></div>${btn('Walk', 'go', { x: m.x, y: m.y + 1.4 })}</li>`).join('')}</ul>`;
+  const go = done ? '' : o && !at ? walk(o, o.x, o.y, me) : m ? walk(m, m.x, Math.min(D.SIZE - 1, m.y + m.reach + 2), me) : '';
+  return `<li>${bar(q.got / q.want, `${says(pics, 26)}${o ? `<b>${esc(o.name)}</b>` : ''}`, `${done ? '✓' : `${Math.floor(q.got)}/${q.want}`} ${coin(q.pay)}`, done ? 'gold' : '', text)}${go}</li>`;
 }
 
 export function page(w, me, ui) {
   const p = PAGES[ui.tab], sub = subOf(me, ui);
   return ui.tab === 'pile' && ui.look !== me.id ? another(w, me, ui, S.settler(w, ui.look), S.market(w, ui.at)) : (sub ? p[sub] : p)(w, me, ui);
 }
-export function nextStep(w, me) { const s = STEPS.find(([, , done]) => !done(w, me)); return s ? `<b>${s[0]}</b>${s[1]}` : ''; }
 
 // The nearest spot where a building may stand, to start choosing from.
 export function firstSpot(w, me, k) {
@@ -271,37 +273,32 @@ export function firstSpot(w, me, k) {
 
 // Shown while a spot for a building is being chosen on the map.
 export function placing(w, me, p) {
-  if (p.k === 'pile') {
-    const m = S.market(w, p.m), now = me.piles[p.m], same = !now || (now.x === p.x && now.y === p.y), why = S.cannotPile(w, me, m, p.x, p.y);
-    return { title: 'A new place for your treasure', text: same ? `Tap anywhere inside the zone of ${m.name}.` : why ?? 'This spot is fine.', action: `<div class="acts"><button class="main" data-place="yes"${why || same ? ' disabled' : ''}>Put it here</button><button data-place="no">Leave it</button></div>` };
-  }
-  const why = S.cannotBuild(w, me, p.k, p.x, p.y);
-  return { title: `A spot for the ${BUILDINGS[p.k].name.toLowerCase()}`, text: why ?? 'This spot is fine.', action: `<div class="acts"><button class="main" data-place="yes"${why ? ' disabled' : ''}>Build here</button><button data-place="no">Not now</button></div>` };
+  const pile = p.k === 'pile', m = pile && S.market(w, p.m), now = pile && me.piles[p.m], same = pile && (!now || (now.x === p.x && now.y === p.y)), why = pile ? S.cannotPile(w, me, m, p.x, p.y) : S.cannotBuild(w, me, p.k, p.x, p.y);
+  return { facts: `${sign(pile ? 'chest' : p.k === 'market' ? 'castle' : 'house', 40)}${sign('arrow', 20)}${same ? spoken(`Tap anywhere inside the zone of ${m.name}`, 'hand pin') : why ? spoken(why) : sign('check', 30)}`, action: `<div class="acts"><button class="main" data-place="yes" aria-label="Here"${why || same ? ' disabled' : ''}>${art('check', 28)}</button><button data-place="no" aria-label="Not now">${art('cross', 28)}</button></div>` };
 }
 
-// A line about whatever is under the finger or the mouse.
 // How a lair feels about you, and small gifts of what you carry to change that.
 const feeling = (b) => (b >= D.FRIENDS ? 'They call you a friend.' : b >= D.AT_PEACE ? 'They start no fights with you.' : b > 0.05 ? 'They have begun to like you.' : b > -0.05 ? 'They do not know you.' : b > -0.5 ? 'They bear you a grudge.' : 'They hate you.');
+const mood = (b) => `<span class="mood" role="img" aria-label="${feeling(b)}">${sign(b >= D.AT_PEACE ? 'goblin_glad' : b > -0.05 ? 'goblin' : 'goblin_mad', 26)}<span class="bar ${b < 0 ? 'red' : ''}"><i style="width:${Math.round(Math.abs(b) * 100)}%"></i><span>${sign(b < 0 ? 'swords' : 'heart', 16)}</span></span></span>`;
 function gifts(me, c) {
   const list = Object.entries(me.inv).sort((a, b) => b[1] - a[1]).slice(0, 4);
-  return list.map(([id, n]) => btn(`Give ${Math.min(5, n)} ${low(id)}`, 'offer', { camp: c.id, id, n: Math.min(5, n) })).join('');
+  return list.map(([id, n]) => does(D.baseOf(id), Math.min(5, n), `Give ${Math.min(5, n)} ${low(id)}`, 'offer', { camp: c.id, id, n: Math.min(5, n) })).join('');
 }
+// The card about whatever is under the finger or the mouse.
 export function describe(w, me, p) {
   if (p.k === 'goblin') {
     const a = w.animals.find((o) => o.id === p.id), c = a && w.camps.find((o) => o.id === a.camp);
     if (!c) return null;
-    const fear = fearOf(w, a, me), greed = greedOf(c, me), mood = a.sack ? 'It is running home with a full sack.' : fear > greed * D.TERROR ? 'It is terrified of you.' : fear >= greed ? 'It is afraid of you.' : bond(c, me) >= D.AT_PEACE ? 'It lets you be.' : 'It is not afraid of you, and it wants what you carry.';
-    return { title: `Goblin of ${c.name}`, text: `${a.hat ? `It wears ${/^[aeiou]/.test(low(a.hat)) ? 'an' : 'a'} ${low(a.hat)}. ` : ''}${mood} ${feeling(bond(c, me))}`, action: `<div class="acts">${btn('Attack', 'hunt', { id: a.id }, 'main')}${gifts(me, c)}</div>` };
+    const fear = fearOf(w, a, me), greed = greedOf(c, me), afraid = fear >= greed;
+    return { facts: `${a.sack ? spoken('It is running home with a full sack', 'goblin sack arrow skull') : afraid ? spoken(fear > greed * D.TERROR ? 'It is terrified of you' : 'It is afraid of you', 'goblin_afraid') : ''}${a.hat ? fact(a.hat, '', `It wears ${low(a.hat)}`) : ''}${mood(bond(c, me))}`, action: `<div class="acts">${does('swords', '', 'Attack', 'hunt', { id: a.id }, 'main')}${gifts(me, c)}</div>` };
   }
   if (p.k === 'lair') {
     const c = w.camps.find((o) => o.id === p.id);
     if (!c) return null;
     const n = w.animals.filter((a) => a.camp === c.id && dist(a, c) < 9).length, close = dist(c, me) <= D.GIFT_RANGE;
-    return { title: c.name, text: `${n ? `${n} ${n === 1 ? 'goblin is' : 'goblins are'} here.` : 'Nobody is guarding it.'} ${feeling(bond(c, me))}${close ? '' : ' Come closer to give them something.'}`, action: `<div class="acts">${btn('Open the chest', 'open', { id: c.id }, 'main')}${close ? gifts(me, c) : ''}</div>` };
+    return { title: c.name, facts: `${fact('goblin', n, n ? 'Goblins here' : 'Nobody is guarding it')}${mood(bond(c, me))}`, action: `<div class="acts">${does('chest', '', 'Open the chest', 'open', { id: c.id }, 'main')}${close ? gifts(me, c) : ''}</div>` };
   }
-  if (p.k === 'settler') { const s = S.settler(w, p.id); if (!s) return null; const v = S.carriedValue(s); return { title: `${s.name}, level ${S.level(s)}`, text: `${S.safe(w, s) ? 'Safe inside a zone' : 'Outside every zone'}. ${s.eq.vanity ? `Wearing ${/^[aeiou]/.test(low(s.eq.vanity)) ? 'an' : 'a'} ${low(s.eq.vanity)}. ` : ''}Carrying and wearing about ${num(v)} coins’ worth.`, action: `<div class="acts">${btn('Attack', 'attack', { id: s.id }, 'main', S.safe(w, s) || S.safe(w, me))}${btn('Pick their pocket', 'steal', { from: s.id }, 'steal', me.task?.k === 'steal' || S.load(me) >= S.room(me))}</div>` }; }
-  if (p.k === 'building') { const b = w.buildings.find((o) => o.id === p.id); if (!b) return null; return { title: BUILDINGS[b.k].name, text: `Built by ${b.owner === me.id ? 'you' : S.settler(w, b.owner)?.name ?? 'someone who has moved away'}. ${b.look < 0.55 ? 'Abandoned: no zone covers it.' : 'In good order.'}` }; }
-  if (p.k === 'spent') return { title: p.name, text: p.text };
+  if (p.k === 'settler') { const s = S.settler(w, p.id); if (!s) return null; const safe = S.safe(w, s); return { title: s.name, facts: `${fact('star', S.level(s), 'Level')}${fact(safe ? 'shield' : 'swords', '', safe ? 'Safe inside a zone' : 'Outside every zone')}${fact('coins', num(S.carriedValue(s)), 'What they carry and wear is worth about this')}${s.eq.vanity ? fact(D.baseOf(s.eq.vanity), '', `Wearing ${low(s.eq.vanity)}`) : ''}`, action: `<div class="acts">${does('swords', '', 'Attack', 'attack', { id: s.id }, 'main', safe || S.safe(w, me))}${does('hand', '', 'Pick their pocket', 'steal', { from: s.id }, 'steal', me.task?.k === 'steal' || S.load(me) >= S.room(me))}</div>` }; }
+  if (p.k === 'building') { const b = w.buildings.find((o) => o.id === p.id); if (!b) return null; const who = b.owner === me.id ? 'You' : S.settler(w, b.owner)?.name; return { title: who ?? '', facts: `${sign('house', 32)}${b.look < 0.55 ? fact('ruin', '', 'Abandoned: no zone covers it', 'hot') : fact('check', '', 'In good order')}` }; }
   return null;
 }
-

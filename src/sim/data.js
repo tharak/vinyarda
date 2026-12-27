@@ -7,12 +7,14 @@ export const SETTLERS = 4;         // the player and 3 simulated settlers
 export const CROWD = 120;          // settlers in npm run simulate, about as many as it can carry
 export const MARKUP = 10;          // the market sells at 10x what it pays
 
-// Reach of a market, in tiles. Each supply has diminishing returns, so a city
-// fed on a single resource stays small.
-export const REACH_BASE = 4;       // what any living market has...
-export const REACH_BASE_AT = 60;   // ...once its supplies are worth this much in all
-export const RUIN_BELOW = 10;      // with less than this it is a ruin, and has no zone
-export const REACH_PER_ROOT = 0.13;
+// A zone grows a ring at a time, once the city has gathered all that the next ring takes: so many
+// coins' worth of each of the four supplies. In between, its border stands still.
+export const REACH_BASE = 4;       // how far any living market reaches, in tiles
+export const RING = 2;             // and how much each ring adds
+export const RING_COST = 15;       // of each supply for the first ring, 4 times that for the second, 9 times for the third
+export const RING_KEEP = 0.3;      // a ring is lost once all supplies together are down to this share of what it took
+export const RUIN_BELOW = 10;      // with less than this in all it is a ruin, and has no zone...
+export const REVIVE_AT = 60;       // ...until it has this much again
 export const UPKEEP_PER_DAY = 1;   // supplies fall by a factor of e^-1 (63%) each day
 export const FOUND_MARGIN = 6;     // a new market must stand this far beyond every zone
 export const TAX = 0.05;            // of each sale between settlers. These coins are destroyed
@@ -31,22 +33,22 @@ export const CARRY = 30;           // items, before any bag
 export const CHESTS = [
   { name: 'Borrowed box', room: 80 },
   { name: 'Wooden chest', room: 280 },
-  { name: 'Bound chest', room: 500, coins: 500, in: { plank: 15, block: 8, copper_bar: 4, leather: 6, cooked_meat: 6, salve: 4 } },
-  { name: 'Strongbox', room: 800, coins: 2000, in: { plank: 30, block: 16, copper_bar: 10, leather: 12, cooked_meat: 12, salve: 10 } },
-  { name: 'Iron coffer', room: 1200, coins: 6000, in: { plank: 50, block: 30, copper_bar: 15, iron_bar: 5, leather: 20, stew: 10, salve: 15 } },
-  { name: 'Storeroom', room: 1800, coins: 15000, in: { plank: 80, block: 60, iron_bar: 15, leather: 30, bag: 3, stew: 20, salve: 25 } },
-  { name: 'Vault', room: 2600, coins: 35000, in: { plank: 120, block: 100, iron_bar: 30, leather: 40, pack: 1, stew: 35, salve: 40 } },
-  { name: 'Treasury', room: 4000, coins: 80000, in: { plank: 180, block: 160, iron_bar: 60, leather: 60, pack: 2, mail_armor: 1, stew: 60, salve: 60 } },
+  { name: 'Bound chest', room: 500, coins: 500, in: { plank: 15, block: 8, copper_ore: 8, leather: 6, cooked_meat: 6, salve: 4 } },
+  { name: 'Strongbox', room: 800, coins: 2000, in: { plank: 30, block: 16, copper_ore: 20, leather: 12, cooked_meat: 12, salve: 10 } },
+  { name: 'Iron coffer', room: 1200, coins: 6000, in: { plank: 50, block: 30, copper_ore: 30, iron_ore: 10, leather: 20, stew: 10, salve: 15 } },
+  { name: 'Storeroom', room: 1800, coins: 15000, in: { plank: 80, block: 60, iron_ore: 30, leather: 30, bag: 3, stew: 20, salve: 25 } },
+  { name: 'Vault', room: 2600, coins: 35000, in: { plank: 120, block: 100, iron_ore: 60, leather: 40, pack: 1, stew: 35, salve: 40 } },
+  { name: 'Treasury', room: 4000, coins: 80000, in: { plank: 180, block: 160, iron_ore: 120, leather: 60, pack: 2, mail_armor: 1, stew: 60, salve: 60 } },
 ];
 
 // What stands around the cross in every city, and where, from the cross. Each opens one
 // page. "at" is where you stand to use it, always near enough to trade.
 export const SQUARE = {
-  market: { name: 'Market', x: 0, y: 0, at: [0, 1.2] },
-  quests: { name: 'Notice board', x: 2.7, y: 1.5, at: [2, 1.9] },
-  build: { name: 'Builder’s yard', x: -4, y: -0.7, at: [-3, 0] },
-  city: { name: 'Town hall', x: -2.6, y: -3, at: [-1.8, -1.9] },
-  world: { name: 'Lookout', x: 2.5, y: -3, at: [1.8, -1.9] },
+  market: { name: 'Market', sign: 'coins', x: 0, y: 0, at: [0, 1.2] },
+  quests: { name: 'Notice board', sign: 'scroll', x: 2.7, y: 1.5, at: [2, 1.9] },
+  build: { name: 'Builder’s yard', sign: 'house', x: -4, y: -0.7, at: [-3, 0] },
+  city: { name: 'Town hall', sign: 'castle', x: -2.6, y: -3, at: [-1.8, -1.9] },
+  world: { name: 'Lookout', sign: 'map', x: 2.5, y: -3, at: [1.8, -1.9] },
 };
 
 export const SPEED = 4;            // tiles a second, empty-handed
@@ -107,45 +109,45 @@ export const RAW = {
 export const CAST = 3.4;           // tiles from where you stand to the fish
 
 // Crafted items. value = what goes in + the seconds it takes, shared out if it makes several.
+// What comes first in `in` is the thing itself one step earlier: every better version is made from the one
+// before it, with more added. For gear that may be the one you wear.
 export const RECIPES = {
   plank: { name: 'Plank', prof: 'carpentry', req: 1, time: 2, in: { wood: 2 }, supply: 'timber' },
   block: { name: 'Stone block', prof: 'masonry', req: 1, time: 3, in: { stone: 2 }, supply: 'stone' },
-  copper_bar: { name: 'Copper bar', prof: 'smithing', req: 1, time: 3, in: { copper_ore: 2, wood: 1 }, supply: 'goods' },
   leather: { name: 'Leather', prof: 'leatherworking', req: 1, time: 3, in: { hide: 2 }, supply: 'goods' },
   cooked_meat: { name: 'Cooked meat', prof: 'cooking', req: 1, time: 3, in: { meat: 1, wood: 1 }, supply: 'food', heal: 35 },
-  stew: { name: 'Stew', prof: 'cooking', req: 25, time: 5, in: { meat: 2, herb: 2 }, supply: 'food', heal: 75 },
+  stew: { name: 'Stew', prof: 'cooking', req: 25, time: 5, in: { cooked_meat: 2, herb: 2 }, supply: 'food', heal: 75 },
   salve: { name: 'Healing salve', prof: 'alchemy', req: 1, time: 3, in: { herb: 3 }, supply: 'food', heal: 45, combat: true },
 
   cooked_trout: { name: 'Grilled trout', prof: 'cooking', req: 1, time: 3, in: { trout: 1, wood: 1 }, supply: 'food', heal: 40 },
-  smoked_pike: { name: 'Smoked pike', prof: 'cooking', req: 40, time: 6, in: { pike: 1, herb: 2, wood: 1 }, supply: 'food', heal: 100 },
+  smoked_pike: { name: 'Smoked pike', prof: 'cooking', req: 40, time: 6, in: { pike: 1, herb: 2 }, supply: 'food', heal: 100 },
 
   line: { name: 'Fishing line', prof: 'leatherworking', req: 1, time: 2, in: { hide: 1 }, supply: 'goods' },
   bait: { name: 'Bait', prof: 'cooking', req: 1, time: 2, in: { meat: 1 }, makes: 4, supply: 'food' },
   rod: { name: 'Fishing rod', prof: 'carpentry', req: 1, time: 6, in: { plank: 2, line: 1 }, supply: 'timber', slot: 'rod', power: 1 },
-  copper_rod: { name: 'Copper-ringed rod', prof: 'smithing', req: 10, time: 10, in: { copper_bar: 1, plank: 2, line: 2 }, supply: 'goods', slot: 'rod', power: 1.5 },
+  copper_rod: { name: 'Copper-ringed rod', prof: 'smithing', req: 10, time: 10, in: { rod: 1, copper_ore: 2, line: 1 }, supply: 'goods', slot: 'rod', power: 1.5 },
 
-  copper_axe: { name: 'Copper axe', prof: 'smithing', req: 5, time: 8, in: { copper_bar: 2, plank: 1 }, supply: 'goods', slot: 'axe', power: 1.5 },
-  copper_pick: { name: 'Copper pickaxe', prof: 'smithing', req: 5, time: 10, in: { copper_bar: 3, leather: 1 }, supply: 'goods', slot: 'pick', power: 1.5 },
-  copper_knife: { name: 'Copper knife', prof: 'smithing', req: 3, time: 6, in: { copper_bar: 1, leather: 1 }, supply: 'goods', slot: 'knife', power: 1.5 },
-  copper_sword: { name: 'Copper sword', prof: 'smithing', req: 12, time: 12, in: { copper_bar: 3, leather: 1 }, supply: 'goods', slot: 'weapon', power: 10 },
+  copper_axe: { name: 'Copper axe', prof: 'smithing', req: 3, time: 8, in: { copper_ore: 4, plank: 1 }, supply: 'goods', slot: 'axe', power: 1.5 },
+  copper_pick: { name: 'Copper pickaxe', prof: 'smithing', req: 5, time: 10, in: { copper_ore: 6, leather: 1 }, supply: 'goods', slot: 'pick', power: 1.5 },
+  copper_knife: { name: 'Copper knife', prof: 'smithing', req: 1, time: 6, in: { copper_ore: 2, leather: 1 }, supply: 'goods', slot: 'knife', power: 1.5 },
+  copper_sword: { name: 'Copper sword', prof: 'smithing', req: 12, time: 12, in: { copper_ore: 6, leather: 1 }, supply: 'goods', slot: 'weapon', power: 10 },
   bag: { name: 'Leather bag', prof: 'leatherworking', req: 8, time: 8, in: { leather: 3 }, supply: 'goods', slot: 'bag', power: 20 },
   leather_armor: { name: 'Leather armour', prof: 'leatherworking', req: 15, time: 15, in: { leather: 5 }, supply: 'goods', slot: 'armor', power: 0.2 },
 
-  iron_bar: { name: 'Iron bar', prof: 'smithing', req: 30, time: 4, in: { iron_ore: 2, wood: 2 }, supply: 'goods' },
-  iron_axe: { name: 'Iron axe', prof: 'smithing', req: 40, time: 12, in: { iron_bar: 2, plank: 1 }, supply: 'goods', slot: 'axe', power: 2.2 },
-  iron_pick: { name: 'Iron pickaxe', prof: 'smithing', req: 40, time: 14, in: { iron_bar: 3, leather: 1 }, supply: 'goods', slot: 'pick', power: 2.2 },
-  iron_knife: { name: 'Iron knife', prof: 'smithing', req: 38, time: 10, in: { iron_bar: 1, leather: 1 }, supply: 'goods', slot: 'knife', power: 2.2 },
-  iron_sword: { name: 'Iron sword', prof: 'smithing', req: 45, time: 16, in: { iron_bar: 3, leather: 1 }, supply: 'goods', slot: 'weapon', power: 16 },
-  mail_armor: { name: 'Mail armour', prof: 'smithing', req: 55, time: 22, in: { iron_bar: 4, leather: 3 }, supply: 'goods', slot: 'armor', power: 0.38 },
-  iron_rod: { name: 'Iron-reeled rod', prof: 'smithing', req: 42, time: 14, in: { iron_bar: 2, plank: 2, line: 3 }, supply: 'goods', slot: 'rod', power: 2.2 },
-  pack: { name: 'Hauler’s pack', prof: 'leatherworking', req: 35, time: 14, in: { leather: 6, copper_bar: 1 }, supply: 'goods', slot: 'bag', power: 50 },
+  iron_axe: { name: 'Iron axe', prof: 'smithing', req: 35, time: 12, in: { copper_axe: 1, iron_ore: 4 }, supply: 'goods', slot: 'axe', power: 2.2 },
+  iron_pick: { name: 'Iron pickaxe', prof: 'smithing', req: 38, time: 14, in: { copper_pick: 1, iron_ore: 6 }, supply: 'goods', slot: 'pick', power: 2.2 },
+  iron_knife: { name: 'Iron knife', prof: 'smithing', req: 30, time: 10, in: { copper_knife: 1, iron_ore: 2 }, supply: 'goods', slot: 'knife', power: 2.2 },
+  iron_sword: { name: 'Iron sword', prof: 'smithing', req: 45, time: 16, in: { copper_sword: 1, iron_ore: 6 }, supply: 'goods', slot: 'weapon', power: 16 },
+  mail_armor: { name: 'Mail armour', prof: 'smithing', req: 55, time: 22, in: { leather_armor: 1, iron_ore: 8 }, supply: 'goods', slot: 'armor', power: 0.38 },
+  iron_rod: { name: 'Iron-reeled rod', prof: 'smithing', req: 40, time: 14, in: { copper_rod: 1, iron_ore: 4 }, supply: 'goods', slot: 'rod', power: 2.2 },
+  pack: { name: 'Hauler’s pack', prof: 'leatherworking', req: 35, time: 14, in: { bag: 1, leather: 3, copper_ore: 2 }, supply: 'goods', slot: 'bag', power: 50 },
 
   // Vanity: worth a good deal, good for nothing. It shows, to settlers and goblins alike.
   flower_crown: { name: 'Flower crown', prof: 'alchemy', req: 5, time: 12, in: { herb: 10 }, supply: 'food', slot: 'vanity', power: 0 },
   feathered_cap: { name: 'Feathered cap', prof: 'leatherworking', req: 12, time: 15, in: { leather: 4, herb: 2 }, supply: 'goods', slot: 'vanity', power: 0 },
-  carved_mask: { name: 'Carved mask', prof: 'carpentry', req: 20, time: 25, in: { plank: 10, herb: 3 }, supply: 'timber', slot: 'vanity', power: 0 },
-  copper_crown: { name: 'Copper crown', prof: 'smithing', req: 25, time: 30, in: { copper_bar: 12 }, supply: 'goods', slot: 'vanity', power: 0 },
-  antlered_hood: { name: 'Antlered hood', prof: 'leatherworking', req: 40, time: 40, in: { leather: 12, hide: 8 }, supply: 'goods', slot: 'vanity', power: 0 },
+  carved_mask: { name: 'Carved mask', prof: 'carpentry', req: 20, time: 25, in: { plank: 12 }, supply: 'timber', slot: 'vanity', power: 0 },
+  copper_crown: { name: 'Copper crown', prof: 'smithing', req: 25, time: 30, in: { flower_crown: 1, copper_ore: 20 }, supply: 'goods', slot: 'vanity', power: 0 },
+  antlered_hood: { name: 'Antlered hood', prof: 'leatherworking', req: 40, time: 40, in: { feathered_cap: 1, leather: 8, hide: 4 }, supply: 'goods', slot: 'vanity', power: 0 },
 };
 export const VANITY = Object.keys(RECIPES).filter((id) => RECIPES[id].slot === 'vanity');
 
@@ -169,7 +171,7 @@ export const SLOTS = {
 
 export const BUILDINGS = {
   house: { name: 'House', time: 10, in: { plank: 12, block: 8, leather: 2 }, text: `Your box in this city becomes a wooden chest with room for ${CHESTS[1].room}, which you can then upgrade.` },
-  market: { name: 'Market', time: 20, in: { plank: 16, block: 16, copper_bar: 4, leather: 4 }, text: 'Starts a new city. Must stand well outside every other zone.' },
+  market: { name: 'Market', time: 20, in: { plank: 16, block: 16, copper_ore: 8, leather: 4 }, text: 'Starts a new city. Must stand well outside every other zone.' },
 };
 
 // What stands on a tile, by number.

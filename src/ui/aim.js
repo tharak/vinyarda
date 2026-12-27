@@ -1,35 +1,38 @@
 // What the buttons by your thumb do: the closest thing, and whatever else makes sense where you stand.
 import { NODES, RAW, RECIPES, ITEMS, SQUARE, SLOTS, BUILDINGS, CHESTS, AT_PEACE, FRIENDS, GIFT_RANGE, HP, baseOf } from '../sim/data.js';
-import { dist, findNode } from '../sim/world.js';
+import { dist, findNode, goalOf } from '../sim/world.js';
 import { bond } from '../sim/goblins.js';
 import { marketNear, cityAt, power, safe, settler, holding, isHot, load, room, chestLevel, chestLoad, chestRoom, cannotUpgrade, canQueue, gainChance } from '../sim/sim.js';
 
 const VERB = { wood: 'Chop', herb: 'Pick', trout: 'Fish', pike: 'Fish' };
 const TOOL = { axe: 'copper_axe', pick: 'copper_pick', knife: 'copper_knife', weapon: 'copper_sword', rod: 'rod' };   // the picture of a crude one
-const PLACE = { market: ['Trade', 'coins'], quests: ['Quests', 'scroll'], build: ['Build', 'hammer'], city: ['City', 'castle'], world: ['Map', 'map'] };
+const PLACE = { market: ['Trade', 'coins'], quests: ['Quests', 'scroll'], build: ['Build', 'house'], city: ['City', 'castle'], world: ['Map', 'map'] };
+
+// The small sign on a button: what the thing on it is for.
+export const BADGE = { Heal: 'heart', Wear: 'helm', Deliver: 'scroll', Upgrade: 'up', 'Put in': 'chest', Give: 'castle', Offer: 'goblin', Make: 'anvil' };
 
 // Returns null or { verb, icon, at, d } with one of send (a command), visit, pile or pick. The icon is the thing you
-// would use for it, and `tool` its slot. `off` means that you lack the tool or the skill, and `send` will say so.
+// would use for it, `tool` its slot and `badge` what you would use it on. `off` means that you lack the tool or the skill, and `send` will say so.
 // `at` is the thing itself, or the spot to stand on. `mark` and `wide` say where to draw a ring instead.
 export function closest(w, me) {
   const using = (tool) => ({ tool, icon: baseOf(me.eq[tool]) ?? TOOL[tool] });
   // Whoever is hurting you comes before anything else.
   const foe = me.foe && w.t - me.foe.t < 6 && (me.foe.prey ? w.animals.find((a) => a.id === me.foe.id && !a.dead) : settler(w, me.foe.id));
-  if (foe && dist(foe, me) < 8 && (me.foe.prey || !(safe(w, me) || safe(w, foe)))) return { verb: 'Fight', ...using('weapon'), foe: true, at: foe, d: 0, send: [me.foe.prey ? 'hunt' : 'attack', { id: foe.id }] };
+  if (foe && dist(foe, me) < 8 && (me.foe.prey || !(safe(w, me) || safe(w, foe)))) return { verb: 'Fight', ...using('weapon'), badge: me.foe.prey ? foe.k : 'person', foe: true, at: foe, d: 0, send: [me.foe.prey ? 'hunt' : 'attack', { id: foe.id }] };
 
   const all = [], add = (at, within, verb, icon, what, near = 0) => { const d = Math.max(0, dist(at, me) - near); if (d < within) all.push({ verb, icon, at, d, ...what }); };
   for (const o of w.drops) add(o, 5, 'Pick up', 'sack', { send: ['loot', { id: o.id }] });
   for (const a of w.animals) {
     const c = a.camp && w.camps.find((o) => o.id === a.camp);
     if (c && !a.dead && bond(c, me) >= AT_PEACE) continue;   // no blows for friends
-    add(a, 5, a.dead ? 'Skin' : c ? 'Fight' : 'Hunt', '', { ...using(a.dead ? 'knife' : 'weapon'), send: ['hunt', { id: a.id }] });
+    add(a, 5, a.dead ? 'Skin' : c ? 'Fight' : 'Hunt', '', { ...using(a.dead ? 'knife' : 'weapon'), badge: a.k, send: ['hunt', { id: a.id }] });
   }
   for (let k = 1; k < NODES.length; k++) {
     const id = NODES[k].gives, r = RAW[id], n = findNode(w, me.x, me.y, k, 5);
-    if (n) add({ x: n.x, y: n.y }, 5, VERB[id] ?? 'Mine', id, { ...(r.tool ? using(r.tool) : {}), send: ['gather', { i: n.i }], off: me.skills[r.prof] < r.req || (!!r.tool && !power(me, r.tool)) });
+    if (n) add({ x: n.x, y: n.y }, 5, VERB[id] ?? 'Mine', id, { ...(r.tool ? { ...using(r.tool), badge: id } : {}), send: ['gather', { i: n.i }], off: me.skills[r.prof] < r.req || (!!r.tool && !power(me, r.tool)) });
   }
   for (const c of w.camps) add(c, 3.5, 'Lair', 'skull', { pick: { k: 'lair', id: c.id }, wide: 1.4 }, 0.8);
-  for (const s of w.settlers) for (const [m, p] of Object.entries(s.piles)) add(p, s === me ? 3 : 2, s === me ? 'Treasure' : 'Look', 'chest', { pile: [s, +m], wide: 0.75 }, 0.4);
+  for (const s of w.settlers) for (const [m, p] of Object.entries(s.piles)) add(p, s === me ? 3 : 2, s === me ? 'Treasure' : 'Look', 'chest', { pile: [s, +m], wide: 0.75, badge: s === me ? null : 'eye' }, 0.4);
   const m = marketNear(w, me);
   if (m) for (const [k, o] of Object.entries(SQUARE)) add({ x: m.x + o.at[0], y: m.y + o.at[1] }, 2.6, ...PLACE[k], { visit: [m, k], mark: { x: m.x + o.x, y: m.y + o.y + (k === 'market' ? 0.3 : 0) }, wide: { city: 1.6, market: 1.5 }[k] ?? 1.1 }, 0.4);
   const first = all.sort((a, b) => !!a.off - !!b.off || a.d - b.d)[0] ?? null;
@@ -61,11 +64,11 @@ export function handy(w, me, first, most = 3) {
   if (next && !cannotUpgrade(w, me, mine)) add('Upgrade', 'chest', { pile: first.pile, sub: 'chest' });
   const stow = home && load(me) && chestLoad(me, home) < chestRoom(w, me, home) && { send: ['stowAll', { m: home.id }] };
   if (stow && mine) add('Put in', 'sack', stow, load(me));
-  // What this city runs short of, out of what you carry and could not sell to a quest.
+  // What this city still needs for its next ring, out of what you carry and could not sell to a quest.
   if (m) {
-    const mean = Object.values(m.supplies).reduce((a, b) => a + b, 0) / 4, spare = bag.filter((id) => !ITEMS[id].slot && !here.some((q) => q.icon === id)).sort((a, b) => ITEMS[a].value - ITEMS[b].value);
-    const gift = Object.keys(m.supplies).filter((k) => m.supplies[k] <= mean).sort((a, b) => m.supplies[a] - m.supplies[b]).map((k) => spare.find((id) => ITEMS[id].supply === k)).find(Boolean);
-    if (gift) { const n = Math.min(10, me.inv[gift]); add('Give', gift, { send: ['give', { id: gift, n }] }, n); }
+    const goal = goalOf(m), lacks = (k) => goal - m.supplies[k], spare = bag.filter((id) => !ITEMS[id].slot && !here.some((q) => q.icon === id)).sort((a, b) => ITEMS[a].value - ITEMS[b].value);
+    const gift = Object.keys(m.supplies).filter((k) => lacks(k) > 0).sort((a, b) => lacks(b) - lacks(a)).map((k) => spare.find((id) => ITEMS[id].supply === k)).find(Boolean);
+    if (gift) { const n = Math.min(10, me.inv[gift], Math.ceil(lacks(ITEMS[gift].supply) / ITEMS[gift].value)); add('Give', gift, { send: ['give', { id: gift, n }] }, n); }
   }
   if (stow && !mine && load(me) * 2 > room(me)) add('Put in', 'sack', stow, load(me));
   // A lair that is close takes gifts. Finery pleases goblins, and nobody needs it.

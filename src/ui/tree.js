@@ -1,103 +1,80 @@
-// Every item in the game as a tree: what you gather is the root, and what is made of it
-// branches off to the right. Laid out from the recipes alone, so a new one finds its own place.
+// Everything that can be made, as one tree. What you gather is the root. Each step to the right is the
+// same thing one step further (or, for the pike, what it is caught with), and between the two stands what you add to it. A tap makes it. Laid out
+// from the recipes alone, so a new one finds its own place.
 import * as D from '../sim/data.js';
 import * as S from '../sim/sim.js';
 import { icon, sign } from './icons.js';
+import { CRAFT_SIGN, spoken } from './say.js';
 
 const { ITEMS, RAW, RECIPES, PROFESSIONS, NODES } = D;
 export const partsOf = (id) => RECIPES[id]?.in ?? (RAW[id]?.uses ? { [RAW[id].uses]: 1 } : {});
-// An item hangs from whatever makes up most of its worth.
-const parentOf = (id) => Object.entries(partsOf(id)).sort((a, b) => ITEMS[b[0]].value * b[1] - ITEMS[a[0]].value * a[1])[0]?.[0] ?? null;
-export const PARENT = Object.fromEntries(Object.keys(ITEMS).map((id) => [id, parentOf(id)]));
-export const USES = {};
-for (const id of Object.keys(ITEMS)) for (const k of Object.keys(partsOf(id))) (USES[k] ??= []).push(id);
+export const PARENT = Object.fromEntries(Object.keys(ITEMS).map((id) => [id, Object.keys(partsOf(id))[0] ?? null]));
 
-// Rows are counted by the leaves. A branch sits level with the middle of what grows from it.
+// Rows are counted by the leaves. The first branch goes straight on, the others hang below it.
 function grow(id, depth, top, out) {
-  const kids = Object.keys(ITEMS).filter((k) => PARENT[k] === id);
+  const kids = Object.keys(ITEMS).filter((k) => PARENT[k] === id).sort((a, b) => height(b) - height(a));
+  out[id] = { depth, row: top };
   let row = top;
   for (const k of kids) row = grow(k, depth + 1, row, out);
-  const first = out[kids[0]]?.row, last = out[kids.at(-1)]?.row;
-  out[id] = { depth, row: kids.length ? (first + last) / 2 : top };
   return Math.max(row, top + 1);
 }
-const TREES = Object.keys(ITEMS).filter((id) => !PARENT[id]).map((root) => {
-  const at = {}, rows = grow(root, 0, 0, at);
-  return { root, at, rows, deep: 1 + Math.max(...Object.values(at).map((o) => o.depth)) };
-});
+const height = (id) => 1 + Math.max(0, ...Object.keys(ITEMS).filter((k) => PARENT[k] === id).map(height));
+const TREES = Object.keys(ITEMS).filter((id) => !PARENT[id]).map((root) => { const at = {}, rows = grow(root, 0, 0, at); return { root, at, rows, deep: height(root) }; });
 
-const ROW = 66, GAP = 8, TILE = 38;
+const ROW = 57, GAP = 6, TILE = 42;
 export const layouts = new Map();
 // The trees share out over as many columns as there is room for.
 export function layout(width) {
-  const cols = width >= 860 ? 3 : width >= 620 ? 2 : 1, key = `${cols} ${Math.round(width)}`;
+  const cols = width >= 860 ? 3 : width >= 600 ? 2 : 1, key = `${cols} ${Math.round(width)}`;
   if (layouts.has(key)) return layouts.get(key);
   const sets = Array.from({ length: cols }, () => []), high = (c) => c.reduce((a, t) => a + t.rows * ROW + GAP, 0);
   if (cols === 1) sets[0] = TREES;
   else for (const t of [...TREES].sort((a, b) => b.rows - a.rows)) sets.sort((a, b) => high(a) - high(b))[0].push(t);
   for (const c of sets) c.sort((a, b) => TREES.indexOf(a) - TREES.indexOf(b));
   sets.sort((a, b) => TREES.indexOf(a[0]) - TREES.indexOf(b[0]));
-  const deep = sets.map((c) => Math.max(...c.map((t) => t.deep))), step = Math.min(116, (width - 14 * (cols - 1)) / deep.reduce((a, b) => a + b)), at = {};
+  const deep = sets.map((c) => Math.max(...c.map((t) => t.deep))), step = Math.max(70, Math.min(92, (width - 16 * (cols - 1)) / deep.reduce((a, b) => a + b))), at = {};
   let left = 0;
   sets.forEach((c, n) => {
     let top = 0;
-    for (const t of c) { for (const [id, o] of Object.entries(t.at)) at[id] = { x: left + (o.depth + 0.5) * step, y: top + o.row * ROW + TILE / 2 + 5 }; top += t.rows * ROW + GAP; }
-    left += deep[n] * step + 14;
+    for (const t of c) { for (const [id, o] of Object.entries(t.at)) at[id] = { x: left + o.depth * step + TILE / 2 + 3, y: top + o.row * ROW + ROW / 2 }; top += t.rows * ROW + GAP; }
+    left += deep[n] * step + 16;
   });
-  const out = { at, step, width: left - 14, height: Math.max(...sets.map(high)) };
+  const out = { at, step, width: left - 16 - (step - TILE - 8), height: Math.max(...sets.map(high)) };
   layouts.set(key, out);
   return out;
 }
 
 const low = (id) => ITEMS[id].name.toLowerCase();
-function about(id) {
-  const it = ITEMS[id], r = RAW[id];
-  if (r) { const from = NODES.find((n) => n?.gives === id)?.name.toLowerCase(); return `${from ? `Gathered from ${/^[aeiou]/.test(from) ? 'an' : 'a'} ${from}` : 'Taken from animals you hunt'}${r.uses ? `, and each takes one ${low(r.uses)}` : ''}.`; }
-  if (it.slot === 'rod') return it.power > 1 ? `Fishes ${it.power}× as fast.` : 'You cannot fish without one.';
-  if (['axe', 'pick', 'knife'].includes(it.slot)) return `Works ${it.power}× as fast as a crude one.`;
-  if (it.slot === 'weapon') return `Hits for about ${it.power}. A crude one does ${D.SLOTS.weapon.crude}.`;
-  if (it.slot === 'armor') return `Takes ${Math.round(it.power * 100)}% off every blow.`;
-  if (it.slot === 'bag') return `Lets you carry ${it.power} more.`;
-  if (it.slot === 'vanity') return 'Good for nothing but looks.';
-  if (it.heal) return `Heals ${it.heal}${it.combat ? ', even in a fight' : ''}.`;
-  return USES[id] ? 'A material for other things.' : '';
+const source = (id) => { const n = NODES.find((n) => n?.gives === id)?.name.toLowerCase(); return n ? `gathered from ${/^[aeiou]/.test(n) ? 'an' : 'a'} ${n}` : 'taken from animals you hunt'; };
+
+// ui.item is the item tapped last, ui.wide the room there is.
+export function craftPage(w, me, ui, { btn, esc, clock }) {
+  const m = S.cityAt(w, me), have = (id) => S.parts(me, m, id), { at, step, width, height } = layout(ui.wide || 900), Q = me.queue, T = me.task?.k === 'craft' ? me.task : null;
+  const chain = new Set(); for (let id = ui.item; id; id = PARENT[id]) chain.add(id);   // what the tapped one comes from
+  let lines = '', lit = '', nodes = '';
+  for (const id of Object.keys(ITEMS)) {
+    const o = at[id], r = RECIPES[id], { prof, req } = r ?? RAW[id], n = have(id), known = me.skills[prof] >= req, up = PARENT[id], direct = !!r && !S.cannotQueue(w, me, id, m), soon = !!r && !direct && !!S.planOf(w, me, id, m);
+    if (up) {
+      const a = at[up], d = `M${a.x + TILE / 2} ${a.y}${a.y === o.y ? '' : `H${a.x + TILE / 2 + 5}V${o.y - 6}q0 6 6 6`}H${o.x - TILE / 2}`; if (chain.has(id)) lit += d; else lines += d;
+    }
+    // What is added on the way here: how many of the one before if more than one, then everything else.
+    const adds = Object.entries(partsOf(id)).filter(([k, q]) => k !== up || q > 1), wide = step - TILE;
+    if (adds.length) nodes += `<span class="adds" style="left:${(o.x - TILE / 2 - wide).toFixed(1)}px;top:${(o.y - ROW / 2).toFixed(1)}px;width:${wide.toFixed(1)}px" aria-hidden="true">${adds.map(([k, q]) => `<span class="${have(k) >= q ? 'ok' : 'short'}">${k === up ? '×' : icon(k, 18, 'sign')}<b>${q}</b></span>`).join('')}</span>`;
+    const queued = Q.find((q) => q.id === id)?.n ?? 0, now = T?.id === id, worn = S.wears(me, id), parts = Object.entries(partsOf(id)).map(([k, q]) => `${q} ${low(k)}`).join(', ');
+    const said = `${ITEMS[id].name}${what(id)}. ${r ? `Made of ${parts}. ${known ? `${PROFESSIONS[prof]} ${me.skills[prof]}` : `Needs ${PROFESSIONS[prof]} ${req}, and you have ${me.skills[prof]}`}` : `Raw, ${source(id)}${parts ? `, each with ${parts}` : ''}`}.${n ? ` You have ${n}${worn ? ', and wear one' : ''}.` : ''}`;
+    nodes += `<button id="n-${id}" class="node ${[r ? '' : 'raw', direct ? 'can' : soon ? 'soon' : '', known ? '' : 'locked', id === ui.item ? 'sel' : '', worn ? 'worn' : ''].filter(Boolean).join(' ')}" data-craft="${id}" aria-label="${esc(said)}" style="left:${(o.x - TILE / 2).toFixed(1)}px;top:${(o.y - TILE / 2).toFixed(1)}px">${now ? `<i class="done" style="height:${Math.round(Math.min(1, T.t / S.craftTime(me, id)) * 100)}%"></i>` : ''}${icon(id, 33)}${n ? `<i class="n">${n > 999 ? '999+' : n}</i>` : ''}${queued ? `<i class="q">+${queued * (r.makes ?? 1)}</i>` : ''}${known ? '' : `<i class="req">${sign(CRAFT_SIGN[prof], 13)}${req}</i>`}</button>`;
+  }
+  return `${Q.length ? queue(w, me, ui, m, { btn, clock }) : ''}<div class="tree"><div class="forest" style="width:${width.toFixed(1)}px;height:${height}px"><svg width="${width.toFixed(1)}" height="${height}" aria-hidden="true"><path class="limb" d="${lines}"/><path class="limb lit" d="${lit}"/></svg>${nodes}</div></div>`;
+}
+// What it does, for whoever holds a finger on it.
+function what(id) {
+  const { slot, power: n, heal, combat } = ITEMS[id];
+  return slot === 'weapon' ? `, ${n} a blow` : slot === 'armor' ? `, takes ${Math.round(n * 100)}% off every blow` : slot === 'bag' ? `, lets you carry ${n} more` : slot === 'vanity' ? ', good for nothing but looks' : slot ? `, works ${n}× as fast` : heal ? `, heals ${heal}${combat ? ' even in a fight' : ''}` : '';
 }
 
-// ui.item is the item looked at, ui.wide the room there is.
-export function craftPage(w, me, ui, { btn, esc, num, clock }) {
-  const m = S.cityAt(w, me), have = (id) => S.stock(me, m, id), view = layout(ui.wide || 900), { at } = view;
-  const skill = (id) => { const r = RECIPES[id] ?? RAW[id]; return me.skills[r.prof] >= r.req; };
-  const sel = ITEMS[ui.item] ? ui.item : 'plank', Q = me.queue;
-  const chain = new Set();   // everything that goes into it, down to what you gather
-  (function walk(id) { chain.add(id); for (const k of Object.keys(partsOf(id))) walk(k); })(sel);
-  const bend = (a, b) => { const x = a.x + view.step / 2 + 1; return `M${a.x + TILE / 2} ${a.y}H${x - 6}${Math.abs(a.y - b.y) < 1 ? '' : `Q${x} ${a.y} ${x} ${a.y + Math.sign(b.y - a.y) * 6}V${b.y - Math.sign(b.y - a.y) * 6}Q${x} ${b.y} ${x + 6} ${b.y}`}H${b.x - TILE / 2}`; };
-  const over = (a, b) => `M${a.x} ${a.y}C${a.x + (b.x - a.x) * 0.5} ${a.y} ${a.x + (b.x - a.x) * 0.5} ${b.y} ${b.x} ${b.y}`;
-  let lines = '', lit = '';
-  for (const [id, up] of Object.entries(PARENT)) if (up) { const d = bend(at[up], at[id]); if (chain.has(id)) lit += `<path d="${d}"/>`; else lines += d; }
-  for (const id of chain) for (const k of Object.keys(partsOf(id))) if (k !== PARENT[id]) lit += `<path class="far" d="${over(at[k], at[id])}"/>`;
-  const nodes = Object.keys(ITEMS).map((id) => {
-    const can = RECIPES[id] && !S.cannotQueue(w, me, id, m), n = have(id), known = skill(id), cls = [can ? 'can' : known ? '' : 'locked', chain.has(id) ? 'part' : '', id === sel ? 'sel' : '', RAW[id] ? 'raw' : ''].filter(Boolean).join(' ');
-    return `<button id="n-${id}" class="node ${cls}" data-item="${id}" aria-pressed="${id === sel}" aria-label="${esc(ITEMS[id].name)}${can ? ', you can make it now' : known ? '' : ', needs more skill'}${n ? `, you have ${n}` : ''}" style="left:${(at[id].x - view.step / 2).toFixed(1)}px;top:${(at[id].y - TILE / 2 - 5).toFixed(1)}px;width:${view.step.toFixed(1)}px"><span class="tile">${icon(id, 29)}${n ? `<i>${n > 999 ? '999+' : n}</i>` : ''}</span><span>${ITEMS[id].name}</span></button>`;
-  }).join('');
-
-  const r = RECIPES[sel], raw = RAW[sel], prof = (r ?? raw).prof, req = (r ?? raw).req, mine = me.skills[prof], why = r && S.cannotQueue(w, me, sel, m), c = S.gainChance(mine, req);
-  const most = why ? 0 : S.canQueue(w, me, sel, m), makes = r?.makes ?? 1, slot = ITEMS[sel].slot, worn = slot && D.baseOf(me.eq[slot]) === sel, clean = S.holding(me, m, sel);
-  const chips = (list) => list.map(([id, text, cls = '']) => `<button class="chip ${cls}" data-item="${id}">${icon(id, 22)}${text}</button>`).join('');
-  return `<div class="tree"><p class="key"><span><i class="raw"></i>You gather it</span><span><i class="can"></i>You can make it now</span><span><i class="locked"></i>Needs more skill</span></p><div class="forest" style="width:${view.width.toFixed(1)}px;height:${view.height}px"><svg width="${view.width.toFixed(1)}" height="${view.height}" aria-hidden="true"><path class="limb" d="${lines}"/><g class="lit">${lit}</g></svg>${nodes}</div></div>
-  <section class="detail">
-    ${Q.length ? queue(w, me, ui, m, { btn, clock }) : ''}
-    <div class="head">${icon(sel, 44)}<div><h3>${ITEMS[sel].name}</h3><p class="dim">Worth ${num(ITEMS[sel].value)}${have(sel) ? `. You have ${have(sel)}${have(sel) > clean ? `, ${clean ? have(sel) - clean : 'all'} stolen` : ''}` : ''}${worn ? '. You are wearing one' : ''}</p></div></div>
-    <p>${about(sel)} <span class="${mine < req ? 'short' : 'dim'}">${mine < req ? `Needs ${PROFESSIONS[prof]} ${req}, and you have ${mine}.` : `${PROFESSIONS[prof]} ${mine}: ${c > 0.75 ? 'teaches you a lot' : c > 0.4 ? 'teaches you' : c > 0.05 ? 'teaches a little' : 'teaches next to nothing'}.`}</span></p>
-    ${r ? `<div class="chips">${chips(Object.entries(r.in).map(([k, q]) => [k, `${q} ${low(k)} <small>${have(k)}</small>`, have(k) >= q ? 'ok' : 'short']))}</div>
-    <div class="acts">${btn(`${Q.length ? 'Add' : 'Make'} ${makes}`, 'queue', { id: sel, n: 1 }, 'main', !!why)}${most > 5 ? btn(String(5 * makes), 'queue', { id: sel, n: 5 }) : ''}${most > 1 ? btn(`All ${most * makes}`, 'queue', { id: sel, n: most }) : ''}${slot && clean && !worn ? btn('Wear', 'equip', { id: sel }) : ''}</div>${why && mine >= req ? `<p class="dim">${why}</p>` : ''}` : ''}
-    ${slot && have(sel) ? `<div class="acts">${btn('Take one apart', 'recycle', { id: sel, n: 1 }, '', !!S.cannotRecycle(w, me, sel, m))}${clean > 1 && !S.cannotRecycle(w, me, sel, m) ? btn(`All ${clean}`, 'recycle', { id: sel, n: clean }) : ''}<span class="dim">${me.skills.recycling < req ? `Needs Recycling ${req}` : `Each part comes back ${Math.round(S.salvage(me) * 100)}% of the time`}</span></div>` : ''}
-    ${USES[sel] ? `<div class="uses"><span class="dim">Goes into</span><div class="chips">${chips(USES[sel].map((id) => [id, ITEMS[id].name]))}</div></div>` : ''}
-  </section>`;
-}
-
-// What is being made and what comes after it. Each line can be taken out again.
+// What is being made and what comes after it. A tap takes one out again.
 function queue(w, me, ui, m, { btn, clock }) {
-  const T = me.task?.queued ? me.task : null, Q = me.queue, now = T ? Q.findIndex((q) => q.id === T.id) : -1, long = Q.reduce((a, q) => a + S.craftTime(me, q.id) * q.n, 0) - (T?.t ?? 0);
-  return `<div class="queue"><div class="acts"><b class="grow">Queue <span class="dim">${T ? `${clock(Math.max(1, long))} left` : 'waiting'}</span></b>${T ? `<button class="fast" data-fast aria-pressed="${ui.speed > 1}">${sign('fast', 18)}${ui.speed > 1 ? 'Slow down' : 'Speed up'}</button>` : ''}${btn('Clear', 'unqueue')}</div>
-    <div class="chips">${Q.map((q, i) => `<button class="chip${i === now ? ' now' : ''}" data-do="unqueue" data-args="{&quot;i&quot;:${i}}" aria-label="Take ${q.n} ${low(q.id)} out of the queue">${icon(q.id, 24)}${q.n * (RECIPES[q.id].makes ?? 1)}<span aria-hidden="true">✕</span></button>`).join('')}</div>${T ? '' : `<p class="dim">${me.task ? 'It goes on when you stand still.' : S.cannotCraft(w, me, Q[0].id, m) ?? ''}</p>`}</div>`;
+  const T = me.task?.queued ? me.task : null, Q = me.queue, now = T ? Q.findIndex((q) => q.id === T.id) : -1, long = Q.reduce((a, q) => a + S.craftTime(me, q.id) * q.n, 0) - (T?.t ?? 0), why = !T && !me.task && S.cannotCraft(w, me, Q[0].id, m), more = RECIPES[ui.item] ? S.canQueue(w, me, ui.item, m) : 0;
+  return `<div class="queue"><div>${Q.map((q, i) => `<button class="cell small${i === now ? ' now' : ''}" data-do="unqueue" data-args="{&quot;i&quot;:${i}}" aria-label="Take ${q.n} ${low(q.id)} out of the queue">${icon(q.id, 28)}<i>${q.n * (RECIPES[q.id].makes ?? 1)}</i></button>`).join('')}${why ? spoken(why) : ''}</div>
+    ${more > 1 ? btn(`${icon(ui.item, 22, 'sign')}<b>+${more * (RECIPES[ui.item].makes ?? 1)}</b>`, `Make all you can: ${more * (RECIPES[ui.item].makes ?? 1)} ${low(ui.item)}`, 'queue', { id: ui.item, n: more }) : ''}<span class="fact" role="img" aria-label="${T ? 'Time left' : 'Waiting. It goes on when you stand still'}">${sign('clock', 20)}${T ? `<b>${clock(Math.max(1, long))}</b>` : ''}</span>${T ? `<button class="fast" data-fast aria-pressed="${ui.speed > 1}" aria-label="${ui.speed > 1 ? 'Slow down' : 'Speed up'}">${sign('fast', 22)}</button>` : ''}${btn(sign('cross', 20), 'Clear the queue', 'unqueue')}</div>`;
 }
