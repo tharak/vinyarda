@@ -2,8 +2,11 @@
 // know is built here once: it must have a body, stand on the ground, face outwards and stay light.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ANIMALS, ITEMS, METALS, MOUNTS, NODES, SQUARE } from '../src/sim/data.js';
+import { ANIMALS, ITEMS, METALS, MOUNTS, NODES, SQUARE, STAGE, STAGES } from '../src/sim/data.js';
+import { onFoot } from '../src/sim/towers.js';
+import { partsOf } from '../src/ui/castle.js';
 import { coil, dragonPuppet, dressBeast, dressDragon, dressed, dressFolk, fallen, folkPuppet, fourLegs, HUMAN, KIN, looksKept, pose, Puppet, trot } from '../src/ui3d/figures.js';
+import { DEEP, ruinOf } from '../src/ui3d/castle.js';
 import * as nature from '../src/ui3d/nature.js';
 import * as town from '../src/ui3d/town.js';
 
@@ -44,6 +47,22 @@ test('all who live in lairs have a body and a home, and lie down when they die',
   for (const k of ['spire', 'beacon', 'broken', 'horned']) for (const fire of [null, 'gold', 'fell', 'cold']) sound(`tower with a ${k}`, town.spireOf(k, fire, fire && '#a02a22')(), 4200);
   for (const full of [true, false]) sound('yard', town.yard(full)(), 3400);
   for (const k of ['goblin', 'kobold', 'skeleton', 'orc', 'troll', 'dragon']) for (const full of [true, false]) sound(`lair of ${k}`, town.den(k, full)(), 3400);
+});
+
+test('a ruin grows into a castle, part by part, on ground of its own', () => {
+  assert.equal(partsOf(STAGE.tower).length, 0); let high = 0, facets = 0;
+  for (const kind of ['spire', 'beacon', 'broken', 'horned']) {
+    const ruin = sound(`ruin with a ${kind}`, ruinOf(kind, null)(), 2200), whole = town.spireOf(kind, 'gold', null)(); whole.computeBoundingBox(); assert.ok(ruin.max.y < whole.boundingBox.max.y * 0.6, 'hardly half of it is left'); sound('claimed ruin', ruinOf(kind, '#a02a22')(), 2200);
+  }
+  for (let level = STAGE.market; level < STAGES.length; level++) {
+    const all = partsOf(level), grand = level === STAGE.castle, c = { x: 0, y: 0, level }; assert.deepEqual(all.slice(0, partsOf(level - 1).length), partsOf(level - 1), 'nothing goes when something is built on');
+    let top = 0; facets = 0; for (const o of all) {
+      assert.ok(onFoot(c, o.x, o.y), `${o.k} stands beside the ground that is kept clear`);
+      for (const fire of ['gold', null]) { const g = DEEP[o.k]('broken', fire, fire && '#a02a22', o, grand)(), b = sound(o.k, g, 5400); if (fire) { top = Math.max(top, b.max.y); facets += g.getAttribute('position').count / 3; } }
+    }
+    assert.ok(top >= high, STAGES[level].name); high = top;
+  }
+  assert.ok(facets < 26000, `a castle has ${facets} facets`);
 });
 
 test('whatever can be worn shows on the figure', () => {

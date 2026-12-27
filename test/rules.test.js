@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as D from '../src/sim/data.js';
 import * as S from '../src/sim/sim.js';
 import { dares } from '../src/sim/bots.js';
-import { arrive, awe, band, baseAt, bandsFor, couldBeat, footTiles, hoardValue, priceOf, take, towerOf } from '../src/sim/towers.js';
+import { arrive, awe, band, baseAt, bandsFor, couldBeat, escort, footTiles, hoardValue, hold, inCourt, priceOf, strength, take, towerOf } from '../src/sim/towers.js';
 import { asOld } from './old.js';
 import { layout, LINES, PARENT } from '../src/ui/tree.js';
 import { drawn } from '../src/ui/icons.js';
@@ -597,7 +597,7 @@ test('a save from before the square moves houses off it and loses none', () => {
   const { w, a, m } = pair(), old = asOld(w, 4);
   for (const [n, [x, y]] of [[-4, -1], [3, 1], [-3, -3], [7, 2]].entries()) old.buildings.push({ id: 9000 + n, k: 'house', x: m.x + x - SHIFT, y: m.y + y - SHIFT, owner: a.id, market: m.id, look: 1 });
   const l = S.loadWorld(JSON.stringify(old)), far = l.buildings.find((b) => b.id === 9003);
-  assert.equal(l.v, 16); assert.equal(l.buildings.length, old.buildings.length);
+  assert.equal(l.v, 17); assert.equal(l.buildings.length, old.buildings.length);
   assert.deepEqual([far.x, far.y], [m.x + 7, m.y + 2]);
   for (const b of l.buildings) for (const o of Object.values(D.SQUARE)) assert.ok(Math.hypot(m.x + o.x - b.x, m.y + o.y - b.y) >= 1.8, b.id);
   assert.equal(new Set(l.buildings.map((b) => `${b.x},${b.y}`)).size, l.buildings.length);
@@ -673,7 +673,7 @@ test('a save from before piles gives everyone one, and keeps all they own', () =
   const w = S.createWorld(4), old = asOld(w, 5);
   for (const s of old.settlers) { delete s.piles; s.chests = { [old.markets[0].id]: { wood: 3 } }; }
   const l = S.loadWorld(JSON.stringify(old));
-  assert.equal(l.v, 16); assert.equal(spots(l).length, l.settlers.length);
+  assert.equal(l.v, 17); assert.equal(spots(l).length, l.settlers.length);
   assert.ok(l.settlers.every((s) => S.chest(s, l.markets[0]).wood === 3));
   assert.deepEqual(JSON.parse(S.saveWorld(S.loadWorld(S.saveWorld(l)))).settlers.map((s) => s.piles), l.settlers.map((s) => s.piles));
 });
@@ -747,7 +747,7 @@ test('in an old save most settlers move away, and every coin is still accounted 
   const purse = me.coins, set = w.bids.filter((b) => b.by === me.id).reduce((a, b) => a + b.n * b.price, 0), had = S.count(me.chests[m.id], 'block'), old = asOld(w, 7);
   delete old.econ.burned.left; old.camps = [1, 2].map((n) => ({ id: 90002 + n, name: `Mudmaw ${n}`, x: 20 + n * 30, y: 30, hoard: { wood: 3 }, coins: 0, seen: {}, bond: {}, paid: {}, breedAt: 0, raidAt: 1e9 })); old.animals = old.animals.filter((a) => !a.camp);
   const l = S.loadWorld(JSON.stringify(old)), you = l.settlers.find((s) => !s.mind), books = () => Object.values(l.econ.made).reduce((a, b) => a + b) - Object.values(l.econ.burned).reduce((a, b) => a + b);
-  assert.equal(l.v, 16); assert.equal(l.settlers.length, 4); assert.equal(l.towers.filter((c) => c.race).length, 1); assert.ok(l.econ.burned.left > 0);
+  assert.equal(l.v, 17); assert.equal(l.settlers.length, 4); assert.equal(l.towers.filter((c) => c.race).length, 1); assert.ok(l.econ.burned.left > 0);
   assert.ok(Math.abs(S.circulating(l) - books()) < 0.01); assert.equal(you.coins, purse + set, 'your offers come back to you');
   assert.ok(!l.buildings.some((b) => b.k === 'forge')); assert.equal(S.count(you.chests[m.id], 'block'), had + 14, 'you get the stone of your forge back'); assert.ok(l.buildings.some((b) => b.id === 90002), 'their houses stay');
   assert.ok(!you.daily.list.some((q) => q.k === 'defeat')); assert.ok(l.animals.every((a) => !a.camp || l.towers.some((c) => c.id === a.camp)));
@@ -1031,7 +1031,7 @@ test('the better your arms, the more of them you can take on', () => {
 test('a save from the smaller world lies in the middle of the larger one, with everything where it was', () => {
   const w = S.createWorld(12, { settlers: 24 }); for (let n = 0; n < 6000 * 3; n++) S.step(w);
   const cut = w.kind.findIndex((k, i) => k === 1 && Math.hypot((i % D.SIZE) - w.start.x, Math.floor(i / D.SIZE) - w.start.y) < 20); w.left[cut] = 0; w.spentAt[cut] = w.t;
-  const l = S.loadWorld(JSON.stringify(asOld(w))); assert.equal(l.v, 16);
+  const l = S.loadWorld(JSON.stringify(asOld(w))); assert.equal(l.v, 17);
   assert.deepEqual(l.markets.map((m) => [m.x, m.y]), w.markets.map((m) => [m.x, m.y])); assert.deepEqual(l.buildings.map((b) => [b.x, b.y]), w.buildings.map((b) => [b.x, b.y]));
   assert.deepEqual(l.settlers.map((s) => s.piles), w.settlers.map((s) => s.piles)); assert.deepEqual([...l.roads], [...w.roads]); assert.equal(l.left[cut], 0);
   for (const s of l.settlers) assert.equal(s.skills.jewelry, s.skills.smithing, 'whoever knew how to make rings still does');
@@ -1056,12 +1056,11 @@ function atTower(race = null, n = 0) {
   return { ...p, c };
 }
 const arm = (s) => { s.eq.weapon = 'mithril_sword'; s.eq.armor = 'mithril_mail'; };
-const timber = (s) => { for (const [id, n] of Object.entries(D.BUILDINGS.house.in)) S.put(s.inv, id, n); };
-// Their house beside their tower, on the first free spot.
-function settleDown(w, s, c) {
-  timber(s);
-  for (let y = c.y + 3; y < c.y + 7; y++) for (let x = c.x - 6; x < c.x + 7; x++) if (!S.cannotBuild(w, s, 'house', x, y)) { place(s, x, y + 1.2); ok(S.act(w, s.id, 'build', { k: 'house', x, y })); for (let n = 0; n < 200 && s.task; n++) { w.animals = w.animals.filter((o) => o.test); S.step(w); } return w.buildings.at(-1); }
-  assert.fail('nowhere to build');
+const timber = (s, k = D.BUILDINGS.house) => { for (const [id, n] of Object.entries(k.in)) S.put(s.inv, id, n); };
+// Their tower is built up to this stage, from what they carry.
+function buildUp(w, s, c, level = 1) {
+  for (place(s, c.x, c.y + 2); c.level < level;) { timber(s, D.STAGES[c.level + 1]); const was = c.level; ok(S.act(w, s.id, 'raise')); for (let n = 0; n < 700 && s.task; n++) { w.animals = w.animals.filter((o) => o.test); S.step(w); } assert.equal(c.level, was + 1); }
+  return baseAt(w, c);
 }
 
 test('twelve towers stand in the same places on the same land, each on clear ground of its own', () => {
@@ -1079,7 +1078,7 @@ test('twelve towers stand in the same places on the same land, each on clear gro
 test('an empty tower is claimed by walking in, and nobody holds two', () => {
   const { w, a, b, c } = atTower(), other = w.towers.find((o) => o !== c && !o.race);
   place(a, c.x, c.y + 20); no(S.act(w, a.id, 'claim', { id: c.id }), /closer to the tower/);
-  place(a, c.x, c.y + 4); ok(S.act(w, a.id, 'claim', { id: c.id })); assert.equal(towerOf(w, a), c);
+  place(a, c.x, c.y + 4); ok(S.act(w, a.id, 'claim', { id: c.id })); assert.equal(towerOf(w, a), c); assert.equal(baseAt(w, c), null, 'nobody lives in a ruin');
   no(S.act(w, a.id, 'claim', { id: c.id }), /yours already/);
   place(a, other.x, other.y + 3); ok(S.act(w, a.id, 'claim', { id: other.id })); assert.equal(towerOf(w, a), other); assert.equal(c.master, null);
   no(S.act(w, b.id, 'claim', { id: 12345 }), /gone/);
@@ -1090,6 +1089,9 @@ test('folk who fear a settler enough give in, the dead never do', () => {
   no(S.act(w, a.id, 'claim', { id: c.id }), /do not fear you enough/); assert.ok(awe(w, c, a) < 1);
   arm(a); assert.ok(awe(w, c, a) >= 1, String(awe(w, c, a))); ok(S.act(w, a.id, 'claim', { id: c.id }));
   assert.equal(c.master, a.id); assert.equal(c.race, 'goblin'); assert.equal(band(w, c).length, 4);
+  // It never stood empty, so it is a base at once. Their home stays where it was until they move in, with all they have.
+  const m = S.market(w, a.home), base = baseAt(w, c); assert.equal(c.level, 1); assert.ok(!m.tower); assert.equal(S.houseOf(w, a, base), c); a.coins = 70; a.chests[m.id] = { stone: 4 }; a.upgrades[m.id] = 1;
+  place(a, c.x, c.y + 2); ok(S.act(w, a.id, 'settle')); assert.equal(a.home, base.id); assert.equal(a.chests[base.id].stone, 4); assert.equal(a.chests[m.id], undefined); assert.equal(S.chestLevel(w, a, base), 2); assert.equal(S.treasure(a, base), 70 + 4 * D.ITEMS.stone.value);
   const dead = atTower('skeleton', 1); arm(dead.a); no(S.act(dead.w, dead.a.id, 'claim', { id: dead.c.id }), /fear nobody/);
 });
 
@@ -1102,28 +1104,57 @@ test('folk can be bought instead, friends for less, and share out what they had'
   assert.equal(w.econ.burned.hire, full / 2 + 30); assert.equal(S.circulating(w) + w.econ.burned.hire, was);
   no(S.act(w, a.id, 'hire', { id: c.id }), /serve you already/);
   const dead = atTower('skeleton', 2); dead.a.coins = 1e6; no(S.act(dead.w, dead.a.id, 'hire', { id: dead.c.id }), /cannot be hired/);
-  place(b, c.x, c.y + 4); b.coins = 5000; ok(S.act(w, b.id, 'hire', { id: c.id })); assert.equal(c.master, b.id);   // no house stands here, so whoever pays has them
+  place(b, c.x, c.y + 4); b.coins = 5000; no(S.act(w, b.id, 'hire', { id: c.id }), /well looked after/);
+  baseAt(w, c).reach = 0; ok(S.act(w, b.id, 'hire', { id: c.id })); assert.equal(c.master, b.id); assert.equal(c.level, 1);   // but once the supplies have run out, whoever pays has them
 });
 
 test('an empty tower of yours can be filled with folk for hire', () => {
   const { w, a, c } = atTower(); a.coins = 5000;
   no(S.act(w, a.id, 'hire', { id: c.id, race: 'orc' }), /nobody to pay/);
-  ok(S.act(w, a.id, 'claim', { id: c.id })); no(S.act(w, a.id, 'hire', { id: c.id, race: 'skeleton' }), /cannot be hired/); no(S.act(w, a.id, 'hire', { id: c.id, race: 'constructor' }), /cannot be hired/);
+  ok(S.act(w, a.id, 'claim', { id: c.id })); no(S.act(w, a.id, 'hire', { id: c.id, race: 'orc' }), /live in a ruin/); buildUp(w, a, c);
+  no(S.act(w, a.id, 'hire', { id: c.id, race: 'skeleton' }), /cannot be hired/); no(S.act(w, a.id, 'hire', { id: c.id, race: 'constructor' }), /cannot be hired/);
   ok(S.act(w, a.id, 'hire', { id: c.id, race: 'orc' })); assert.equal(c.race, 'orc'); assert.ok(band(w, c).length >= 1); assert.equal(c.master, a.id);
 });
 
-test('a house beside your tower makes it a base: your home and coins move there, and its door does all a city does', () => {
+test('a ruin of yours is built up into a tower: your home and coins move there, and with a market it does all a city does', () => {
   const { w, a, m, c } = atTower();
-  a.coins = 300; timber(a); no(S.cannotBuild(w, a, 'house', c.x, c.y + 4), /inside a city’s zone, or beside a tower of yours/);
-  ok(S.act(w, a.id, 'claim', { id: c.id })); no(S.cannotBuild(w, a, 'house', c.x, c.y), /clear/); a.inv = {};
-  const b = settleDown(w, a, c), base = baseAt(w, c);
-  assert.ok(base); assert.equal(base.name, c.name); assert.equal(a.home, base.id); assert.equal(b.market, base.id); assert.equal(S.treasure(a, base), 300); assert.equal(S.treasure(a, m), 0);
-  assert.ok(zoneAt(w, b.x, b.y)); assert.ok(!S.peace(w, b.x, b.y)); assert.equal(S.cities(w).includes(base), false);
-  assert.equal(S.doorOf(w, a), base.id); place(a, b.x, b.y + 1);
-  a.inv = { stone: 9 }; ok(S.act(w, a.id, 'stow', { id: 'stone', n: 2 })); assert.equal(a.chests[base.id].stone, 2);
-  ok(S.act(w, a.id, 'sell', { id: 'stone', n: 1 })); ok(S.act(w, a.id, 'give', { id: 'stone', n: 3 })); assert.ok(base.supplies.stone > D.BASE_START);
-  ok(S.act(w, a.id, 'post', { id: 'wood', n: 2, each: 5 }));
-  timber(a); no(S.cannotBuild(w, a, 'house', b.x + 3, b.y), /stands here already/);
+  a.coins = 300; no(S.act(w, a.id, 'raise'), /have no tower/); assert.equal(c.level, 0);
+  ok(S.act(w, a.id, 'claim', { id: c.id })); no(S.act(w, a.id, 'raise'), /You need 12 plank/);
+  timber(a); no(S.cannotBuild(w, a, 'house', c.x, c.y + 5), /inside a city’s zone/); place(a, c.x, c.y + 20); no(S.act(w, a.id, 'raise'), /closer to the tower/); a.inv = {};
+  const base = buildUp(w, a, c); assert.equal(c.level, 1); assert.deepEqual([base.name, base.x, base.y], [c.name, c.x, c.y]); assert.equal(S.load(a), 0);
+  assert.equal(a.home, base.id); assert.equal(S.houseOf(w, a, base), c); assert.equal(S.treasure(a, base), 300); assert.equal(S.treasure(a, m), 0); assert.equal(w.buildings.length, 0);
+  assert.ok(zoneAt(w, c.x, c.y)); assert.ok(!S.peace(w, c.x, c.y)); assert.equal(S.cities(w).includes(base), false); assert.equal(S.doorOf(w, a), base.id);
+  a.inv = { stone: 9 }; ok(S.act(w, a.id, 'stow', { id: 'stone', n: 2 })); assert.equal(a.chests[base.id].stone, 2); ok(S.act(w, a.id, 'give', { id: 'stone', n: 3 })); assert.ok(base.supplies.stone > D.BASE_START);
+  for (const [name, args] of [['sell', { id: 'stone', n: 1 }], ['post', { id: 'wood', n: 2, each: 5 }], ['list', { id: 'stone', n: 1, price: 9 }], ['mount', { id: 'horse' }]]) no(S.act(w, a.id, name, args), /no (market here|such mount)/);
+  a.inv = { stone: 9 }; buildUp(w, a, c, 2); assert.equal(a.inv.stone, 9, 'nothing but the parts is used up'); ok(S.act(w, a.id, 'sell', { id: 'stone', n: 1 })); ok(S.act(w, a.id, 'post', { id: 'wood', n: 2, each: 5 }));
+});
+
+test('each stage of a tower gives one thing more, and what it takes comes from the bag and the chest', () => {
+  const { w, a, b, c } = atTower(); ok(S.act(w, a.id, 'claim', { id: c.id })); const base = buildUp(w, a, c, 2); a.coins = 1e6;
+  arrive(w, c, 'goblin', 5); c.bond[a.id] = 1; for (const f of band(w, c)) f.test = true; c.breedAt = 1e9;
+  assert.equal(escort(c, 5), 3); a.inv = {}; a.chests[base.id] = { ...D.STAGES[3].in }; a.upgrades[base.id] = 2; ok(S.act(w, a.id, 'raise')); for (let n = 0; n < 400 && a.task; n++) S.step(w); assert.equal(c.level, 3); assert.equal(S.chestLoad(a, base), 0); assert.equal(escort(c, 5), 5);
+  c.breedAt = 0; base.reach = D.REACH_BASE; for (let n = 0; n < 6; n++) { c.breedAt = 0; for (const f of band(w, c)) f.test = true; for (let k = 0; k < 11; k++) S.step(w); } assert.equal(band(w, c).length, D.RACES.goblin.band + 2 + Math.floor(base.reach / 6));
+  for (const f of band(w, c)) f.test = true; c.breedAt = 1e9; place(a, c.x + 40, c.y); const soft = hold(w, c) - strength(band(w, c)); assert.ok(soft > 0); buildUp(w, a, c, 4); place(a, c.x + 40, c.y); assert.ok(Math.abs(hold(w, c) - strength(band(w, c)) - 2 * soft) < 1e-6, 'walls count twice');
+  a.upgrades[base.id] = D.TOWER_CHEST - 1; place(a, c.x, c.y + 2); a.chests[base.id] = {}; no(S.cannotUpgrade(w, a, base), /Only a keep/); buildUp(w, a, c, 5); assert.doesNotMatch(S.cannotUpgrade(w, a, base) ?? '', /keep/);
+  place(a, c.x, c.y + 2); place(b, c.x + 1, c.y + 2); assert.ok(S.canFight(w, b, a)); buildUp(w, a, c, 6); place(a, c.x, c.y + 2);
+  assert.ok(!S.canFight(w, b, a)); assert.ok(!S.canFight(w, a, b), 'nor from inside'); a.out = 1; b.out = 1; assert.ok(!S.canFight(w, b, a)); assert.ok(!S.canFight(w, a, b)); a.out = 0; place(a, c.x, c.y + 6); assert.ok(S.canFight(w, b, a));
+  no(S.act(w, a.id, 'raise'), /castle already/);
+});
+
+test('walls take up more ground: it is cleared, and the treasure of whoever lives there lies in the court', () => {
+  const { w, a, b, c } = atTower(); ok(S.act(w, a.id, 'claim', { id: c.id })); const base = buildUp(w, a, c, 3); a.coins = 50; S.act(w, a.id, 'stop'); assert.ok(!footTiles(c).includes(at(a.piles[base.id].x, a.piles[base.id].y)));
+  b.piles[base.id] = { x: c.x + 2, y: c.y + 3 }; b.chests[base.id] = { stone: 1 }; const i = at(c.x + 4, c.y + 1); w.kind[i] = 1; w.left[i] = 5; buildUp(w, a, c, 4);
+  assert.equal(w.left[i], 0); assert.ok(footTiles(c).length > 80); for (const s of [a, b]) { const p = s.piles[base.id]; assert.ok(inCourt(c, p.x, p.y) || !footTiles(c).includes(at(p.x, p.y)), JSON.stringify(p)); } assert.ok(inCourt(c, a.piles[base.id].x, a.piles[base.id].y));
+  place(a, c.x, c.y + 2); no(S.act(w, a.id, 'pile', { x: c.x, y: c.y - 3 }), /clear/); const l = S.loadWorld(S.saveWorld(w)); assert.deepEqual([...l.left], [...w.left]);
+});
+
+test('what nobody holds falls apart: a tower at once, more than that a stage a day, and folk who move in keep it up', () => {
+  const { w, a, c } = atTower(); ok(S.act(w, a.id, 'claim', { id: c.id })); buildUp(w, a, c, 4); const base = baseAt(w, c); a.chests[base.id] = { stone: 3 };
+  const rest = (days) => { for (let n = 0; n < days * 10; n++) { w.t += DAY / 10; w.bandAt = 1e9; w.animals = []; for (let k = 0; k < 11; k++) S.step(w); } };
+  place(a, c.x + 60, c.y); for (const k in base.supplies) base.supplies[k] = 0; rest(1.2); assert.equal(c.master, null); assert.equal(c.level, 4); assert.equal(a.home, w.markets[0].id); assert.equal(a.chests[base.id].stone, 3, 'what was kept there lies open');
+  rest(1.2); assert.equal(c.level, 3); rest(3.5); assert.equal(c.level, 0);
+  arrive(w, c, 'orc', 2); assert.equal(c.level, 1); c.hoard = {}; c.coins = 0; c.cleared = true; w.animals = []; for (let k = 0; k < 11; k++) S.step(w); assert.equal(c.race, null); assert.equal(c.level, 0, 'an empty tower is a ruin');
+  c.level = 5; arrive(w, c, 'orc', 2); assert.equal(c.level, 5); arm(a); a.eq.weapon = 'mithril_sword'; a.shadow = 1; place(a, c.x, c.y + 3); ok(S.act(w, a.id, 'claim', { id: c.id })); assert.equal(c.level, 5, 'who takes a castle has a castle');
 });
 
 test('in a city the door of your own house does what the square does, and a house taken down gives all of it back', () => {
@@ -1138,19 +1169,20 @@ test('in a city the door of your own house does what the square does, and a hous
 });
 
 test('nothing grows where a house was taken down, in a saved world either', () => {
-  const { w, a, c } = atTower(); ok(S.act(w, a.id, 'claim', { id: c.id }));
-  const b = settleDown(w, a, c), i = at(b.x, b.y); ok(S.act(w, a.id, 'strike')); assert.equal(baseAt(w, c) && S.houseOf(w, a, baseAt(w, c)), null);
-  const again = S.loadWorld(S.saveWorld(w)); assert.equal(again.left[i], w.left[i]); assert.deepEqual([...again.left], [...w.left]);
+  const { w, a, m, run } = pair(); let spot;
+  timber(a); for (let r = 4; r < 12 && !spot; r++) for (let k = 0; k < 40 && !spot; k++) { const x = Math.floor(m.x + Math.cos(k / 6.4) * r) + 0.5, y = Math.floor(m.y + Math.sin(k / 6.4) * r) + 0.5; if (!S.cannotBuild(w, a, 'house', x, y)) spot = [x, y]; }
+  place(a, spot[0], spot[1] + 1); ok(S.act(w, a.id, 'build', { k: 'house', x: spot[0], y: spot[1] })); run(12); place(a, spot[0], spot[1] + 1); ok(S.act(w, a.id, 'strike'));
+  const again = S.loadWorld(S.saveWorld(w)); assert.equal(again.left[at(...spot)], 0); assert.deepEqual([...again.left], [...w.left]);
 });
 
-test('a city keeps no chest greater than the bound one, a base does, and what someone had stays', () => {
+test('a city keeps no chest greater than the bound one, a tower does, and what someone had stays', () => {
   const { w, a, m, c } = atTower(); a.coins = 1e6;
   w.buildings.push({ id: 9001, k: 'house', x: m.x + 5, y: m.y + 5, owner: a.id, market: m.id, look: 1 });
   const goods = (n) => { a.chests[m.id] = {}; Object.assign(a.chests[m.id], D.CHESTS[n].in); };
   place(a, m.x, m.y + 1); goods(2); ok(S.act(w, a.id, 'upgrade')); assert.equal(S.chestLevel(w, a, m), D.CITY_CHEST);
-  goods(3); no(S.cannotUpgrade(w, a, m), /beside a tower/); no(S.act(w, a.id, 'upgrade'), /beside a tower/);
+  goods(3); no(S.cannotUpgrade(w, a, m), /Make a tower/); no(S.act(w, a.id, 'upgrade'), /Make a tower/);
   a.upgrades[m.id] = 4; assert.equal(S.chestRoom(w, a, m), D.CHESTS[5].room); a.upgrades[m.id] = 1; a.chests = {};
-  place(a, c.x, c.y + 4); ok(S.act(w, a.id, 'claim', { id: c.id })); settleDown(w, a, c); const base = baseAt(w, c);
+  place(a, c.x, c.y + 4); ok(S.act(w, a.id, 'claim', { id: c.id })); const base = buildUp(w, a, c);
   assert.equal(S.chestLevel(w, a, base), 2, 'the chest comes along'); a.chests[base.id] = { ...D.CHESTS[3].in }; ok(S.act(w, a.id, 'upgrade')); assert.equal(S.chestLevel(w, a, base), 3);
 });
 
@@ -1179,14 +1211,15 @@ test('the cities take an outcast back after a day without another deed', () => {
 });
 
 test('a base keeps beasts out, but settlers can fight there', () => {
-  const { w, a, b, c, run } = atTower(); ok(S.act(w, a.id, 'claim', { id: c.id })); const h = settleDown(w, a, c); b.eq.weapon = 'iron_sword';
+  const { w, a, b, c, run } = atTower(); ok(S.act(w, a.id, 'claim', { id: c.id })); buildUp(w, a, c); const h = { x: c.x, y: c.y }; b.eq.weapon = 'iron_sword';
   w.animals.push({ id: w.nextId++, test: true, k: 'wolf', x: h.x + 0.5, y: h.y + 1.5, hp: 45, dir: 1, tx: h.x, ty: h.y, until: 0, hitAt: 0, foe: a.id, hurtAt: -99 }); run(4); assert.equal(a.hp, D.HP);
   place(b, a.x + 0.6, a.y); assert.ok(S.canFight(w, b, a)); ok(S.act(w, b.id, 'attack', { id: a.id })); run(1.5); assert.ok(a.hp < D.HP); assert.ok(b.out);
 });
 
-test('without a house beside it, a tower is yours for a day', () => {
-  const { w, a, c, run } = atTower('goblin', 4); arm(a); ok(S.act(w, a.id, 'claim', { id: c.id })); place(a, c.x + 40, c.y);
+test('a ruin is yours for a day, unless you build it up', () => {
+  const { w, a, c, run } = atTower(); ok(S.act(w, a.id, 'claim', { id: c.id })); place(a, c.x + 40, c.y);
   w.t += D.CLAIM_LIFE * 0.9; run(2); assert.equal(c.master, a.id); w.t += D.CLAIM_LIFE * 0.2; run(2); assert.equal(c.master, null);
+  place(a, c.x, c.y + 3); ok(S.act(w, a.id, 'claim', { id: c.id })); const base = buildUp(w, a, c); for (const k in base.supplies) base.supplies[k] = 1e4; w.t += D.CLAIM_LIFE * 1.5; run(2); w.t += D.CLAIM_LIFE * 0.9; run(2); assert.equal(c.master, a.id);
 });
 
 test('called folk come along, stay out of cities, and stand by you against settlers', () => {
@@ -1208,12 +1241,12 @@ test('a stronger band marches on a richer tower with all it has, and the weaker 
   assert.equal(c.hoard.gold_ring, 9); assert.ok(hoardValue(c) >= rich); run(1); assert.ok((c.hoard.iron_ore ?? 0) >= 6);
 });
 
-test('a base that falls takes the house with it, and a quarter of what was kept there', () => {
-  const { w, a, c } = atTower(); ok(S.act(w, a.id, 'claim', { id: c.id })); settleDown(w, a, c); const base = baseAt(w, c); a.chests[base.id] = { stone: 40 }; a.coins = 400;
+test('a base that falls loses a stage, and a quarter of what was kept there', () => {
+  const { w, a, c } = atTower(); ok(S.act(w, a.id, 'claim', { id: c.id })); const base = buildUp(w, a, c, 3); a.chests[base.id] = { stone: 40 }; a.coins = 400;
   const o = w.towers.find((t) => t !== c && !t.race); arrive(w, o, 'troll', 2); Object.assign(o, { raidAt: 1e9, breedAt: 1e9, covetAt: 0, hoard: {} }); place(a, c.x + 60, c.y); base.reach = 1;
   const trolls = band(w, o); for (const f of trolls) { f.test = true; Object.assign(f, { job: 'march', to: c.id, sack: {}, coins: 0, x: c.x, y: c.y + 3 }); }
   for (let n = 0; n < 20; n++) { w.animals = w.animals.filter((f) => f.test); S.step(w); }
-  assert.equal(c.master, null); assert.equal(c.race, 'troll'); assert.equal(S.houseOf(w, a, base), null); assert.equal(a.chests[base.id].stone, 30); assert.equal(c.hoard.stone, 10); assert.equal(a.coins, 300); assert.equal(c.coins, 100); assert.notEqual(a.home, base.id);
+  assert.equal(c.master, null); assert.equal(c.race, 'troll'); assert.equal(c.level, 2); assert.equal(o.level, 0, 'and what they left stands empty'); assert.equal(S.houseOf(w, a, base), null); assert.equal(a.chests[base.id].stone, 30); assert.equal(c.hoard.stone, 10); assert.equal(a.coins, 300); assert.equal(c.coins, 100); assert.notEqual(a.home, base.id);
 });
 
 test('folk go on raiding only for a master whom the cities have cast out', () => {
@@ -1230,16 +1263,27 @@ test('a save from when lairs lay anywhere gets its towers, and nobody in it is c
   for (let n = 0; n < 50; n++) S.step(now);
 });
 
-test('the buttons offer a tower, its folk and a base when you stand there', async () => {
+test('a save from when a base was a house beside a tower has the tower built up instead, and nobody loses a thing', () => {
+  const { w, a, b, c } = atTower(); ok(S.act(w, a.id, 'claim', { id: c.id })); const base = buildUp(w, a, c); a.coins = 500; a.chests[base.id] = { stone: 7 }; a.upgrades[base.id] = 4; S.act(w, a.id, 'stop');
+  const o = w.towers.find((x) => x !== c && !x.race), e = w.towers.find((x) => x !== c && x !== o && !x.race); arrive(w, o, 'orc', 3); o.master = b.id; o.until = w.t + DAY; b.out = 5; b.home = w.markets[0].id; b.coins = 20;
+  const old = JSON.parse(S.saveWorld(w)), m = old.markets.find((x) => x.id === base.id); old.v = 16; for (const x of old.towers) delete x.level;
+  m.x = c.x - 3; m.y = c.y + 5; old.buildings.push({ id: 9001, k: 'house', x: m.x, y: m.y, owner: a.id, market: m.id, look: 1, born: 0 }); old.settlers.find((s) => s.id === a.id).piles[m.id] = { x: m.x - 3, y: m.y + 2 };
+  const l = S.loadWorld(JSON.stringify(old)), t = l.towers.find((x) => x.id === c.id), n = baseAt(l, t), you = S.settler(l, a.id); assert.equal(l.v, 17); assert.equal(t.level, 2); assert.deepEqual([n.x, n.y], [c.x, c.y]); assert.equal(l.buildings.length, 0); assert.equal(l.left[at(m.x, m.y)], 0);
+  assert.equal(you.home, n.id); assert.equal(you.chests[n.id].stone, 7); assert.equal(S.chestLevel(l, you, n), 5); assert.equal(S.treasure(you, n), 500 + 7 * D.ITEMS.stone.value); assert.equal(S.cannotPile(l, you, n, you.piles[n.id].x, you.piles[n.id].y), null);
+  const folk = l.towers.find((x) => x.id === o.id), theirs = S.settler(l, b.id); assert.equal(folk.level, 1); assert.equal(theirs.home, baseAt(l, folk).id, 'whoever had only folk has a tower to live in'); assert.equal(l.towers.find((x) => x.id === e.id).level, 0);
+  for (let k = 0; k < 50; k++) S.step(l); assert.equal(t.master, a.id);
+});
+
+test('the buttons offer a tower, its folk and its next stage when you stand there', async () => {
   const { handy } = await import('../src/ui/aim.js'), { w, a, c } = atTower(), said = () => handy(w, a, closest(w, a), 6).map((o) => o.verb);
-  c.hoard = { stone: 2 }; place(a, c.x, c.y + 1); assert.equal(closest(w, a).verb, 'Tower'); assert.ok(said().includes('Claim'));
-  ok(S.act(w, a.id, 'claim', { id: c.id })); timber(a); assert.ok(said().includes('Build')); a.inv = {};
-  settleDown(w, a, c); assert.equal(closest(w, a).verb, 'Home');
-  a.coins = 5000; if (dist(a, c) > D.GIFT_RANGE) place(a, c.x, c.y + 4); ok(S.act(w, a.id, 'hire', { id: c.id, race: 'goblin' })); assert.ok(said().includes('Call'));
+  place(a, c.x, c.y + 1); assert.equal(closest(w, a).verb, 'Ruin'); assert.ok(said().includes('Claim'));
+  ok(S.act(w, a.id, 'claim', { id: c.id })); assert.ok(!said().includes('Build')); timber(a); assert.ok(said().includes('Build')); a.inv = {};
+  buildUp(w, a, c); place(a, c.x, c.y + 1); assert.equal(closest(w, a).verb, 'Home');
+  a.coins = 5000; ok(S.act(w, a.id, 'hire', { id: c.id, race: 'goblin' })); assert.ok(said().includes('Call'));
 });
 
 test('an outcast is shown the way to a tower, and an attack on the innocent says what it costs', async () => {
   const { nextStep, describe } = await import('../src/ui/panels.js'), { w, a, b } = atTower(); place(b, a.x + 1, a.y);
   assert.match(describe(w, a, { k: 'settler', id: b.id }).facts, /no city will have a place for you/); b.out = 1; assert.doesNotMatch(describe(w, a, { k: 'settler', id: b.id }).facts, /no city will have/);
-  a.out = 1; assert.match(JSON.stringify(nextStep(w, a)), /tower/);
+  const { c } = w.towers.map((o) => ({ c: o })).sort((x, y) => dist(x.c, a) - dist(y.c, a))[0]; a.out = 1; assert.match(nextStep(w, a).text, /Find a tower/); ok(S.act(w, a.id, 'claim', { id: c.id })); assert.match(nextStep(w, a).text, /a ruin/); buildUp(w, a, c); assert.match(nextStep(w, a).text, /market/); buildUp(w, a, c, 2); assert.equal(nextStep(w, a), null);
 });

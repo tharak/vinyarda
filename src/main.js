@@ -1,14 +1,15 @@
 // Ties the world to the page: the clock, the controls, the panel and the save.
-import { SIZE, hideOf, NODES, ITEMS, RECIPES, ANIMALS, BASE_RANGE, BUILDINGS, SQUARE, HP, DAY } from './sim/data.js';
+import { SIZE, hideOf, NODES, ITEMS, RECIPES, ANIMALS, BUILDINGS, STAGES, SQUARE, HP, DAY } from './sim/data.js';
 import { at, dist, marketOf, ruined } from './sim/world.js';
-import { towerOf } from './sim/towers.js';
+import { baseAt, towerOf } from './sim/towers.js';
 import { createWorld, step, act, saveWorld, loadWorld, settler, market, cities, doorOf, welcome, pileSpot, load, room, stock, safe, day, level, marketNear, cannotCraft, canQueue, priceFor, swingTime, craftTime } from './sim/sim.js';
 import { makeView, fit, flatten, drawMap } from './ui/draw.js';
 import { skin } from './ui/skin.js';
-import { title, page, tabsOf, subOf, describe, placing, firstSpot, nextStep, num } from './ui/panels.js';
+import { title, page, buildsAt, tabsOf, subOf, describe, placing, firstSpot, nextStep, num } from './ui/panels.js';
 import { closest, handy } from './ui/aim.js';
 import { icon, sign } from './ui/icons.js';
 import { row, spoken } from './ui/say.js';
+import { partsOf } from './ui/castle.js';
 import { TOWER_AT } from './ui/foes.js';
 import { portraitOf } from './ui/folk.js';
 
@@ -58,8 +59,8 @@ function toast(text) { $('toast').innerHTML = spoken(text) + SHUT; $('toast').hi
 function send(name, args) { const why = act(w, me.id, name, args); if (why) toast(why); refresh(true); return !why; }
 
 // The panel is shut until something is tapped. Some pages stay open only as long as you are near: at a market, at your own
-// door, or beside a tower of yours that has no house yet.
-const by = () => marketNear(w, me), HERE = { market: by, quests: by, city: by, home: () => doorOf(w, me), build: () => by() ?? (towerOf(w, me) && dist(towerOf(w, me), me) <= BASE_RANGE + 3) };
+// door, or beside a tower of yours.
+const by = () => marketNear(w, me), HERE = { market: by, quests: by, city: by, home: () => doorOf(w, me), build: () => by() ?? buildsAt(w, me) };
 function open(tab, sub) {
   ui.tab = tab; if (sub) ui.sub[tab] = sub;
   ui.visit = ui.pick = ui.sel = ui.slot = null; $('panel').hidden = false; $('panel').className = tab === 'craft' ? 'wide' : ''; $('page').scrollTop = 0; refresh(true);
@@ -71,9 +72,10 @@ function visit(m, k) {
   if (marketNear(w, me) === m) { if (doorOf(w, me) !== m.id && dist(me, { x: m.x + dx, y: m.y + dy }) > 1.6) send('go', { x: m.x + dx, y: m.y + dy }); return open(k); }
   if (send('go', { x: m.x + dx, y: m.y + dy })) ui.visit = { near: () => marketNear(w, me) === m, then: () => open(k), task: me.task };
 }
-function goHome(b) {
-  if (doorOf(w, me) === b.market) return open('home');
-  if (send('go', { x: b.x, y: b.y + 1.3 })) ui.visit = { near: () => doorOf(w, me) === b.market, then: () => open('home'), task: me.task };
+// To the door of your house, or into the yard of your tower.
+function goHome(b, id = b.market, tab = 'home') {
+  if (doorOf(w, me) === id) return open(tab);
+  if (send('go', { x: b.x, y: b.y + 1.3 })) ui.visit = { near: () => doorOf(w, me) === id, then: () => open(tab), task: me.task };
 }
 // A treasure is used where it lies, yours and everyone else's. Yours also from your door.
 const beside = (s, m, r = 1.9) => (s === me && doorOf(w, me) === m) || (!!s?.piles[m] && dist(me, s.piles[m]) < r);
@@ -86,9 +88,9 @@ function visitPile(s, m) {
 // Starting over. Time stands still while the question is open.
 const chosen = () => (ui.tab === 'menu' && ui.seed >= 1 && Math.floor(ui.seed) !== w.seed ? Math.floor(ui.seed) : null);
 function askReset() {
-  const houses = w.buildings.filter((b) => b.owner === me.id).length;
-  $('reset-text').innerHTML = `${row(`sun:${day(w)} star:${level(me)} coins:${num(me.coins)}${houses ? ` house:${houses}` : ''} arrow cross`, 32)}`;
-  $('reset-text').setAttribute('aria-label', `You are on day ${day(w)}, at level ${level(me)}, with ${num(me.coins)} coins${houses ? ` and ${houses === 1 ? 'a house' : `${houses} houses`}` : ''}. All of it will be gone for good, and so will this world.`);
+  const houses = w.buildings.filter((b) => b.owner === me.id).length, c = towerOf(w, me);
+  $('reset-text').innerHTML = `${row(`sun:${day(w)} star:${level(me)} coins:${num(me.coins)}${houses ? ` house:${houses}` : ''}${c ? ` stage${c.level}` : ''} arrow cross`, 32)}`;
+  $('reset-text').setAttribute('aria-label', `You are on day ${day(w)}, at level ${level(me)}, with ${num(me.coins)} coins${houses ? ` and ${houses === 1 ? 'a house' : `${houses} houses`}` : ''}${c ? `, and you hold ${c.name}` : ''}. All of it will be gone for good, and so will this world.`);
   set('reset-seed', chosen() ? `Land ${chosen()}` : 'New land');
   $('reset').hidden = false; $('reset-no').focus();
 }
@@ -186,7 +188,8 @@ function tap(px, py) {
   if (pile) return visitPile(pile.s, pile.m);
   if (beast) return send('hunt', { id: beast.id });
   if (drop) return send('loot', { id: drop.id });
-  const lair = near(w.towers, 1.3, 0.3) ?? w.towers.find((c) => V.onto(px, py, 'tower', c.x, c.y + TOWER_AT) !== null);
+  const on = (c, k, x, y) => V.onto(px, py, k, c.x + x, c.y + y) !== null, part = (c) => (on(c, 'tower', 0, TOWER_AT) ? 'tower' : partsOf(c.level).find((o) => ['stall', 'barracks', 'keep'].includes(o.k) && on(c, o.k, o.x, o.y))?.k), lair = near(w.towers, 1.3, 0.3) ?? w.towers.find(part);
+  if (lair?.master === me.id && lair.level && !ruined(baseAt(w, lair))) return goHome(lair, baseAt(w, lair).id, part(lair) === 'stall' ? 'market' : 'home');
   if (lair) { ui.pick = { k: 'lair', id: lair.id }; return refresh(true); }
   const off = (o) => (o ? V.miss(px, py, o.x, o.y, 0.4) : 99);   // whoever is closest to the finger
   if (off(me) < 0.5 && off(me) <= off(other)) return open('me', 'gear');
@@ -311,7 +314,6 @@ function help(k) {
   const o = quick[k];
   if (!o || performance.now() - (document.querySelector(`[data-quick="${k}"]`).since ?? -1e9) < 300) return;
   if (o.pile) { ui.sub.pile = o.sub; return visitPile(...o.pile); }
-  if (o.place) { ui.placing = firstSpot(w, me, o.place); toast('Tap the map to choose a spot.'); return refresh(true); }
   send(...o.send); refresh(true);
 }
 
@@ -327,6 +329,7 @@ const DOING = {
   // Any other walk into a city with a full bag is a way home too.
   go: (T) => (load(me) >= room(me) && marketOf(w, T.x, T.y) && welcome(me, marketOf(w, T.x, T.y)) ? homewards(T, marketOf(w, T.x, T.y).name) : null),
   fight(T) { const a = T.prey && w.animals.find((o) => o.id === T.id); const what = ANIMALS[a?.k ?? 'deer'].name.toLowerCase(), who = !T.prey && settler(w, T.id).name; return { say: who ? `Fighting ${who}` : `Hunting ${what}`, text: who ? `Fighting ${who}` : `Hunting a ${what}`, icon: 'swords', pics: T.prey ? a?.k ?? 'deer' : 'person' }; },
+  raise(T) { const s = STAGES[(towerOf(w, me)?.level ?? 0) + 1]; return s ? { say: 'Building', text: `Building your tower up: ${s.name.toLowerCase()}`, icon: `stage${STAGES.indexOf(s)}`, f: me.moving ? 0 : T.t / s.time, fast: true } : null; },
   build: (T) => ({ say: 'Building', text: `Building a ${BUILDINGS[T.b].name.toLowerCase()}`, icon: T.b === 'house' ? 'house' : 'castle', f: me.moving ? 0 : T.t / BUILDINGS[T.b].time }),
   open: () => ({ say: 'Opening the chest', text: 'Opening the chest', icon: 'chest' }), loot: () => ({ say: 'Fetching a bag', text: 'Fetching a dropped bag', icon: 'sack' }), steal: (T) => ({ say: 'Stealing', text: T.m ? 'Reaching into a treasure' : 'Reaching into a bag', icon: 'hand' }),
 };

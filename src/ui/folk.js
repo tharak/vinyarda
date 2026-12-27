@@ -9,7 +9,7 @@ const CLOAKS = ['#2f5d7c', '#6b4488', '#a86f28', '#3d6b45', '#86364a', '#46539a'
 const SKIN = ['#e8bd96', '#cf9668', '#a06a44', '#6f4631', '#dba984'], HAIR = ['#2c1f1a', '#5f3a20', '#1c1718', '#a8762f', '#8f8b86', '#8c3c22'], TROUSERS = ['#4a3b30', '#3b4350', '#57452f', '#433733'];
 export const tunicOf = (s, me) => (me ? MINE : CLOAKS[hash(s.id * 97) % CLOAKS.length]);
 export const fishing = (w, s) => s.task?.k === 'gather' && !s.moving && !!NODES[w.kind[s.task.i]]?.water && !!s.eq.rod;
-export const working = (w, s) => !!s.task && !s.moving && !fishing(w, s) && ['gather', 'fight', 'skin', 'craft', 'build'].includes(s.task.k);
+export const working = (w, s) => !!s.task && !s.moving && !fishing(w, s) && ['gather', 'fight', 'skin', 'craft', 'build', 'raise'].includes(s.task.k);
 const GOLD = '#d9a83c', METAL = { copper: ['#ffce94', '#cf7f3c', '#7f4320'], tin: ['#f3dc9c', '#b8924a', '#6b5022'], iron: ['#dbe3ea', '#8593a1', '#444f5b'], silver: ['#ffffff', '#ccd7e3', '#74839a'], gold: ['#fff3b0', '#efb92f', '#8f6112'], mithril: ['#ecffff', '#79d8e4', '#24788f'] };
 const metal = (id) => (id ? METAL[id.split('_')[0]] ?? METAL.copper : ['#d6d0c2', '#928c80', '#55504a']), GEM = { copper: '#2a7f8c', tin: '#3f7d3c', iron: '#a8221b', silver: '#2f58b8', gold: '#b3152f', mithril: '#ffffff' };
 
@@ -51,7 +51,7 @@ const TOOLS = {
 function toolOf(w, s) {
   const T = s.task, tool = RAW[NODES[w.kind[T.i]]?.gives]?.tool;
   if (T.k === 'fight') return ['sword', s.eq.weapon];
-  if (T.k === 'craft' || T.k === 'build') return ['hammer'];
+  if (['craft', 'build', 'raise'].includes(T.k)) return ['hammer'];
   if (T.k === 'gather' && tool === 'pick') return ['pick', s.eq.pick];
   if (T.k === 'skin' || (T.k === 'gather' && !tool)) return ['knife', s.eq.knife];
   return ['axe', s.eq.axe];

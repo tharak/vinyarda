@@ -9,14 +9,14 @@ const grey = (c, old) => mix(c, '#6f6d64', old * 0.8), part = (f) => rim(0.016, 
 
 // ---- walls and roofs seen at an angle. A plane is given by its corners, and then everything on it
 // by how far along (u) and how far down (v) it lies.
-const plane = (a, b, c, d) => (u, v) => { const x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u; return [x + (d[0] + (c[0] - d[0]) * u - x) * v, y + (d[1] + (c[1] - d[1]) * u - y) * v]; };
+export const plane = (a, b, c, d) => (u, v) => { const x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u; return [x + (d[0] + (c[0] - d[0]) * u - x) * v, y + (d[1] + (c[1] - d[1]) * u - y) * v]; };
 const quad = (g, c, q, u, v, p, w) => poly(g, c, ...q(u, v), ...q(p, v), ...q(p, w), ...q(u, w));
 const beam = (g, q, c, w, u, v, p, z) => { line(g, INK, w + 0.022, ...q(u, v), ...q(p, z)); line(g, c, w, ...q(u, v), ...q(p, z)); const [a, b] = q(u, v), [d, e] = q(p, z); line(g, pale(c, 0.22), w * 0.22, a - w * 0.22, b - w * 0.2, d - w * 0.22, e - w * 0.2); };
-function stones(g, r, c, q, rows, cols, old = 0, tone = 0) {
+export function stones(g, r, c, q, rows, cols, old = 0, tone = 0) {
   quad(g, dark(c, 0.62), q, 0, 0, 1, 1);
   for (let j = 0; j < rows; j++) { let u = -(j % 2) * r(0.5, 0.3) / cols; while (u < 0.999) { const w = r(1.35, 0.75) / cols, a = Math.max(0, u + 0.06 / cols), b = Math.min(1, u + w - 0.06 / cols); if (b - a > 0.02) { const k = r(), s = mix(k < 0.5 ? pale(c, (0.5 - k) * 0.42) : dark(c, (k - 0.5) * 0.5), tone > 0 ? '#140c28' : '#ffe2a8', Math.abs(tone)), y = (j + 0.09) / rows, z = (j + 0.91) / rows; quad(g, k > 0.9 ? mix(s, '#5f7040', 0.35 + old * 0.3) : s, q, a, y, b, z); quad(g, '#ffe9b82e', q, a, y, b, y + 0.16 / rows); quad(g, '#0e082638', q, a, z - 0.14 / rows, b, z); } u += w; } }
 }
-function slates(g, r, c, q, rows, cols, old) {   // from the eaves up, each row over the one below
+export function slates(g, r, c, q, rows, cols, old) {   // from the eaves up, each row over the one below
   quad(g, dark(c, 0.7), q, 0, 0, 1, 1);
   if (old > 0.45) for (let n = 1; n < 6; n++) line(g, TIMBER, 0.035, ...q(n / 6, 0), ...q(n / 6, 1));
   for (let j = rows - 1; j >= 0; j--) for (let i = -(j % 2) * 0.5; i < cols; i++) {
@@ -38,36 +38,36 @@ function pane(g, q, u, v, w, h, old, arch = 0) {
   g.save(); g.beginPath(); for (const p of [q(u, v), q(u + w, v), q(u + w, v + h), q(u, v + h)]) g.lineTo(...p); g.clip();
   for (let k = -3; k < 6; k++) { line(g, '#3b2417', 0.011, ...q(u + w * (k / 3), v), ...q(u + w * (k / 3 + 1), v + h)); line(g, '#3b2417', 0.011, ...q(u + w * (k / 3 + 1), v), ...q(u + w * (k / 3), v + h)); } g.restore();
 }
-function door(g, q, u, w, h, old, c = '#5a3823') {
+export function door(g, q, u, w, h, old, c = '#5a3823') {
   const shape = (d, tone) => poly(g, tone, ...q(u - d, 1), ...q(u - d, 1 - h * 0.62), ...q(u + w * 0.2, 1 - h * 0.92 - d), ...q(u + w / 2, 1 - h - d * 1.4), ...q(u + w * 0.8, 1 - h * 0.92 - d), ...q(u + w + d, 1 - h * 0.62), ...q(u + w + d, 1));
   shape(0.06, INK); shape(0.05, mix('#a39a8c', '#6f6d64', old)); shape(0, INK); if (old > 0.6) return;
   g.save(); g.beginPath(); for (const p of [q(u, 1), q(u, 1 - h * 0.62), q(u + w * 0.2, 1 - h * 0.92), q(u + w / 2, 1 - h), q(u + w * 0.8, 1 - h * 0.92), q(u + w, 1 - h * 0.62), q(u + w, 1)]) g.lineTo(...p); g.clip();
   quad(g, c, q, u, 1 - h, u + w, 1); for (let k = 0; k < 4; k++) quad(g, k % 2 ? dark(c, 0.2) : pale(c, 0.1), q, u + (w * k) / 4 + 0.006, 1 - h, u + (w * (k + 1)) / 4 - 0.006, 1);
   for (const v of [0.72, 0.28]) line(g, '#20191c', 0.034, ...q(u, 1 - h * v), ...q(u + w * 0.86, 1 - h * v)); g.restore(); const [x, y] = q(u + w * 0.8, 1 - h * 0.42); ell(g, x, y, 0.026, 0.03, GOLD); ell(g, x, y, 0.012, 0.014, INK);
 }
-function ivy(g, r, x, y, a, b, n = 40) { for (let k = 0; k < n; k++) { const t = r(6.28), d = Math.sqrt(r()), u = x + Math.cos(t) * d * a, v = y + Math.sin(t) * d * b; ell(g, u + 0.008, v + 0.012, 0.05, 0.036, '#14200f', r(3)); ell(g, u, v, 0.045, 0.032, ['#2c4a24', '#3f6530', '#648a3f', '#22391d'][k % 4], r(3)); } }
+export function ivy(g, r, x, y, a, b, n = 40) { for (let k = 0; k < n; k++) { const t = r(6.28), d = Math.sqrt(r()), u = x + Math.cos(t) * d * a, v = y + Math.sin(t) * d * b; ell(g, u + 0.008, v + 0.012, 0.05, 0.036, '#14200f', r(3)); ell(g, u, v, 0.045, 0.032, ['#2c4a24', '#3f6530', '#648a3f', '#22391d'][k % 4], r(3)); } }
 const bush = (g, r, x, y, c = '#b8404f') => { for (let n = 0; n < 30; n++) { const t = r(6.28), d = Math.sqrt(r()); ell(g, x + Math.cos(t) * d * 0.17, y + Math.sin(t) * d * 0.11, 0.045, 0.032, n < 8 ? '#1b2c16' : [ '#35562a', '#50783a', '#78994a', c][n % 9 === 8 ? 3 : n % 3], r(3)); } };
-function lantern(g, x, y, on = true) { line(g, '#16110f', 0.022, x - 0.09, y - 0.11, x, y - 0.11, x, y - 0.06); poly(g, '#16110f', x - 0.05, y - 0.045, x, y - 0.085, x + 0.05, y - 0.045); box(g, '#16110f', x - 0.042, y - 0.045, 0.084, 0.11); box(g, on ? '#ffd05e' : '#2a2430', x - 0.028, y - 0.035, 0.056, 0.085); if (on) ell(g, x, y + 0.01, 0.016, 0.03, '#fff7d0'); }
+export function lantern(g, x, y, on = true) { line(g, '#16110f', 0.022, x - 0.09, y - 0.11, x, y - 0.11, x, y - 0.06); poly(g, '#16110f', x - 0.05, y - 0.045, x, y - 0.085, x + 0.05, y - 0.045); box(g, '#16110f', x - 0.042, y - 0.045, 0.084, 0.11); box(g, on ? '#ffd05e' : '#2a2430', x - 0.028, y - 0.035, 0.056, 0.085); if (on) ell(g, x, y + 0.01, 0.016, 0.03, '#fff7d0'); }
 const ARMS = { lion: (g, x, y, k, c) => { ell(g, x, y - 0.02 * k, 0.055 * k, 0.06 * k, c); for (let n = 0; n < 8; n++) line(g, c, 0.018 * k, x, y - 0.02 * k, x + Math.cos(n * 0.785) * 0.09 * k, y - 0.02 * k + Math.sin(n * 0.785) * 0.09 * k); }, cross: (g, x, y, k, c) => { line(g, c, 0.034 * k, x, y - 0.1 * k, x, y + 0.12 * k); line(g, c, 0.034 * k, x - 0.07 * k, y - 0.025 * k, x + 0.07 * k, y - 0.025 * k); }, star: (g, x, y, k, c) => poly(g, c, ...Array.from({ length: 16 }, (_, n) => { const a = (n >> 1) * 0.785 - 1.571, l = n % 4 === 0 ? 0.11 : n % 4 === 2 ? 0.06 : 0; return l ? (n % 2 ? y : x) : 0; }).slice(0, 0), x, y - 0.12 * k, x + 0.025 * k, y - 0.025 * k, x + 0.1 * k, y, x + 0.025 * k, y + 0.025 * k, x, y + 0.12 * k, x - 0.025 * k, y + 0.025 * k, x - 0.1 * k, y, x - 0.025 * k, y - 0.025 * k) };
-function banner(g, x, y, w, h, c, arms, old = 0) {
+export function banner(g, x, y, w, h, c, arms, old = 0) {
   const tone = grey(c, old), low = old > 0.4 ? h * 0.7 : h; line(g, '#2a1c14', 0.035, x - w * 0.65, y, x + w * 0.65, y);
   part(() => { poly(g, tone, x - w / 2, y, x + w / 2, y, x + w / 2, y + low, x, y + low - w * 0.42, x - w / 2, y + low); poly(g, dark(tone, 0.32), x + w * 0.18, y, x + w / 2, y, x + w / 2, y + low, x + w * 0.18, y + low - w * 0.28); }); line(g, GOLD, 0.014, x - w * 0.4, y + 0.03, x - w * 0.4, y + low - 0.05); line(g, GOLD, 0.014, x + w * 0.4, y + 0.03, x + w * 0.4, y + low - 0.05); ARMS[arms](g, x, y + low * 0.42, w * 3.4, GOLD);
 }
 
 // ---- round towers, with a wall that turns away from the light, and a pointed roof.
-function tower(g, r, c, x, y, a, h, old, rows = Math.round(h / 0.13)) {
+export function tower(g, r, c, x, y, a, h, old, rows = Math.round(h / 0.13)) {
   poly(g, INK, x - a - 0.012, y, x - a - 0.012, y - h, x + a + 0.012, y - h, x + a + 0.012, y); ell(g, x, y, a + 0.012, a * 0.26 + 0.012, INK);
   g.save(); g.beginPath(); g.rect(x - a, y - h - 0.02, a * 2, h + 0.02); g.ellipse(x, y, a, a * 0.26, 0, 0, 3.15); g.clip(); g.fillStyle = dark(c, 0.62); g.fillRect(x - a, y - h - 0.1, a * 2, h + a);
   for (let j = 0; j < rows + 3; j++) { const n = Math.max(5, Math.round(a / 0.055)), top = y - h + (j * h) / rows - 0.02, k = h / rows; for (let i = -1; i <= n; i++) { const p = -1.62 + ((i + (j % 2) * 0.5) / n) * 3.24, q = p + 3.24 / n, u = x + Math.sin(clamp(p, -1.571, 1.571)) * a, v = x + Math.sin(clamp(q, -1.571, 1.571)) * a; if (v - u < 0.012) continue; const s = r(), dip = (t) => Math.cos(t) * a * 0.24 - a * 0.05, tone = s < 0.5 ? pale(c, (0.5 - s) * 0.36) : dark(c, (s - 0.5) * 0.46); poly(g, s > 0.92 ? mix(tone, '#5f7040', 0.45) : tone, u + 0.007, top + dip(p) + 0.008, v - 0.007, top + dip(q) + 0.008, v - 0.007, top + dip(q) + k - 0.008, u + 0.007, top + dip(p) + k - 0.008); line(g, '#ffe9b826', 0.012, u + 0.012, top + dip(p) + 0.018, v - 0.012, top + dip(q) + 0.018); } }
   g.fillStyle = fade(g, x - a, 0, x + a, 0, '#ffdf9c30', '#ffdf9c18', '#14102a00', '#14102a88', '#0c0820c4'); g.fillRect(x - a, y - h - 0.1, a * 2, h + a); g.restore();
 }
-function spire(g, r, c, x, y, a, h, old, rows = Math.round(h / 0.13)) {
+export function spire(g, r, c, x, y, a, h, old, rows = Math.round(h / 0.13)) {
   poly(g, INK, x - a - 0.02, y + 0.01, x, y - h - 0.05, x + a + 0.02, y + 0.01); ell(g, x, y, a + 0.02, a * 0.27 + 0.02, INK);
   for (let j = rows - 1; j >= 0; j--) { const f = (j + 1) / rows, w = a * f ** 1.12, v = a * ((j + 0.02) / rows) ** 1.12, low = y - h + h * f, top = y - h + (h * j) / rows, n = Math.max(3, Math.round(w / 0.055)); for (let i = 0; i < n; i++) { const p = -1.571 + (i + (j % 2) * 0.5 - 0.25) / n * 3.142, q = p + 3.142 / n, s = r(); if (old > 0.3 && s < (old - 0.2) * 0.75) continue; const P = clamp(p, -1.571, 1.571), Q = clamp(q, -1.571, 1.571), m = (P + Q) / 2, sun = Math.sin(m); const tone = mix(s < 0.5 ? pale(c, (0.5 - s) * 0.4) : dark(c, (s - 0.5) * 0.5), sun < 0 ? '#ffe2a8' : '#120a26', Math.abs(sun) * (sun < 0 ? 0.2 : 0.62)); poly(g, dark(c, 0.75), x + Math.sin(P) * v, top + Math.cos(P) * v * 0.26, x + Math.sin(Q) * v, top + Math.cos(Q) * v * 0.26, x + Math.sin(Q) * w, low + Math.cos(Q) * w * 0.26, x + Math.sin(m) * w, low + Math.cos(m) * w * 0.26 + 0.035, x + Math.sin(P) * w, low + Math.cos(P) * w * 0.26); poly(g, tone, x + Math.sin(P) * v, top + Math.cos(P) * v * 0.26, x + Math.sin(Q) * v, top + Math.cos(Q) * v * 0.26, x + Math.sin(Q) * w - 0.006, low + Math.cos(Q) * w * 0.26 - 0.014, x + Math.sin(m) * w, low + Math.cos(m) * w * 0.26 + 0.018, x + Math.sin(P) * w + 0.006, low + Math.cos(P) * w * 0.26 - 0.014); } }
   if (old < 0.7) { line(g, INK, 0.05, x, y - h, x, y - h - 0.2); line(g, GOLD, 0.028, x, y - h, x, y - h - 0.2); ell(g, x, y - h - 0.02, 0.05, 0.05, GOLD); }
 }
 // The top of a wall: teeth, on a row of brackets.
-function teeth(g, r, c, x0, x1, y, h, old, n) {
+export function teeth(g, r, c, x0, x1, y, h, old, n) {
   const w = (x1 - x0) / (n * 2 - 1); for (let k = 0; k < n * 2 - 1; k++) line(g, INK, 0.05, x0 + (k + 0.5) * w, y + 0.03, x0 + (k + 0.5) * w, y + 0.09); part(() => { box(g, dark(c, 0.1), x0 - 0.03, y - h * 0.35, x1 - x0 + 0.06, h * 0.42); });
   for (let k = 0; k < n; k++) { if (old > 0.45 && r() < old * 0.6) continue; const x = x0 + k * 2 * w, tone = r() < 0.5 ? pale(c, 0.12) : c; part(() => box(g, tone, x, y - h, w, h * 0.72)); box(g, pale(c, 0.35), x, y - h, w, h * 0.12); box(g, '#0e082655', x + w * 0.76, y - h * 0.9, w * 0.24, h * 0.62); }
 }
@@ -137,7 +137,7 @@ export function rune(g, x, y, k, n, c, w = 0.03) {
   if (h & 1) { g.moveTo(...at(0, -1)); g.lineTo(...at(1, -0.4)); } if (h & 2) { g.moveTo(...at(0, -0.3)); g.lineTo(...at(1, 0.3)); g.lineTo(...at(0, 0.8)); } if (h & 4) { g.moveTo(...at(0, -0.5)); g.lineTo(...at(-1, 0.1)); } if (h & 8 || !(h & 7)) { g.moveTo(...at(-0.9, -0.9)); g.lineTo(...at(0.9, 0)); } g.stroke();
 }
 
-function stall(g, r, x, c, goods, old) {
+export function stall(g, r, x, c, goods, old) {
   const wood = grey(WOOD, old), post = grey(TIMBER, old), cloth = [grey(c, old), grey('#cdb788', old)], L = x - 0.66, R = x + 0.66;
   part(() => { for (const u of [L + 0.04, R - 0.1]) box(g, post, u, -1.12, 0.075, 1.18); }); box(g, '#1a1114', L + 0.1, -0.95, 1.12, 0.55);
   if (old < 0.6) for (let n = 0; n < 4; n++) { const u = L + 0.24 + n * 0.27; line(g, '#0d090b', 0.014, u, -0.94, u, -0.78); if (goods) { curve(g, ['#8c3a2a', '#a85a35'][n % 2], u - 0.05, -0.78, u - 0.07, -0.6, u, -0.55, u + 0.07, -0.6, u + 0.05, -0.78); } else part(() => { line(g, '#b9c3cc', 0.03, u, -0.8, u, -0.56); line(g, GOLD, 0.024, u - 0.05, -0.79, u + 0.05, -0.79); }); }
@@ -231,8 +231,9 @@ const FRAME = { city: [2, 5.1, 4, 5.6], build: [1.7, 2.95, 3.2, 3.4], quests: [1
 export const hallOf = (k, m, px) => { const old = worn(m.look); return picture(`hall ${k} ${old}`, px, FRAME[k], (g) => HALLS[k](g, dice(k.length * 9), old), { foot: FOOT[k] }); };
 
 // ---- the towers that stand spread over the land. Each kind has a crown of its own, and whoever holds one lights it and
-// hangs out their colours. `fire` is the light of those who live there, or null while it stands empty.
-const LIGHT = { fell: ['#e9ffb8', '#b6f04e', '#4f9a34'], gold: ['#fff0b0', '#ffc04d', '#d9761f'], cold: ['#f0fff8', '#7fe8d8', '#2f8c98'] };
+// hangs out their colours. `fire` is the light of those who live there, or null while it stands empty. What is built
+// on to them is in castle.js.
+export const LIGHT = { fell: ['#e9ffb8', '#b6f04e', '#4f9a34'], gold: ['#fff0b0', '#ffc04d', '#d9761f'], cold: ['#f0fff8', '#7fe8d8', '#2f8c98'] };
 const CROWNS = {
   spire(g, r, s, lit) { tower(g, r, pale(s, 0.05), 0, -3.35, 0.5, 0.62, 0, 5); for (const x of [-0.24, 0.02, 0.27]) { poly(g, INK, x - 0.075, -3.42, x - 0.075, -3.78, x, -3.88, x + 0.075, -3.78, x + 0.075, -3.42); if (lit) poly(g, lit[1], x - 0.05, -3.45, x - 0.05, -3.77, x, -3.84, x + 0.05, -3.77, x + 0.05, -3.45); } spire(g, r, '#454f70', 0, -3.95, 0.72, 1.5, 0); },
   beacon(g, r, s, lit) {
@@ -250,7 +251,7 @@ const CROWNS = {
     prong(-0.62, -0.22); prong(0.62, 0.22); prong(0, 0);
   },
 };
-const ROCKS = { spire: '#87828c', beacon: '#8f877a', broken: '#7f7a80', horned: '#67616f' };
+export const ROCKS = { spire: '#87828c', beacon: '#8f877a', broken: '#7f7a80', horned: '#67616f' };
 export const spireOf = (kind, fire, cloth, px) => picture(`tower ${kind} ${fire} ${cloth}`, px, [1.7, 5.8, 3.4, 6.2], (g) => {
   const r = dice(kind.length * 13 + 2), s = ROCKS[kind], lit = LIGHT[fire] ?? null, a = kind === 'spire' ? 0.62 : 0.7;
   tower(g, r, dark(s, 0.12), 0, 0.1, a + 0.4, 0.3, 0, 2); tower(g, r, s, 0, -0.12, a + 0.14, 1.55, 0); tower(g, r, pale(s, 0.08), 0, -1.6, a + 0.12, 0.14, 0, 1); tower(g, r, s, 0, -1.7, a, 1.4, 0);

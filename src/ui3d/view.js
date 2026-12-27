@@ -1,9 +1,11 @@
 // The world in depth, seen from above. Takes the place of the flat view (ui/draw.js) and answers the
 // same questions: where is the finger, what is under it, where on the screen is this.
 import { Color, DirectionalLight, Fog, HemisphereLight, Matrix4, PCFShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from '../../vendor/three.js';
-import { NODES, SIZE, SQUARE } from '../sim/data.js';
+import { NODES, SIZE, SQUARE, STAGE } from '../sim/data.js';
 import { FOREST, GRASS, HILL, SAND, WATER } from '../sim/world.js';
 import { cannotBuild, cannotPile, market as marketBy, settler, swingTime, treasure } from '../sim/sim.js';
+import { onFoot } from '../sim/towers.js';
+import { partsOf, risingAt, inWalls } from '../ui/castle.js';
 import { drawLabels, keepUp, sky, smoothed, SPLINTERS } from '../ui/draw.js';
 import { blow, fishing, tunicOf, working } from '../ui/folk.js';
 import { colours, GLOW, kindOfTower, TOWER_AT } from '../ui/foes.js';
@@ -11,6 +13,7 @@ import { CALM, clamp, ease, hash } from '../ui/paint.js';
 import { EMBER } from '../ui/town.js';
 import { GATHER, swarm } from '../ui/wave.js';
 import { Bands, Motes } from './air.js';
+import { DEEP, ruinOf } from './castle.js';
 import { coil, dragonPuppet, dressBeast, dressDragon, dressed, dressFolk, fallen, folkPuppet, fourLegs, HUMAN, KIN, lookOf, pose, poseOf, Puppet, strikeOf, TALL3, tipOf, trot } from './figures.js';
 import { makeGround, SEA } from './ground.js';
 import { lampBoard, lightLamps, shared } from './light.js';
@@ -19,7 +22,7 @@ import { Stock, toneOf } from './stock.js';
 import { bench, chimneyOf, crystal, den, hall, heapOf, HEARTH, house, market, paving, pile, sack, spireOf, styleOf, wardStone, worn, yard } from './town.js';
 
 const BODY = 0.84, FOV = 36, TURN = Math.PI * 2, WARD = '#7ff0dc';
-const BOX = { city: [1.75, 3.2, 1.4, 1.25], world: [0.95, 4.6, 0.95, 0.95], build: [1.6, 2.0, 0.8, 1.1], quests: [0.95, 1.75, 0.4, 0.45], tower: [1.3, 5.6, 1.3, 1.6] };   // half as wide, how high, how far back and front
+const BOX = { city: [1.75, 3.2, 1.4, 1.25], world: [0.95, 4.6, 0.95, 0.95], build: [1.6, 2.0, 0.8, 1.1], quests: [0.95, 1.75, 0.4, 0.45], tower: [1.3, 5.6, 1.3, 1.6], keep: [3.1, 4.2, 1.3, 1.3], barracks: [1, 1.8, 0.7, 0.7], stall: [0.8, 1.5, 0.5, 0.7] };   // half as wide, how high, how far back and front
 const FIRE = { fell: ['#d8ff8a', '#7fd03c', '#2f7a2a'], gold: ['#ffe79a', '#ff9a2e', '#c3361a'], cold: ['#d9fff6', '#6fd6e0', '#2a6f9a'] };
 const mixed = (a, b, t, out) => out.set(a).lerp(new Color(b), t);
 
@@ -72,7 +75,7 @@ export function raise(V) {
     const hits = new Map(); for (const o of w.settlers) if (o.task?.k === 'gather' && working(w, o) && seen(o)) hits.set(o.task.i, o);
 
     // Whatever stands still is counted anew only when the view has moved on, or now and then.
-    const now = `${Math.round(D.at.x / 1.5)} ${Math.round(D.at.z / 1.5)} ${Math.round(V.yaw * 12)} ${Math.round(V.tile / 3)} ${G.changed} ${[...hits.keys()].join()} ${V.wave ? 'w' : ''}`;
+    const now = `${Math.round(D.at.x / 1.5)} ${Math.round(D.at.z / 1.5)} ${Math.round(V.yaw * 12)} ${Math.round(V.tile / 3)} ${G.changed} ${[...hits.keys()].join()} ${V.wave ? 'w' : ''} ${w.towers.map((c) => Math.round((risingAt(w, c)?.f ?? 0) * 60)).join('')}`;
     if (now !== D.stamp || t - D.count > 0.4 || t < D.count) { D.stamp = now; D.count = t; setDown(V, w, me, ui, t, seen, box, hits); }
     if (V.wave || D.lines !== V.edges || D.count === t) { D.lines = V.edges; ward(V, w); }
     D.border.look.opacity = CALM ? 0.75 : 0.72 + Math.sin(t * 1.3) * 0.2;
@@ -147,7 +150,7 @@ export function raise(V) {
       else if (k && !hits.has(i)) standing(s, w, i, k, u, q, h);
       if (on === FOREST && k === 1 && w.left[i]) D.woods.push(i);
       if (on === WATER || w.road[i] || taken.has(i)) continue;
-      const square = close.some((m) => Math.hypot(m.x + 0.5 - o.x, m.y - 0.7 - o.y) < 5.6 && m.look > 0.2) || yards.some((c) => Math.abs(c.x - o.x) < 2.9 && o.y - c.y > -4.4 && o.y - c.y < 1.7); if (square) continue;
+      const square = close.some((m) => Math.hypot(m.x + 0.5 - o.x, m.y - 0.7 - o.y) < 5.6 && m.look > 0.2) || yards.some((c) => onFoot(c, o.x, o.y, -0.2)); if (square) continue;
       const tame = w.zone[i] ? 1 : 0, many = Math.max(0, (on === GRASS ? [1, 2, 4][lush - 1] : on === FOREST ? lush : lush - 1) - tame), tones = MILD[on] ?? MILD[GRASS];
       for (let n = 0; n < many; n++) { const r = hash(i * 13 + n * 101), a = x + (r % 97) / 97, b = y + ((r >> 8) % 89) / 89; if (G.heightAt(a, b) > SEA + 0.1) s.put(`tuft ${r % 3}`, tuft(r % 3), 'grass', a, G.heightAt(a, b), b, r % 7, 0.85 + ((r >> 4) % 9) / 12, 0.8 + ((r >> 6) % 9) / 10, toneOf(tones[(r >> 5) % 3], 0.8 + ((r >> 9) % 5) * 0.07)); }
       if (h2 % 11 === 0 && (on === GRASS || on === FOREST) && !k) { const n = (h2 >> 5) % FLOWERS.length; s.put(`flower ${n}`, flower(n), 'grass', u, G.heightAt(u, q), q, h2 % 6, 1.15); }
@@ -163,9 +166,12 @@ export function raise(V) {
     D.piles = []; for (const o of w.settlers) for (const id in o.piles) if (seen(o.piles[id])) { const m = marketBy(w, +id), p = o.piles[id], value = treasure(o, m), n = Math.round(heapOf(value) * 12), rich = value >= 20000 ? 2 : value >= 5000 ? 1 : 0, cloth = tunicOf(o, o === me); D.piles.push({ s: o, m, p, value }); s.put(`pile ${n} ${rich} ${cloth}`, pile(n, rich, cloth), 'plain', p.x, G.heightAt(p.x, p.y) + 0.05, p.y, 0.2); if (value > 40) D.glints.push([p.x, G.heightAt(p.x, p.y) + 0.2 + heapOf(value), p.y, o.id * 31 + m.id, 1.6]); }
     for (const d of w.drops) if (seen(d)) { s.put('sack', sack, 'plain', d.x, G.standAt(d.x, d.y), d.y, d.x * 7); D.glints.push([d.x, G.standAt(d.x, d.y) + 0.4, d.y, Math.round(d.x * 9), 2]); }
     for (const c of w.towers) if (seen(c, 9)) {
-      const full = Object.keys(c.hoard).length > 0 || c.coins > 0, lord = c.master && settler(w, c.master), fire = c.race ? GLOW[c.race] : lord ? 'gold' : null, cloth = lord ? tunicOf(lord, lord === me) : colours[c.race] ?? null, kind = kindOfTower(c), y = c.y + TOWER_AT;
-      s.put(`tower ${kind} ${fire} ${cloth}`, spireOf(kind, fire, cloth), 'solid', c.x, G.heightAt(c.x, y), y); s.put(`yard ${c.race} ${full}`, c.race ? den(c.race, full) : yard(full), 'solid', c.x, G.heightAt(c.x, c.y + 0.6), c.y);
-      if (fire) D.lamps.push([c.x, y + 1.6, 3.6, 0.9, fire], [c.x, y, 7, 0.45, fire]); if (c.race) D.lamps.push([c.x + HEARTH[0], c.y + HEARTH[1], 4.6, 1, fire], [c.x, c.y - 0.4, 2.6, 0.7, fire]);
+      const full = Object.keys(c.hoard).length > 0 || c.coins > 0, lord = c.master && settler(w, c.master), fire = c.race ? GLOW[c.race] : lord && c.level ? 'gold' : null, cloth = lord ? tunicOf(lord, lord === me) : colours[c.race] ?? null, kind = kindOfTower(c), y = c.y + TOWER_AT, rise = risingAt(w, c);
+      const main = (lit, tall) => s.put(`tower ${kind} ${lit} ${cloth}`, spireOf(kind, lit, cloth), 'solid', c.x, G.heightAt(c.x, y), y, 0, 1, tall), part = (o, lit, tall, grand) => s.put(`${o.k} ${kind} ${lit} ${cloth} ${o.long} ${grand}`, DEEP[o.k](kind, lit, cloth, o, grand), 'solid', c.x + o.x, G.heightAt(c.x + o.x, c.y + o.y), c.y + o.y, (o.side ?? 0) * Math.PI / 2, 1, tall);
+      if (c.level) main(fire); else s.put(`ruin ${kind} ${cloth}`, ruinOf(kind, cloth), 'solid', c.x, G.heightAt(c.x, y), y); for (const o of partsOf(c.level)) { part(o, fire, 1, c.level >= STAGE.castle); if (fire && o.k !== 'rampart') D.lamps.push([c.x + o.x, c.y + o.y + 0.9, o.k === 'keep' ? 5 : 2.4, 0.7, fire]); }
+      if (rise && !c.level) main(null, rise.f); else if (rise) for (const o of rise.parts) part(o, null, rise.f, false);   // out of the ground, as it is built
+      s.put(`yard ${c.race} ${full}`, c.race ? den(c.race, full) : yard(full), 'solid', c.x, G.heightAt(c.x, c.y + 0.6), c.y);
+      if (fire) D.lamps.push([c.x, y + 1.6, 3.6, 0.9, fire], [c.x, y, 7, 0.45, fire]); if (fire) D.lamps.push([c.x + HEARTH[0], c.y + HEARTH[1], 4.6, 1, fire], [c.x, c.y - 0.4, 2.6, 0.7, fire]);
     }
     for (const o of V.relics) if (seen(o, 3) && !o.round.some((i) => w.zone[i] || w.road[i])) { s.put(`relic ${o.k}`, relic(o.k), 'solid', o.x, G.heightAt(o.x, o.y), o.y, hash(o.round[0]) % 7 / 6 - 0.5); if (o.k === 'shrooms') D.lamps.push([o.x, o.y, 2.4, 0.8, 'ward']); }
     if (!V.wave) posts(s, V, seen); s.end();
@@ -178,13 +184,13 @@ export function raise(V) {
     else if (k === 5) { if (left) { s.put('herbs', herbs, 'grass', x, g, y, h % 7, 0.7 + left / 12); D.herbs.push(i); } }
     else if (left) { const f = 0.72 + 0.32 * (left / NODES[k].amount), n = (h >> 7) % FORMS; s.put(`rock ${k} ${n}`, rock(k, n), 'plain', x + lean, g, y, h % 7, f, f, [tone, tone, tone]); if (k > 2) D.glints.push([x, g + 0.35, y, i, 1]); } else if (!w.zone[i] || h % 3 === 0) s.put('rubble', rubble, 'plain', x, g, y, h % 7);
   }
-  function posts(s, V, seen) { for (const e of V.edges) for (let n = 0; n < e.posts.length; n++) { const a = e.posts[n]; if (seen(a, 2) && (n || e.posts.length < 2 || Math.hypot(a.x - e.posts.at(-1).x, a.y - e.posts.at(-1).y) > 1)) { s.put(`ward ${n % 4} ${e.wild}`, wardStone(n % 4, e.wild), 'plain', a.x, land(a.x, a.y), a.y, n * 1.3, 0.95); D.lamps.push([a.x, a.y, 1.9, 0.9, e.wild ? 'gold' : 'ward']); } } }
+  function posts(s, V, seen) { for (const e of V.edges) for (let n = 0; n < e.posts.length; n++) { const a = e.posts[n]; if (seen(a, 2) && !(e.wild && inWalls(D.w, a)) && (n || e.posts.length < 2 || Math.hypot(a.x - e.posts.at(-1).x, a.y - e.posts.at(-1).y) > 1)) { s.put(`ward ${n % 4} ${e.wild}`, wardStone(n % 4, e.wild), 'plain', a.x, land(a.x, a.y), a.y, n * 1.3, 0.95); D.lamps.push([a.x, a.y, 1.9, 0.9, e.wild ? 'gold' : 'ward']); } } }
 
   // The border of a zone: a band of light on the ground, and a veil that rises from it.
   function ward(V, w) {
     const b = D.border, r = D.far * 1.7; b.begin();
     for (const e of V.edges) { const p = e.now, [glow, core] = e.wild ? EMBER : [WARD, '#e4fff8']; for (let i = 1; i < p.length; i++) {
-      const a = p[i - 1], c = p[i]; if (Math.abs(a.x - V.x) > r || Math.abs(a.y - V.y) > r) continue; const l = Math.hypot(c.x - a.x, c.y - a.y) || 1, nx = -(c.y - a.y) / l, ny = (c.x - a.x) / l;
+      const a = p[i - 1], c = p[i]; if (Math.abs(a.x - V.x) > r || Math.abs(a.y - V.y) > r || (e.wild && inWalls(w, a) && inWalls(w, c))) continue; const l = Math.hypot(c.x - a.x, c.y - a.y) || 1, nx = -(c.y - a.y) / l, ny = (c.x - a.x) / l;
       const at = (o, k, up = 0.05) => [o.x + nx * k, land(o.x + nx * k, o.y + ny * k) + up, o.y + ny * k];
       b.quad(at(a, -0.3), at(c, -0.3), at(c, 0), at(a, 0), glow, 0, 0.34); b.quad(at(a, 0), at(c, 0), at(c, 0.3), at(a, 0.3), glow, 0.34, 0); b.quad(at(a, -0.035), at(c, -0.035), at(c, 0.035), at(a, 0.035), core, 0.7); b.quad(at(a, 0), at(c, 0), at(c, 0, 0.75), at(a, 0, 0.75), glow, 0.26, 0);
     } } b.end();
@@ -197,7 +203,7 @@ export function raise(V) {
   // Follows someone smoothly, and turns them the way they go or towards what they are at.
   function follow(o, dt, at) { const was = V.seen.get(o.id), dx = was ? o.x - was.x : 0, dy = was ? o.y - was.y : 0, p = smoothed(V, o, dt), far = Math.hypot(dx, dy); p.head ??= V.yaw + (o.dir < 0 ? -0.7 : 0.7); p.on = far > 0.02 && far < 3; const h = D.G.standAt(o.x, o.y); p.h = p.h === undefined || far > 3 ? h : p.h + (h - p.h) * (1 - Math.exp(-dt * 14)); if (p.on) spin(p, Math.atan2(dx, dy), dt); else if (at) spin(p, Math.atan2(at.x - p.x, at.y - p.y), dt); return p; }
   // What someone is busy with, so that they face it.
-  const atWork = (w, s) => { const T = s.task; return !T || s.moving ? null : T.k === 'gather' ? { x: (T.i % SIZE) + 0.5, y: Math.floor(T.i / SIZE) + 0.5 } : T.k === 'fight' || T.k === 'skin' ? w.animals.find((a) => a.id === T.id) ?? w.settlers.find((o) => o.id === T.id) : T.k === 'build' ? T : null; };
+  const atWork = (w, s) => { const T = s.task; return !T || s.moving ? null : T.k === 'gather' ? { x: (T.i % SIZE) + 0.5, y: Math.floor(T.i / SIZE) + 0.5 } : T.k === 'fight' || T.k === 'skin' ? w.animals.find((a) => a.id === T.id) ?? w.settlers.find((o) => o.id === T.id) : T.k === 'build' ? T : T.k === 'raise' ? { x: T.x, y: T.y - 3.9 } : null; };
   function alive(V, w, me, ui, t, dt, S, seen, lamps, eye, hits) {
     const { motes, mark, live, G } = D, who = [], fold = shared.uFolk.value, k = renderer.getPixelRatio();
     for (const [i, o] of hits) { const { since } = blow(o.id, t), kind = w.kind[i], h = hash(i + 5), x = (i % SIZE) + 0.5 + ((h & 31) - 15.5) / 110, y = Math.floor(i / SIZE) + 0.5 + ((h >> 5 & 31) - 15.5) / 110; standing(live, w, i, kind, x, y, h, since < 0.35 && !CALM ? Math.sin(since * 40) * 0.035 * (1 - since / 0.35) : 0); chips(x, G.heightAt(x, y) + (kind === 1 ? 0.6 : 0.4), y, since, SPLINTERS[kind] ?? SPLINTERS[4], i, Math.atan2(o.x - x, o.y - y)); }
@@ -252,7 +258,7 @@ export function raise(V) {
   function inTheAir(V, w, t, S, seen) {
     const { motes: m, G } = D, k = CALM ? 0 : 1;
     if (k) for (const [x, y, z, id] of D.smokes) for (let n = 0; n < 6; n++) { const a = (t * 0.16 + n / 6 + (id % 10) / 10) % 1; m.add(x + Math.sin(t * 0.5 + id + a * 3) * 0.12 * a + a * 0.55, y + a * 1.5, z + a * 0.1, 0.2 + a * 0.62, '#cdc6c4', 0.36 * Math.min(1, a * 6) * (1 - a)); }
-    for (const c of w.towers) if (c.race && seen(c, 4)) {
+    for (const c of w.towers) if ((c.race || (c.master && c.level)) && seen(c, 4)) {
       const x = c.x + HEARTH[0], z = c.y + HEARTH[1], y = G.heightAt(c.x, c.y + 0.6) + 0.08, f = FIRE[GLOW[c.race]] ?? FIRE.gold;
       for (let n = 0; n < 15; n++) { const h = hash(c.id * 7 + n), a = k ? (t * (0.9 + (h % 5) / 10) + n / 15) % 1 : n / 15, r = 0.2 * (1 - a), q = h % 7; m.add(x + Math.cos(q) * r + Math.sin(t * 5 + n) * 0.03 * k, y + a * 0.85, z + Math.sin(q) * r, 0.42 * (1 - a * 0.75), f[a < 0.25 ? 0 : a < 0.6 ? 1 : 2], 0.75 * (1 - a), 1); }
       m.add(x, y + 0.3, z, 2.8, f[1], 0.16 + S.night * 0.14 + Math.sin(t * 9) * 0.02 * k, 1);

@@ -8,15 +8,15 @@ import { Clay } from './clay.js';
 const WOOD = '#7a5233', TIMBER = '#46301f', PLASTER = '#dcc9a0', ROCK = '#98918a', GOLD = '#e0ae3e', RED = '#a02a22', WARD = '#7ff0dc', GLASS = '#c08f45';
 const ROOFS = ['#4f5f7e', '#8a3f2d', '#40706a', '#6c4a78', '#665a4e', '#b08c46', '#9c7a3e'];
 export const worn = (look) => Math.round((1 - look) * 3) / 3;
-const clay = (seed, old, more) => { const c = new Clay(seed, more); if (old) c.dye = (t) => mix(t, '#565c4b', old * 0.55); return c; };
+export const clay = (seed, old, more) => { const c = new Clay(seed, more); if (old) c.dye = (t) => mix(t, '#565c4b', old * 0.55); return c; };
 
 // ---- parts of buildings
-function wall(c, x, y, z, w, h, d, tone = ROCK, bits = 9) {   // stone, with some blocks standing out
+export function wall(c, x, y, z, w, h, d, tone = ROCK, bits = 9) {   // stone, with some blocks standing out
   c.box(tone, x, y, z, w, h, d, { low: 0.62 });
   for (let n = 0; n < bits; n++) { const u = c.r(w / 2 - 0.1, 0.1 - w / 2), v = y + c.r(h - 0.16, 0.05), t = n % 3 ? dark(tone, 0.12) : pale(tone, 0.14); if (n % 4 < 3) c.box(t, x + u, v, z + d / 2, 0.17, 0.09, 0.05); else c.box(t, x + (n % 8 < 4 ? 1 : -1) * w / 2, v, z + c.r(d / 2 - 0.1, 0.1 - d / 2), 0.05, 0.09, 0.17); }
 }
 // A roof of shingles with its ridge along x: rows that lie over each other, with gaps in a ruin.
-function gable(c, x, y, z, w, d, h, tone, { over = 0.16, rows = 4, cols = 5, old = 0, thatch = false } = {}) {
+export function gable(c, x, y, z, w, d, h, tone, { over = 0.16, rows = 4, cols = 5, old = 0, thatch = false } = {}) {
   const half = d / 2 + over, long = w / 2 + over, thick = thatch ? 0.13 : 0.055, low = -over * (h / (d / 2));
   for (const s of [1, -1]) for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
     if (old > 0.5 && c.r() < (old - 0.4) * 0.55) continue;
@@ -27,18 +27,18 @@ function gable(c, x, y, z, w, d, h, tone, { over = 0.16, rows = 4, cols = 5, old
   }
   if (old < 0.7) c.box(thatch ? pale(tone, 0.15) : dark(tone, 0.2), x, y + h - 0.03, z, long * 2 + 0.03, thatch ? 0.12 : 0.07, 0.12);
 }
-const ends = (c, tone, x, y, z, w, d, h) => { for (const s of [1, -1]) { const a = [x + s * w / 2, y, z + s * d / 2], b = [x + s * w / 2, y, z - s * d / 2], t = [x + s * w / 2, y + h, z]; c.tri(tone, a, b, t, 0.9, 0.9, 1); } };
-const pointed = (c, tone, x, y, z, r, h, n = 9, old = 0) => { const rows = 4; for (let j = 0; j < rows; j++) { if (old > 0.6 && j > 1) return; const a = j / rows, b = (j + 1) / rows; c.tube(mix(tone, '#ffe9b8', j * 0.05), x, y + h * a, z, r * (1 - a) + 0.05 * (j ? 1 : 1.6), r * (1 - b) + 0.004, h / rows + 0.01, n, { low: 0.72, turn: j * 0.2 }); } c.ball(GOLD, x, y + h + 0.04, z, 0.05); };
-function pane(c, x, y, z, w, h, turn = 0, old = 0) { c.with(x, y, z, turn, () => { c.box(TIMBER, 0, 0, 0, w + 0.09, h + 0.09, 0.05); if (old > 0.6) c.box('#17121a', 0, 0.045, 0.012, w, h, 0.05); else c.shine(old > 0.3 ? 0 : 1, () => c.box(GLASS, 0, 0.045, 0.012, w, h, 0.05)); c.box(TIMBER, 0, 0.045, 0.02, 0.022, h, 0.055); c.box(TIMBER, 0, 0.045 + h / 2, 0.02, w, 0.022, 0.055); }); }
+export const ends = (c, tone, x, y, z, w, d, h) => { for (const s of [1, -1]) { const a = [x + s * w / 2, y, z + s * d / 2], b = [x + s * w / 2, y, z - s * d / 2], t = [x + s * w / 2, y + h, z]; c.tri(tone, a, b, t, 0.9, 0.9, 1); } };
+export const pointed = (c, tone, x, y, z, r, h, n = 9, old = 0) => { const rows = 4; for (let j = 0; j < rows; j++) { if (old > 0.6 && j > 1) return; const a = j / rows, b = (j + 1) / rows; c.tube(mix(tone, '#ffe9b8', j * 0.05), x, y + h * a, z, r * (1 - a) + 0.05 * (j ? 1 : 1.6), r * (1 - b) + 0.004, h / rows + 0.01, n, { low: 0.72, turn: j * 0.2 }); } c.ball(GOLD, x, y + h + 0.04, z, 0.05); };
+export function pane(c, x, y, z, w, h, turn = 0, old = 0) { c.with(x, y, z, turn, () => { c.box(TIMBER, 0, 0, 0, w + 0.09, h + 0.09, 0.05); if (old > 0.6) c.box('#17121a', 0, 0.045, 0.012, w, h, 0.05); else c.shine(old > 0.3 ? 0 : 1, () => c.box(GLASS, 0, 0.045, 0.012, w, h, 0.05)); c.box(TIMBER, 0, 0.045, 0.02, 0.022, h, 0.055); c.box(TIMBER, 0, 0.045 + h / 2, 0.02, w, 0.022, 0.055); }); }
 const door = (c, x, y, z, w, h, tone = WOOD) => { c.box(TIMBER, x, y, z, w + 0.12, h + 0.08, 0.06); c.box(tone, x, y, z + 0.018, w, h, 0.06); for (const u of [-0.25, 0.05, 0.3]) c.box(dark(tone, 0.3), x + u * w, y, z + 0.02, 0.012, h, 0.062); c.ball(GOLD, x + w * 0.33, y + h * 0.5, z + 0.06, 0.022); };
 const beam = (c, x0, y0, x1, y1, z, t = 0.075) => { const l = Math.hypot(x1 - x0, y1 - y0); c.with(x0, y0, z, 0, () => { c.turn(0, 0, Math.atan2(y1 - y0, x1 - x0)); c.box(TIMBER, l / 2, -t / 2, 0, l + t * 0.4, t, 0.05); }); };
-const lantern = (c, x, y, z) => { c.box('#2d2a30', x, y + 0.13, z, 0.1, 0.03, 0.1); c.shine(1, () => c.box('#ffc24d', x, y, z, 0.075, 0.13, 0.075)); c.box('#2d2a30', x, y - 0.02, z, 0.095, 0.025, 0.095); };
-const barrel = (c, x, z, k = 1, y = 0) => c.with(x, y, z, 0, () => { c.size(k); c.lathe(WOOD, 0, 0, [[0.11, -0.02], [0.15, 0.14], [0.11, 0.32]], 8, { round: false }); for (const h of [0.06, 0.21]) c.tube('#3b3a40', 0, h, 0, 0.148, 0.148, 0.03, 8, { ends: [false, false] }); c.tube('#2a1c15', 0, 0.3, 0, 0.09, 0.09, 0.025, 8); });
-const crate = (c, x, z, k, turn, y = 0) => c.with(x, y, z, turn, () => { c.size(k); c.box('#8d6238', 0, -0.02, 0, 0.3, 0.3, 0.3); for (const v of [0, 0.24]) c.box('#5c3d26', 0, v - 0.01, 0, 0.33, 0.045, 0.33); });
+export const lantern = (c, x, y, z) => { c.box('#2d2a30', x, y + 0.13, z, 0.1, 0.03, 0.1); c.shine(1, () => c.box('#ffc24d', x, y, z, 0.075, 0.13, 0.075)); c.box('#2d2a30', x, y - 0.02, z, 0.095, 0.025, 0.095); };
+export const barrel = (c, x, z, k = 1, y = 0) => c.with(x, y, z, 0, () => { c.size(k); c.lathe(WOOD, 0, 0, [[0.11, -0.02], [0.15, 0.14], [0.11, 0.32]], 8, { round: false }); for (const h of [0.06, 0.21]) c.tube('#3b3a40', 0, h, 0, 0.148, 0.148, 0.03, 8, { ends: [false, false] }); c.tube('#2a1c15', 0, 0.3, 0, 0.09, 0.09, 0.025, 8); });
+export const crate = (c, x, z, k, turn, y = 0) => c.with(x, y, z, turn, () => { c.size(k); c.box('#8d6238', 0, -0.02, 0, 0.3, 0.3, 0.3); for (const v of [0, 0.24]) c.box('#5c3d26', 0, v - 0.01, 0, 0.33, 0.045, 0.33); });
 const bush = (c, x, z, k, bloom) => { c.ball('#4a7038', x, 0.08, z, 0.2 * k, 0.17 * k, 0.17 * k, { n: 6, m: 3, lump: 0.16, low: 0.5 }); if (bloom) for (let n = 0; n < 5; n++) c.ball(bloom, x + c.r(0.15, -0.15) * k, 0.18 * k + c.r(0.05), z + c.r(0.13, -0.05) * k, 0.032, 0.028, 0.032, { n: 5, m: 3 }); };
-const ivy = (c, x, y, z, w, h) => { for (let n = 0; n < 7; n++) c.ball(n % 2 ? '#54753a' : '#3f5f30', x + c.r(w / 2, -w / 2), y + c.r(h), z, 0.13, 0.12, 0.06, { n: 5, m: 3, lump: 0.25 }); };
-const teeth = (c, x, y, z, w, d, tone = ROCK, n = 4) => { for (let i = 0; i <= n; i++) for (const s of [1, -1]) { c.box(tone, x - w / 2 + (i / n) * w, y, z + s * d / 2, (w / n) * 0.52, 0.2, 0.14); if (i && i < n) c.box(tone, x + s * w / 2, y, z - d / 2 + (i / n) * d, 0.14, 0.2, (d / n) * 0.52); } };
-const banner = (c, tone, x, y, z, w, h, mark = GOLD) => { c.slice(tone, [-w / 2, 0, w / 2, 0, w / 2, -h, 0, -h + w * 0.4, -w / 2, -h].map((v, i) => v + (i % 2 ? y : x)), 0.02, z, { low: 0.8 }); c.box(GOLD, x, y - 0.02, z, w + 0.06, 0.035, 0.05); c.ball(mark, x, y - h * 0.42, z + 0.012, w * 0.2, w * 0.24, 0.02, { n: 6, m: 3, round: false }); };
+export const ivy = (c, x, y, z, w, h) => { for (let n = 0; n < 7; n++) c.ball(n % 2 ? '#54753a' : '#3f5f30', x + c.r(w / 2, -w / 2), y + c.r(h), z, 0.13, 0.12, 0.06, { n: 5, m: 3, lump: 0.25 }); };
+export const teeth = (c, x, y, z, w, d, tone = ROCK, n = 4) => { for (let i = 0; i <= n; i++) for (const s of [1, -1]) { c.box(tone, x - w / 2 + (i / n) * w, y, z + s * d / 2, (w / n) * 0.52, 0.2, 0.14); if (i && i < n) c.box(tone, x + s * w / 2, y, z - d / 2 + (i / n) * d, 0.14, 0.2, (d / n) * 0.52); } };
+export const banner = (c, tone, x, y, z, w, h, mark = GOLD) => { c.slice(tone, [-w / 2, 0, w / 2, 0, w / 2, -h, 0, -h + w * 0.4, -w / 2, -h].map((v, i) => v + (i % 2 ? y : x)), 0.02, z, { low: 0.8 }); c.box(GOLD, x, y - 0.02, z, w + 0.06, 0.035, 0.05); c.ball(mark, x, y - h * 0.42, z + 0.012, w * 0.2, w * 0.24, 0.02, { n: 6, m: 3, round: false }); };
 
 // ---- houses
 export const styleOf = (b) => { const h = hash(b.id * 7919 + 13), kind = (h >> 3) % 3, hay = kind === 1 || (h >> 4) % 9 === 0; return { kind, tone: hay ? 5 + ((h >> 6) % 2) : (h >> 6) % 5, side: (h >> 9) & 1 }; };
@@ -161,8 +161,10 @@ const DENS = {
   dragon(c) { const s = '#584a4c'; cave(c, s, 2.3, 2.1); for (const [x, z, h, l] of [[-2.3, -0.6, 2.2, 0.4], [-1.7, -1.3, 2.9, 0.3], [2.2, -0.8, 2.4, -0.4], [1.5, -1.5, 3.1, -0.2], [2.7, -0.1, 1.3, -0.3]]) c.loft(s, [[0.5, -0.3], [0.36, h * 0.45], [0.05, h]].map(([r, y]) => Array.from({ length: 5 }, (_, i) => [x + l * (y / h) + Math.cos(i * 1.2566) * r, y, z - Math.sin(i * 1.2566) * r])), { low: 0.45 }); c.shine(1.12, () => { c.lathe('#d9982a', 0, 0.35, [[1.35, 0], [0.9, 0.16], [0.4, 0.3], [0.02, 0.36]], 12, { round: false }); for (let n = 0; n < 60; n++) { const f = Math.sqrt(c.r()), t = c.r(6.28); c.with(Math.cos(t) * f * 1.5, 0.35 * (1 - f) + 0.02, 0.35 + Math.sin(t) * f * 1.4, t, () => { c.turn(c.r(0.6, -0.6), 0, 0); c.tube(coinTone(n), 0, 0, 0, 0.085, 0.085, 0.025, 7); }); } }); skull(c, -1.5, 0, 0.95, 1.3, 0.5); bone(c, 1.7, 1.2, 0.6); bone(c, -1.9, 0.6, 1.8); },
 };
 // ---- the towers. Nobody knows who raised them. Each kind has a crown of its own, and whoever holds one lights it and
-// hangs out their colours. `fire` is the light of those who live there, or null while it stands empty.
-const LIGHT = { fell: '#b6f04e', gold: '#ffc24d', cold: '#7fe8d8' };
+// hangs out their colours. `fire` is the light of those who live there, or null while it stands empty. What is built on
+// to them is in castle.js.
+export const STONE = { spire: '#8f8a95', beacon: '#9a9184', broken: '#857f86', horned: '#6d6776' };
+export const LIGHT = { fell: '#b6f04e', gold: '#ffc24d', cold: '#7fe8d8' };
 const CROWN = {
   spire(c, s, lit) { c.tube(s, 0, 6.0, 0, 0.7, 0.66, 0.95, 10, { low: 0.7 }); for (let n = 0; n < 5; n++) c.with(0, 6.2, 0, n * 1.257, () => { c.box('#17121a', 0, 0, 0.64, 0.2, 0.5, 0.09); if (lit) c.shine(1.2, () => c.box(lit, 0, 0.04, 0.665, 0.13, 0.4, 0.07)); }); c.tube(dark(s, 0.1), 0, 6.92, 0, 0.72, 0.9, 0.12, 10); pointed(c, '#454f70', 0, 7.02, 0, 0.98, 1.7, 10); },
   beacon(c, s, lit) {   // a great bowl of fire under a roof on pillars
@@ -179,7 +181,7 @@ const CROWN = {
   },
 };
 export const spireOf = (kind, fire, cloth) => () => {
-  const c = new Clay(kind.length * 13 + 2, { rough: 0.09, low: 0.6 }), s = { spire: '#8f8a95', beacon: '#9a9184', broken: '#857f86', horned: '#6d6776' }[kind], lit = LIGHT[fire], thin = kind === 'spire' ? 0.86 : 1, wide = (y) => (y < 2.1 ? 1.18 - (y - 0.45) * 0.14 : 0.93 - (y - 2.15) * 0.08) * thin;
+  const c = new Clay(kind.length * 13 + 2, { rough: 0.09, low: 0.6 }), s = STONE[kind], lit = LIGHT[fire], thin = kind === 'spire' ? 0.86 : 1, wide = (y) => (y < 2.1 ? 1.18 - (y - 0.45) * 0.14 : 0.93 - (y - 2.15) * 0.08) * thin;
   c.tube(dark(s, 0.2), 0, -0.9, 0, 1.75, 1.55, 1.15, 12); c.tube(s, 0, 0.22, 0, 1.42, 1.3, 0.3, 12);
   c.tube(s, 0, 0.45, 0, wide(0.45), wide(2.09), 1.65, 12, { low: 0.62 }); c.tube(pale(s, 0.1), 0, 2.06, 0, 1.03 * thin, 1.03 * thin, 0.12, 12); c.tube(s, 0, 2.13, 0, wide(2.15), wide(3.65), 1.5, 12, { low: 0.75 });
   for (let n = 0; n < 28; n++) { const a = c.r(6.28), y = c.r(3.3, 0.55), r = wide(y); c.with(Math.cos(a) * r, y, Math.sin(a) * r, 1.5708 - a, () => c.box(n % 3 ? pale(s, 0.12) : dark(s, 0.16), 0, 0, -0.02, 0.26, 0.13, 0.07)); }

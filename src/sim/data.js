@@ -201,6 +201,20 @@ export const BUILDINGS = {
   market: { name: 'Market', time: 20, in: { plank: 16, block: 16, copper_ore: 8, leather: 4 }, text: 'Starts a new city. Must stand well outside every other zone.' },
 };
 
+// What a tower can become, one stage upon the other. Each has all that the one before it had, and one thing more. An
+// empty tower is a ruin. Whoever makes it theirs builds it up again, and can go on until it is a castle. `has` is what
+// to say of one that has just been built.
+export const STAGES = [
+  { name: 'Ruin', text: 'Nobody can live here before it is built up again.' },
+  { name: 'Tower', has: 'stands again', time: BUILDINGS.house.time, in: BUILDINGS.house.in, text: 'Your home, with your treasure in it. The chest can be larger than in any city.' },
+  { name: 'Market', has: 'has a market', time: BUILDINGS.market.time, in: BUILDINGS.market.in, text: 'Trade and quests at your own door.' },
+  { name: 'Barracks', has: 'has barracks', time: 30, in: { plank: 40, block: 30, iron_ore: 8, leather: 12 }, text: 'Half as many again can serve you, and all of them come along when you call.' },
+  { name: 'Walls', has: 'has walls', time: 40, in: { block: 120, plank: 40, iron_ore: 20 }, text: 'Twice as hard to take from you.' },
+  { name: 'Keep', has: 'has a keep', time: 50, in: { block: 160, plank: 100, silver_ore: 20, leather: 30 }, text: 'Holds the greatest chests there are.' },
+  { name: 'Castle', has: 'is a castle', time: 60, in: { block: 300, plank: 160, gold_ore: 30, mithril_ore: 10 }, text: 'Nobody can strike you inside your own walls.' },
+];
+export const STAGE = { ruin: 0, tower: 1, market: 2, barracks: 3, walls: 4, keep: 5, castle: 6 };
+
 // What stands on a tile, by number.
 export const NODES = [
   null,
@@ -261,16 +275,17 @@ export function recallStolen(text) { for (const [, id, owner] of text.matchAll(/
 export const TOWERS = 12;
 export const TOWER_APART = 34;      // tiles between any two, if the land allows it
 export const TOWER_AWAY = 24;       // and from where everyone starts
-export const BASE_RANGE = 8;        // how far from a tower the house may stand that makes it a base
 export const BASE_START = 25;       // of each supply that a new base has
-export const CLAIM_LIFE = DAY;      // how long folk obey someone who has no living house at their tower
+export const CLAIM_LIFE = DAY;      // how long a tower stays yours while it is a ruin, or its supplies have run out
+export const CRUMBLE = DAY;         // how long each stage lasts once nobody holds a tower
 export const HIRE = 2.5;            // times the cost of winning them over: what a band asks to change its master
-export const CITY_CHEST = 2;        // the largest chest that a city holds: greater ones stand only beside towers
+export const CITY_CHEST = 2;        // the largest chest that a city holds: greater ones stand only in towers...
+export const TOWER_CHEST = 4;       // ...and the greatest only in a keep
 export const ESCORT = 0.6;          // how many of a band come along with their master
 export const COVET_EVERY = 2 * DAY;   // how often a band looks for a better tower than its own...
 export const COVET = 1.4;           // ...which has to hold this many times what theirs does, and so much more:
 export const COVET_MORE = 200;
-export const WALLS = 1.5;           // how much each tile that a base reaches counts against them
+export const WALLS = 1.5;           // how much each tile that a base reaches counts against them, and twice that with walls
 export const PLUNDER = 0.25;        // what part of a master's treasure is gone when their tower falls
 
 // The bands. Some raid cities, the others only guard what they have. `band` is how many live at one tower, `far` how

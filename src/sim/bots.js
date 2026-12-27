@@ -1,8 +1,8 @@
 // Stand-ins for other players. They decide with simple rules of thumb and then act
 // through the same commands as you, so what they can do is what a player can do.
-import { baseOf, ITEMS, METALS, RAW, RECIPES, BUILDINGS, NODES, SUPPLIES, MOUNTS, CHESTS, VANITY, ANIMALS, RACES, LISTING_LIFE, FOUND_MARGIN, SIZE, CITY_CHEST, BASE_RANGE } from './data.js';
+import { baseOf, ITEMS, METALS, RAW, RECIPES, BUILDINGS, NODES, SUPPLIES, MOUNTS, CHESTS, VANITY, ANIMALS, RACES, LISTING_LIFE, FOUND_MARGIN, SIZE, STAGES } from './data.js';
 import { rand, pick, between, dist, findNode, findRoute, heightAt, ruined, inside, at, WATER, GRASS, FOREST } from './world.js';
-import { hoardValue, bond, band, couldBeat, might, awe, cannotClaim, priceOf, towerOf, baseAt, onFoot } from './towers.js';
+import { hoardValue, bond, band, couldBeat, might, awe, cannotClaim, priceOf, towerOf, baseAt } from './towers.js';
 import * as S from './sim.js';
 
 const LIKES = ['herbalism', 'woodcutting', 'mining', 'skinning', 'fishing', 'mining', 'woodcutting', 'skinning'];   // the first three simulated settlers have one trade each
@@ -22,7 +22,7 @@ export function makeMind(w, n) {
 
 export function think(w, s, act) {
   const M = s.mind, m = S.market(w, s.home), safe = S.safe(w, s);
-  const go = (name, args) => act(w, s.id, name, args), lost = s.out ? !m.tower || !S.houseOf(w, s, m) : false;   // cast out, and without a base
+  const go = (name, args) => act(w, s.id, name, args), lost = s.out ? !m.tower || !S.houseOf(w, s, m) : false;   // cast out, and without a tower to live in
 
   for (const b of w.bids.filter((o) => o.to === s.id)) go('answer', { bid: b.id, yes: worthSelling(s, b) });
   if (s.foe && w.t - s.foe.t < 4 && !safe) return danger(w, s, go);
@@ -83,19 +83,19 @@ function towerFor(w, s) {
   return w.towers.map((c) => [cost(c) + dist(c, s), c]).filter(([v]) => v < 400).sort((a, b) => a[0] - b[0])[0]?.[1] ?? null;
 }
 
-// With no city to live in: get what a house takes, find a tower, and put the house up beside it.
+// With no city to live in: get what it takes to build up a ruin, find a tower, and make it theirs.
 function exile(w, s, m, go) {
   const M = s.mind;
   if (M.trip?.k === 'tower') return onTrip(w, s, m, go);
   M.trip = null;
   if (s.hp < 70) return;
-  for (const [id, n] of Object.entries(BUILDINGS.house.in)) {
+  for (const [id, n] of Object.entries(STAGES[1].in)) {
     const lack = n - S.count(s.inv, id), p = s.piles[m.id];
     if (lack <= 0) continue;
     if (p && S.count(s.chests[m.id], id) && S.load(s) < S.room(s)) { if (dist(p, s) > 3) return go('go', { x: p.x, y: p.y + 1 }); go('fetch', { id, n: lack }); if (S.count(s.inv, id) >= n) continue; }
     return provide(w, s, go, id, n);
   }
-  const c = towerFor(w, s);
+  const c = towerOf(w, s) ?? towerFor(w, s);
   if (c) M.trip = { k: 'tower', id: c.id, until: w.t + 300 };
   else provide(w, s, go, 'wood', S.count(s.inv, 'wood') + 6);   // wait and see
 }
@@ -105,21 +105,13 @@ function provide(w, s, go, id, n) {
   if (r) {
     if (!go('craft', { id, n: n - S.count(s.inv, id) })) return null;
     for (const [k, q] of Object.entries(r.in)) if (S.stock(s, null, k) < q * (n - S.count(s.inv, id))) { if (S.load(s) >= S.room(s)) break; return provide(w, s, go, k, q * (n - S.count(s.inv, id))); }
-    for (const k of Object.keys(s.inv)) if (!BUILDINGS.house.in[k] && !r.in[k] && !ITEMS[k].heal && S.load(s) >= S.room(s)) return go('drop', { id: k, n: s.inv[k] });   // no room for what matters
+    for (const k of Object.keys(s.inv)) if (!STAGES[1].in[k] && !r.in[k] && !ITEMS[k].heal && S.load(s) >= S.room(s)) return go('drop', { id: k, n: s.inv[k] });   // no room for what matters
     return null;
   }
-  if (S.load(s) >= S.room(s)) { const k = Object.keys(s.inv).find((o) => o !== id && !BUILDINGS.house.in[o]); return k ? go('drop', { id: k, n: s.inv[k] }) : null; }
+  if (S.load(s) >= S.room(s)) { const k = Object.keys(s.inv).find((o) => o !== id && !STAGES[1].in[o]); return k ? go('drop', { id: k, n: s.inv[k] }) : null; }
   if (RAW[id].prof === 'skinning') { const a = w.animals.filter((o) => (o.k === 'deer' || o.k === 'boar') && dist(o, s) < 60).sort((p, q) => dist(p, s) - dist(q, s))[0]; return a && go('hunt', { id: a.id }); }
   const o = findNode(w, s.x, s.y, NODE_OF[id], 60);
   return o && go('gather', { i: o.i });
-}
-// A free spot beside a tower.
-function siteBy(w, s, c) {
-  for (let n = 0; n < 60; n++) {
-    const a = rand(w) * 6.28, r = between(w, 3.5, BASE_RANGE - 0.5), x = Math.floor(c.x + Math.cos(a) * r) + 0.5, y = Math.floor(c.y + Math.sin(a) * r) + 0.5;
-    if (!onFoot(c, x, y) && !S.cannotBuild(w, s, 'house', x, y)) return { x, y };
-  }
-  return null;
 }
 
 // Sell what is spare at your usual price. What you are saving for a goal costs double.
@@ -157,10 +149,11 @@ function onTrip(w, s, m, go) {
       if (dist(c, s) > 7.5) return go('go', { x: c.x + ((s.x - c.x) / dist(c, s)) * 7, y: c.y + ((s.y - c.y) / dist(c, s)) * 7 });
       if (go('claim', { id: c.id }) && go('hire', { id: c.id })) return off();
     }
-    const p = siteBy(w, s, c);
-    if (!p || T.tried > 6 || go('build', { k: 'house', ...p })) return off();
-    T.tried = (T.tried ?? 0) + 1;
-    return;
+    if (!c.level) { if (T.tried > 3 || go('raise')) return off(); T.tried = (T.tried ?? 0) + 1; return; }
+    if (s.home === baseAt(w, c)?.id) return off();
+    if (dist(c, s) > 2.5) return go('go', { x: c.x, y: c.y + 1.5 });
+    go('settle');
+    return off();
   }
   if (T.k === 'move') {
     const o = S.market(w, T.id);
@@ -229,8 +222,8 @@ function dareHunt(w, s, a) {
 
 function atMarket(w, s, m, go) {
   // Whoever has a house here wants their treasure in front of it.
-  const h = w.buildings.find((b) => b.k === 'house' && b.owner === s.id && b.market === m.id);
-  if (h && s.mind.near !== h.id) { s.mind.near = h.id; go('pile', { m: m.id, ...S.pileSpot(w, s, m, { x: h.x, y: h.y + 1 }) }); }
+  const h = S.houseOf(w, s, m);
+  if (h && s.mind.near !== h.id) { s.mind.near = h.id; go('pile', { m: m.id, ...S.pileSpot(w, s, m, S.doorstep(h)) }); }
   const M = s.mind;
   for (const [id, n] of Object.entries(s.inv)) if (go('stow', { id, n }) || S.count(s.inv, id)) { if (S.count(s.inv, id)) go('sell', { id, n: S.count(s.inv, id) }); }
   for (const id of Object.keys(s.chests[m.id] ?? {})) {
@@ -242,7 +235,7 @@ function atMarket(w, s, m, go) {
 
   if (s.out && towerOf(w, s) && !band(w, towerOf(w, s)).length) for (const race of ['orc', 'goblin', 'kobold']) if (s.coins > priceOf(towerOf(w, s), s, race) * 1.5 && !go('hire', { id: m.tower, race })) break;
   if (M.site && w.t - (M.siteAt ?? 0) > 900) { M.site = null; M.goal = null; }   // it is not working out, so let someone else try
-  if (!M.goal || w.t - M.goalAt > 1300) { M.goal = chooseGoal(w, s, m); M.goalAt = w.t; }
+  if (!M.goal || w.t - M.goalAt > (M.goal.k === 'raise' ? 4000 : 1300)) { M.goal = chooseGoal(w, s, m); M.goalAt = w.t; }
   const keep = {}, plan = { used: {}, needs: {}, train: null };
   keepFor(M.goal, keep);
 
@@ -274,8 +267,11 @@ function chooseGoal(w, s, m) {
   if (!s.eq.bag) make('bag');
   if (M.site) return { k: 'market' };
   if (!S.housesIn(w, s, m)) wants.push({ k: 'build', b: 'house' });
-  const next = CHESTS[S.chestLevel(w, s, m) + 1], full = S.chestLevel(w, s, m) >= CITY_CHEST && !m.tower;
-  if (next?.in && s.coins > next.coins * 1.2) { if (!full) wants.push({ k: 'chest', in: next.in }); else if (towerFor(w, s) && rand(w) < 0.3) return { k: 'tower' }; }   // it takes a tower to have more
+  const tower = m.tower && S.houseOf(w, s, m), more = tower && STAGES[tower.level + 1];
+  if (more && tower.level < 2) return { k: 'raise', in: more.in };   // without a market nobody can live there for long
+  if (more) wants.push({ k: 'raise', in: more.in });
+  const next = CHESTS[S.chestLevel(w, s, m) + 1], full = S.chestLevel(w, s, m) >= S.chestTop(w, m);
+  if (next?.in && s.coins > next.coins * 1.2) { if (!full) wants.push({ k: 'chest', in: next.in }); else if (!m.tower && towerFor(w, s) && rand(w) < 0.3) return { k: 'tower' }; }   // it takes a tower to have more
   if (!s.eq.weapon) make('copper_sword');
   if (!s.eq.armor) make('leather_armor');
   const better = tool && s.eq[tool[0]] && tool[tool.lastIndexOf(baseOf(s.eq[tool[0]])) + 1];
@@ -309,7 +305,7 @@ function planRoad(w, s, m) {
   return { k: 'road', to: to.id, in: { block: Math.max(1, Math.floor(block * part)), plank: Math.max(2, Math.floor(plank * part)) } };
 }
 
-const partsOf = (g) => (g.k === 'road' || g.k === 'chest' ? g.in : g.k === 'item' ? { [g.id]: 1 } : g.k === 'build' ? BUILDINGS[g.b].in : g.k === 'tower' ? BUILDINGS.house.in : g.k === 'market' ? BUILDINGS.market.in : {});
+const partsOf = (g) => (g.k === 'road' || g.k === 'chest' || g.k === 'raise' ? g.in : g.k === 'item' ? { [g.id]: 1 } : g.k === 'build' ? BUILDINGS[g.b].in : g.k === 'tower' ? STAGES[1].in : g.k === 'market' ? BUILDINGS.market.in : {});
 function keepFor(g, keep) {
   const add = (id, n) => { keep[id] = (keep[id] ?? 0) + n; if (RECIPES[id]) for (const [k, q] of Object.entries(RECIPES[id].in)) add(k, q * n); };
   for (const [id, n] of Object.entries(partsOf(g))) add(id, n);
@@ -327,6 +323,7 @@ function pursue(w, s, m, go, plan) {
   }
   if (!ready) return 'wait';
   if (G.k === 'chest') return go('upgrade') ? 'wait' : 'done';
+  if (G.k === 'raise') return go('raise') ? 'wait' : 'done';
   if (G.k === 'item') return go('equip', { id: G.id }) ? 'wait' : 'done';
   if (G.k === 'tower') {
     const c = towerFor(w, s);

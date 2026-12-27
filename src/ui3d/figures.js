@@ -66,7 +66,7 @@ export function hat(c, id) {
 function toolOf(w, s) {
   const T = s.task, tool = RAW[NODES[w.kind[T.i]]?.gives]?.tool;
   if (T.k === 'fight') return ['sword', s.eq.weapon];
-  if (T.k === 'craft' || T.k === 'build') return ['hammer'];
+  if (['craft', 'build', 'raise'].includes(T.k)) return ['hammer'];
   if (T.k === 'gather' && tool === 'pick') return ['pick', s.eq.pick];
   if (T.k === 'skin' || (T.k === 'gather' && !tool)) return ['knife', s.eq.knife];
   return ['axe', s.eq.axe];

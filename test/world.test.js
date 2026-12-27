@@ -62,7 +62,7 @@ test('a world runs by itself for eight days without breaking its own rules', () 
 test('four settlers alone keep their city alive and go on building', () => {
   const w = S.createWorld(8, { player: false }); let living = 0;
   for (let n = 0; n < DAY * 100; n++) { S.step(w); if (n % 6000 === 0 && w.markets.some((m) => m.reach > 4)) living++; }
-  assert.equal(living, 10); assert.ok(w.buildings.length >= 3); assert.ok(w.settlers.every((s) => Object.values(s.skills).reduce((a, b) => a + b, 0) > 150));
+  assert.equal(living, 10); assert.ok(w.buildings.length + w.towers.filter((c) => c.master && c.level).length >= 3); assert.ok(w.settlers.every((s) => Object.values(s.skills).reduce((a, b) => a + b, 0) > 150));
 });
 
 test('a saved world loads and carries on exactly as it would have', () => {
@@ -86,5 +86,5 @@ test('a save from the first version, with stewards, still loads', () => {
   const w = S.loadWorld(JSON.stringify(old));
   assert.equal(S.chest(w.settlers[0], w.markets[0]).wood, 9, 'what was in the locker is in the chest');
   for (let n = 0; n < 1500; n++) S.step(w);
-  assert.equal(w.v, 16); assert.ok(w.settlers.every((s) => Number.isFinite(s.x) && Number.isFinite(s.coins)));
+  assert.equal(w.v, 17); assert.ok(w.settlers.every((s) => Number.isFinite(s.x) && Number.isFinite(s.coins)));
 });

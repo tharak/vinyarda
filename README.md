@@ -68,7 +68,7 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **Levels.** Everyone's level shows over their head. Professions raise it, a level for every 10 points in all. Other settlers judge by it whom to rob and whom to run from.
 
-**Chests.** Everyone's goods in each city go in a chest, starting as a borrowed box with room for 80. A house there makes it a wooden chest for 280. Six upgrades follow, up to 4,000, and each uses up goods from nearly every craft and from 500 to 80,000 coins. A city holds nothing greater than the first of them, the bound chest for 500. The rest can only be had at a tower of your own. Every place's chest is upgraded separately.
+**Chests.** Everyone's goods in each city go in a chest, starting as a borrowed box with room for 80. A house there makes it a wooden chest for 280. Six upgrades follow, up to 4,000, and each uses up goods from nearly every craft and from 500 to 80,000 coins. A city holds nothing greater than the first of them, the bound chest for 500. The strongbox and the iron coffer can only be had at a tower of your own, and the greatest three only once it has a keep. Every place's chest is upgraded separately.
 
 **Chests are open to look into.** Anyone beside one, or at that market, can offer coins for what is inside. The coins are set aside, and the owner accepts or declines from anywhere. Whoever stands beside it can also try to steal.
 
@@ -80,7 +80,7 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **Daily quests.** Everyone gets a new set each game day, paid in new coins as soon as they are done. All of them pay the same.
 
-**Twelve towers** stand spread over the land from the first day, in the same places whenever you start the same land. Great treasure is only ever gathered beside them, so that is where the monsters settle. After two days of peace they arrive, one band at a time and the weakest first: in time one of each of six races, and two in a crowded world. Each has its folk, its own way of living and a chest that anyone can open. Kill them all and empty the chest, and the tower stands empty until others come. The map shows every tower, and who holds those you have been near.
+**Twelve towers** stand spread over the land from the first day, in the same places whenever you start the same land. Great treasure is only ever gathered beside them, so that is where the monsters settle. After two days of peace they arrive, one band at a time and the weakest first: in time one of each of six races, and two in a crowded world. Each has its folk, its own way of living and a chest that anyone can open. An empty tower is a ruin, and those who settle in one put it up again. Kill them all, and it falls to ruin and stands empty until others come. The map shows every tower, how far it has been built up, and who holds those you have been near.
 
 | | How many | Where | What they do |
 |---|---|---|---|
@@ -103,13 +103,27 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 - **Fear.** When you alone are as strong as all its folk together, they do as you say. The bar on the tower's card shows how close you are. Weapons, armour and health count, and so do the folk you bring along. The dead and dragons cannot be frightened.
 - **Gold.** Pay them. Goblins ask 500 coins and a dragon 7,500, and friends ask half. The dead want nothing.
-- **Walk in,** if nobody lives there.
+- **Walk in,** if nobody lives there. What you get is a ruin.
 
-Its folk then serve you. They guard it, and when you call, most of them come along and stand by you against other settlers. An empty tower of yours can be filled again with folk for hire. Another settler can frighten them away from you, or pay them as long as you have no living base there, and a stronger band can take the tower itself. Without a house beside it your folk forget you after a day.
+Its folk then serve you. They guard it, and when you call, most of them come along and stand by you against other settlers. An empty tower of yours can be filled again with folk for hire. Another settler can frighten them away from you, or pay them as long as you have no living base there, and a stronger band can take the tower itself. A ruin you have claimed is yours for a day: build it up before that is over.
 
-**A base.** Build your house within 8 tiles of your tower and it becomes a base. It has everything a city has, at your own door: treasure, market, quests, and a zone that grows with what you give and takes the same upkeep. Your home moves there, coins and all. The zone keeps beasts out and its walls make the tower harder to take, but it gives no peace: other settlers can fight in there, which is why its border glows like embers. If the tower falls, the house falls with it, a quarter of what you kept there is gone, and the rest lies open.
+**From a ruin to a castle.** Whoever holds a tower builds on to it, one stage upon the other. The parts come from their bag and from the chest there.
 
-**Cast out.** Whoever strikes a settler who did them no wrong is cast out at once, by every city. Their house comes down, and they get back what it was built from. They cannot trade, put anything in or build in any city, though they can still take out what is theirs. No zone protects them, and anyone may strike them without blame. They need a tower, and the folk of theirs go on raiding cities, which they stop doing for any other settler. The cities take them back after a day without another such deed, once enough is forgotten. Now and then somebody is cast out who never struck a blow. Striking back is no crime: for a day after someone attacks you, you may strike them without blame.
+| Stage | What it takes | What it brings |
+|---|---|---|
+| Ruin | | Nobody can live here yet |
+| Tower | 12 planks, 8 stone blocks, 2 leather | Your home, with your treasure in it and room for chests up to the iron coffer |
+| Market | 16 planks, 16 stone blocks, 8 copper ore, 4 leather | Trade, stables and quests at your own door |
+| Barracks | 40 planks, 30 stone blocks, 8 iron ore, 12 leather | Half as many again serve you, and all of them come when you call |
+| Walls | 120 stone blocks, 40 planks, 20 iron ore | Twice as hard to take from you |
+| Keep | 160 stone blocks, 100 planks, 20 silver ore, 30 leather | The greatest chests there are |
+| Castle | 300 stone blocks, 160 planks, 30 gold ore, 10 mithril ore | Nobody can strike you inside your walls, and you can strike nobody from there |
+
+As soon as it is a tower, it is your base: your home moves there, coins and all. It has a zone of its own that grows with what you give and takes the same upkeep as a city's. The zone keeps beasts out and makes the tower harder to take, but it gives no peace. Before the castle stands, other settlers can fight in there, which is why its border glows like embers.
+
+A settler who frightens or pays your folk away gets the tower as it stands, with all that was built on to it. A band that takes it by storm brings down one stage, and carries a quarter of what you kept there to its own chest. The rest lies open. Nobody looks after an empty tower: a plain one is a ruin at once, a greater one loses a stage a day. The same goes for a base whose supplies have run out, a day after that.
+
+**Cast out.** Whoever strikes a settler who did them no wrong is cast out at once, by every city. Their house comes down, and they get back what it was built from. They cannot trade, put anything in or build in any city, though they can still take out what is theirs. No zone protects them, and anyone may strike them without blame. They need a tower, and can live in one as soon as it is more than a ruin. The folk of theirs go on raiding cities, which they stop doing for any other settler. The cities take them back after a day without another such deed, once enough is forgotten. Now and then somebody is cast out who never struck a blow. Striking back is no crime: for a day after someone attacks you, you may strike them without blame.
 
 **Beasts.** Deer run, boars fight back and wolves attack. In the woods further out live bears, which leave you alone until you strike one, and beyond them wargs, which do not. Both keep well away from cities.
 
@@ -138,14 +152,14 @@ Its folk then serve you. They guard it, and when you call, most of them come alo
 | `src/sim/data.js` | Every number: items, recipes, buildings, prices, upkeep. Start here to change balance. |
 | `src/sim/sim.js` | The rules. `act()` is the only way anyone does anything, `step()` moves time on. |
 | `src/sim/world.js` | Terrain, resources, zones and finding the way |
-| `src/sim/towers.js` | The towers, the six races and who holds what: raids, greed, fear, friendship, claims and marches |
+| `src/sim/towers.js` | The towers, the six races and who holds what: raids, greed, fear, friendship, claims, marches, and what being built up does for one |
 | `src/sim/bots.js` | How the simulated settlers decide |
 | `src/ui/` | The pages that open over the map. `tree.js` lays the craft tree out from the recipes, `icons.js` draws the items |
 | `src/ui/say.js` | Which pictures and names stand for which message |
 | `src/ui/wave.js` | A zone growing: gauges, light, waves and the border moving out |
 | `src/ui/aim.js` | What the buttons on the right do: the closest thing for the red one, and the best offers for the small ones |
-| `src/ui3d/` | The world in 3D. `view.js` holds the camera, the light of the hour, the taps and what stands where. `ground.js` makes hills, shores and water, `nature.js`, `town.js` and `figures.js` model everything on them from simple shapes that `clay.js` provides, `light.js` lets lamps and fires glow, `air.js` does smoke and sparks. There are no model files |
-| `src/ui/draw.js` | The flat view, and what both views share. It is drawn layer by layer, with sun, shade and night. All of it is drawn by code, there are no image files: `land.js` paints ground, water and roads, `nature.js` trees, rocks and crystals, `town.js` the keep, houses, towers, treasure, rune stones and old ruins, `folk.js` people, beasts and goblins, `foes.js` the other races and how they live, `paint.js` holds the brushes |
+| `src/ui3d/` | The world in 3D. `view.js` holds the camera, the light of the hour, the taps and what stands where. `ground.js` makes hills, shores and water, `nature.js`, `town.js`, `castle.js` and `figures.js` model everything on them from simple shapes that `clay.js` provides, `light.js` lets lamps and fires glow, `air.js` does smoke and sparks. There are no model files |
+| `src/ui/draw.js` | The flat view, and what both views share. It is drawn layer by layer, with sun, shade and night. All of it is drawn by code, there are no image files: `land.js` paints ground, water and roads, `nature.js` trees, rocks and crystals, `town.js` the keep, houses, towers, treasure, rune stones and old ruins, `folk.js` people, beasts and goblins, `foes.js` the other races and how they live, `castle.js` what is built on to a tower, `paint.js` holds the brushes |
 | `src/ui/skin.js` | Draws the oak and the vellum behind the panels when the game starts |
 | `src/main.js` | Clock, controls and saving |
 
