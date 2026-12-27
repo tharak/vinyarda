@@ -1,46 +1,48 @@
-// Everything that can be made, as one tree. What you gather is the root. Each step to the right is the
-// same thing one step further (or, for the pike, what it is caught with), and between the two stands what you add to it. A tap makes it. Laid out
-// from the recipes alone, so a new one finds its own place.
+// Everything that can be made, in lines: a line for each kind of thing, from the first one you can make to the
+// best. Above each stands what goes into it, besides the one before it. A tap makes it. Laid out from the
+// recipes alone, so a new one finds its own place.
 import * as D from '../sim/data.js';
 import * as S from '../sim/sim.js';
 import { icon, sign } from './icons.js';
 import { CRAFT_SIGN, spoken } from './say.js';
 
 const { ITEMS, RAW, RECIPES, PROFESSIONS, NODES } = D;
-export const partsOf = (id) => RECIPES[id]?.in ?? (RAW[id]?.uses ? { [RAW[id].uses]: 1 } : {});
-export const PARENT = Object.fromEntries(Object.keys(ITEMS).map((id) => [id, Object.keys(partsOf(id))[0] ?? null]));
+// What it was one step earlier: the first of its parts, if that is a thing of the same kind.
+const kind = (id) => RECIPES[id]?.slot ?? (RECIPES[id]?.heal ? 'meal' : null);
+const MADE = Object.keys(RECIPES), before = (id) => { const up = Object.keys(RECIPES[id].in)[0]; return kind(id) && kind(up) === kind(id) ? up : null; };
+export const PARENT = Object.fromEntries(MADE.map((id) => [id, before(id)]));
 
-// Rows are counted by the leaves. The first branch goes straight on, the others hang below it.
-function grow(id, depth, top, out) {
-  const kids = Object.keys(ITEMS).filter((k) => PARENT[k] === id).sort((a, b) => height(b) - height(a));
-  out[id] = { depth, row: top };
-  let row = top;
-  for (const k of kids) row = grow(k, depth + 1, row, out);
-  return Math.max(row, top + 1);
-}
-const FORKS = new Set(Object.values(PARENT).filter((up, i, all) => up && all.indexOf(up) !== i));   // where a branch goes down past the name
-const height = (id) => 1 + Math.max(0, ...Object.keys(ITEMS).filter((k) => PARENT[k] === id).map(height));
-const TREES = Object.keys(ITEMS).filter((id) => !PARENT[id]).map((root) => { const at = {}, rows = grow(root, 0, 0, at); return { root, at, rows, deep: height(root) }; });
+// The lines in the order they are shown: materials, gear, rods, finery and meals.
+const group = (id) => (kind(id) === 'vanity' ? 3 : kind(id) === 'rod' ? 2 : kind(id) === 'meal' || RECIPES[id].supply === 'food' ? 4 : kind(id) ? 1 : 0);
+const lineFrom = (id) => { const on = MADE.find((k) => PARENT[k] === id); return [id, ...(on ? lineFrom(on) : [])]; };
+export const LINES = MADE.filter((id) => !PARENT[id]).map(lineFrom).sort(([a, ...m], [b, ...n]) => group(a) - group(b) || (group(a) === 3 ? m.length - n.length : 0));
 
-const ROW = 76, GAP = 6, TILE = 42, HALF = 28;   // HALF is where the middle of a tile lies in its row, with the name below it
-export const layouts = new Map();
-// The trees share out over as many columns as there is room for.
+const ROW = 90, GAP = 4, TILE = 36, MID = 39, TAGS = 18;   // MID is where the middle of a tile lies in its row: its parts are above it, its name below
+const layouts = new Map(), WIDE = 7;   // the longest line has so many things
+// Lines share a row where there is room, all of them in the same columns. Where there is room for twice as many
+// columns, the rows go on beside the first.
 export function layout(width) {
-  const cols = width >= 860 ? 3 : width >= 600 ? 2 : 1, key = `${cols} ${Math.round(width)}`;
+  const two = width >= 760, key = Math.round(width);
   if (layouts.has(key)) return layouts.get(key);
-  const sets = Array.from({ length: cols }, () => []), high = (c) => c.reduce((a, t) => a + t.rows * ROW + GAP, 0);
-  if (cols === 1) sets[0] = TREES;
-  else for (const t of [...TREES].sort((a, b) => b.rows - a.rows)) sets.sort((a, b) => high(a) - high(b))[0].push(t);
-  for (const c of sets) c.sort((a, b) => TREES.indexOf(a) - TREES.indexOf(b));
-  sets.sort((a, b) => TREES.indexOf(a[0]) - TREES.indexOf(b[0]));
-  const deep = sets.map((c) => Math.max(...c.map((t) => t.deep))), step = Math.max(70, Math.min(92, (width - 16 * (cols - 1)) / deep.reduce((a, b) => a + b))), at = {};
-  let left = 0;
-  sets.forEach((c, n) => {
-    let top = 0;
-    for (const t of c) { for (const [id, o] of Object.entries(t.at)) at[id] = { x: left + o.depth * step + TILE / 2 + 3, y: top + o.row * ROW + HALF + 2 }; top += t.rows * ROW + GAP; }
-    left += deep[n] * step + 16;
+  const step = Math.max(40, Math.min(two ? 66 : 84, width / (two ? 2 * WIDE : WIDE))), rows = [], rest = [...LINES], at = {}, plates = [];
+  while (rest.length) {
+    const row = [];
+    for (let free = WIDE; free > 0;) {
+      const i = rest[0]?.length <= free ? 0 : [(l) => l.length === free, (l) => l.length < free].map((f) => rest.findIndex(f)).find((n) => n >= 0) ?? -1;   // the next one, else one that fills the row
+      if (i < 0) break;
+      row.push(rest.splice(i, 1)[0]); free -= row.at(-1).length;
+    }
+    rows.push(row);
+  }
+  const high = two ? Math.ceil(rows.length / 2) : rows.length;
+  rows.forEach((row, n) => {
+    const top = (n % high) * ROW; let x = n < high ? 0 : WIDE * step;
+    for (const line of row) {
+      plates.push({ x: x + GAP / 2, y: top + GAP / 2, w: line.length * step - GAP, h: ROW - GAP });
+      for (const id of line) { at[id] = { x: x + step / 2, y: top + MID }; x += step; }
+    }
   });
-  const out = { at, step, width: left - 16 - (step - TILE - 8), height: Math.max(...sets.map(high)) };
+  const out = { at, step, plates, width: (two ? 2 : 1) * WIDE * step, height: high * ROW };
   layouts.set(key, out);
   return out;
 }
@@ -50,27 +52,25 @@ const source = (id) => { const n = NODES.find((n) => n?.gives === id)?.name.toLo
 
 // ui.item is the item tapped last, ui.wide the room there is.
 export function craftPage(w, me, ui, { btn, esc, clock }) {
-  const m = S.cityAt(w, me), have = (id) => S.parts(me, m, id), { at, step, width, height } = layout(ui.wide || 900), Q = me.queue, T = me.task?.k === 'craft' ? me.task : null;
+  const m = S.cityAt(w, me), have = (id) => S.parts(me, m, id), { at, step, plates, width, height } = layout(ui.wide || 700), Q = me.queue, T = me.task?.k === 'craft' ? me.task : null;
   const chain = new Set(); for (let id = ui.item; id; id = PARENT[id]) chain.add(id);   // what the tapped one comes from
   let lines = '', lit = '', nodes = '';
-  for (const id of Object.keys(ITEMS)) {
-    const o = at[id], r = RECIPES[id], { prof, req } = r ?? RAW[id], n = have(id), known = me.skills[prof] >= req, up = PARENT[id], direct = !!r && !S.cannotQueue(w, me, id, m), soon = !!r && !direct && !!S.planOf(w, me, id, m);
-    if (up) {
-      const a = at[up], d = `M${a.x + TILE / 2} ${a.y}${a.y === o.y ? '' : `H${a.x + TILE / 2 + 5}V${o.y - 6}q0 6 6 6`}H${o.x - TILE / 2}`; if (chain.has(id)) lit += d; else lines += d;
-    }
-    // What is added on the way here: how many of the one before if more than one, then everything else.
-    const adds = Object.entries(partsOf(id)).filter(([k, q]) => k !== up || q > 1), wide = step - TILE;
-    if (adds.length) nodes += `<span class="adds" style="left:${(o.x - TILE / 2 - wide).toFixed(1)}px;top:${(o.y - HALF).toFixed(1)}px;width:${wide.toFixed(1)}px" aria-hidden="true">${adds.map(([k, q]) => `<span class="${have(k) >= q ? 'ok' : 'short'}">${k === up ? '×' : icon(k, 18, 'sign')}<b>${q}</b></span>`).join('')}</span>`;
-    const queued = Q.find((q) => q.id === id)?.n ?? 0, now = T?.id === id, worn = S.wears(me, id), parts = Object.entries(partsOf(id)).map(([k, q]) => `${q} ${low(k)}`).join(', ');
-    const said = `${ITEMS[id].name}${what(id)}. ${r ? `Made of ${parts}. ${known ? `${PROFESSIONS[prof]} ${me.skills[prof]}` : `Needs ${PROFESSIONS[prof]} ${req}, and you have ${me.skills[prof]}`}` : `Raw, ${source(id)}${parts ? `, each with ${parts}` : ''}`}.${n ? ` You have ${n}${worn ? ', and wear one' : ''}.` : ''}`;
-    nodes += `<button id="n-${id}" class="node ${[r ? '' : 'raw', direct ? 'can' : soon ? 'soon' : '', known ? '' : 'locked', id === ui.item ? 'sel' : '', worn ? 'worn' : ''].filter(Boolean).join(' ')}" data-craft="${id}" aria-label="${esc(said)}" style="left:${(o.x - TILE / 2).toFixed(1)}px;top:${(o.y - TILE / 2).toFixed(1)}px">${now ? `<i class="done" style="height:${Math.round(Math.min(1, T.t / S.craftTime(me, id)) * 100)}%"></i>` : ''}${icon(id, 33)}<span class="name" style="width:${Math.round(FORKS.has(id) ? 50 : Math.min(step + 2, 90))}px">${ITEMS[id].name}</span>${n ? `<i class="n">${n > 999 ? '999+' : n}</i>` : ''}${queued ? `<i class="q">+${queued * (r.makes ?? 1)}</i>` : ''}${known ? '' : `<i class="req">${sign(CRAFT_SIGN[prof], 13)}${req}</i>`}</button>`;
+  for (const id of MADE) {
+    const o = at[id], r = RECIPES[id], { prof, req } = r, n = have(id), known = me.skills[prof] >= req, up = PARENT[id], direct = !S.cannotQueue(w, me, id, m), soon = !direct && !!S.planOf(w, me, id, m);
+    if (up) { const d = `M${(o.x - step + TILE / 2).toFixed(1)} ${o.y}H${(o.x - TILE / 2).toFixed(1)}`; if (chain.has(id)) lit += d; else lines += d; }
+    // What goes into it: how many of the one before if more than one, then everything else.
+    const adds = Object.entries(r.in).filter(([k, q]) => k !== up || q > 1);
+    nodes += `<span class="adds" style="left:${(o.x - step / 2).toFixed(1)}px;top:${o.y - TILE / 2 - TAGS}px;width:${step.toFixed(1)}px">${adds.map(([k, q]) => `<span class="${have(k) >= q ? 'ok' : 'short'}${k === ui.item ? ' hit' : ''}" role="img" aria-label="${esc(`${q} ${low(k)}${RAW[k] ? `, ${source(k)}` : ''}. You have ${have(k)}`)}">${k === up ? '×' : icon(k, 15, 'sign')}<b>${q}</b></span>`).join('')}</span>`;
+    const queued = Q.find((q) => q.id === id)?.n ?? 0, now = T?.id === id, worn = S.wears(me, id), parts = Object.entries(r.in).map(([k, q]) => `${q} ${low(k)}`).join(', ');
+    const said = `${ITEMS[id].name}${what(id)}. Made of ${parts}. ${known ? `${PROFESSIONS[prof]} ${me.skills[prof]}` : `Needs ${PROFESSIONS[prof]} ${req}, and you have ${me.skills[prof]}`}.${n ? ` You have ${n}${worn ? ', and wear one' : ''}.` : ''}`;
+    nodes += `<button id="n-${id}" class="node ${[direct ? 'can' : soon ? 'soon' : '', known ? '' : 'locked', id === ui.item ? 'sel' : '', worn ? 'worn' : ''].filter(Boolean).join(' ')}" data-craft="${id}" aria-label="${esc(said)}" style="left:${(o.x - TILE / 2).toFixed(1)}px;top:${(o.y - TILE / 2).toFixed(1)}px">${now ? `<i class="done" style="height:${Math.round(Math.min(1, T.t / S.craftTime(me, id)) * 100)}%"></i>` : ''}${icon(id, 30)}<span class="name" style="width:${Math.floor(step < 50 ? step + 1 : step - 5)}px">${ITEMS[id].name}</span>${n ? `<i class="n">${n > 999 ? '999+' : n}</i>` : ''}${queued ? `<i class="q">+${queued * (r.makes ?? 1)}</i>` : ''}${known ? '' : `<i class="req">${sign(CRAFT_SIGN[prof], 11)}${req}</i>`}</button>`;
   }
-  return `${Q.length ? queue(w, me, ui, m, { btn, clock }) : ''}<div class="tree"><div class="forest" style="width:${width.toFixed(1)}px;height:${height}px"><svg width="${width.toFixed(1)}" height="${height}" aria-hidden="true"><path class="limb" d="${lines}"/><path class="limb lit" d="${lit}"/></svg>${nodes}</div></div>`;
+  return `${Q.length ? queue(w, me, ui, m, { btn, clock }) : ''}<div class="tree"><div class="forest${step < 56 ? ' small' : ''}" style="width:${width.toFixed(1)}px;height:${height}px"><svg width="${width.toFixed(1)}" height="${height}" aria-hidden="true">${plates.map((p) => `<rect class="plate" x="${p.x.toFixed(1)}" y="${p.y}" width="${p.w.toFixed(1)}" height="${p.h}" rx="6"/>`).join('')}<path class="limb" d="${lines}"/><path class="limb lit" d="${lit}"/></svg>${nodes}</div></div>`;
 }
 // What it does, for whoever holds a finger on it.
 function what(id) {
-  const { slot, power: n, heal, combat } = ITEMS[id];
-  return slot === 'weapon' ? `, ${n} a blow` : slot === 'armor' ? `, takes ${Math.round(n * 100)}% off every blow` : slot === 'bag' ? `, lets you carry ${n} more` : slot === 'vanity' ? ', good for nothing but looks' : slot ? `, works ${n}× as fast` : heal ? `, heals ${heal}${combat ? ' even in a fight' : ''}` : '';
+  const { slot, power: n, heal, combat } = ITEMS[id], prey = Object.keys(RAW).find((k) => RAW[k].uses === id);
+  return slot === 'weapon' ? `, ${n} a blow` : slot === 'armor' ? `, takes ${Math.round(n * 100)}% off every blow` : slot === 'bag' ? `, lets you carry ${n} more` : slot === 'vanity' ? ', good for nothing but looks' : slot ? `, works ${n}× as fast` : heal ? `, heals ${heal}${combat ? ' even in a fight' : ''}` : prey ? `, to catch ${low(prey)} with` : '';
 }
 
 // What is being made and what comes after it. A tap takes one out again.

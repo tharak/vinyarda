@@ -1,15 +1,16 @@
 // Settlers, beasts and goblins. Each is kept as the few pictures that make up its movements.
 // Origin at the feet, facing right; the caller mirrors whoever faces left.
-import { baseOf } from '../sim/data.js';
+import { NODES, RAW, baseOf } from '../sim/data.js';
 import { load, riding, room } from '../sim/sim.js';
 import { bend, box, curve, dark, ease, ell, fade, hash, INK, line, pale, picture, poly, rim, CALM, paint } from './paint.js';
 
 const CLOAKS = ['#2f5d7c', '#6b4488', '#a86f28', '#3d6b45', '#86364a', '#46539a', '#7d5b33', '#28706a', '#93492a', '#66702f'], MINE = '#b8281f';
 const SKIN = ['#e8bd96', '#cf9668', '#a06a44', '#6f4631', '#dba984'], HAIR = ['#2c1f1a', '#5f3a20', '#1c1718', '#a8762f', '#8f8b86', '#8c3c22'], TROUSERS = ['#4a3b30', '#3b4350', '#57452f', '#433733'];
 export const tunicOf = (s, me) => (me ? MINE : CLOAKS[hash(s.id * 97) % CLOAKS.length]);
-export const fishing = (w, s) => s.task?.k === 'gather' && !s.moving && w.kind[s.task.i] > 5 && !!s.eq.rod;
-export const working = (w, s) => !!s.task && !s.moving && !fishing(w, s) && ['gather', 'fight', 'skin', 'craft', 'recycle', 'build'].includes(s.task.k);
-const GOLD = '#d9a83c', metal = (id) => (id?.startsWith('iron') ? ['#eef4f8', '#9aa8b5', '#4f5b68'] : id ? ['#ffce94', '#cf7f3c', '#7f4320'] : ['#d6d0c2', '#928c80', '#55504a']);
+export const fishing = (w, s) => s.task?.k === 'gather' && !s.moving && !!NODES[w.kind[s.task.i]]?.water && !!s.eq.rod;
+export const working = (w, s) => !!s.task && !s.moving && !fishing(w, s) && ['gather', 'fight', 'skin', 'craft', 'build'].includes(s.task.k);
+const GOLD = '#d9a83c', METAL = { copper: ['#ffce94', '#cf7f3c', '#7f4320'], tin: ['#f3dc9c', '#b8924a', '#6b5022'], iron: ['#dbe3ea', '#8593a1', '#444f5b'], silver: ['#ffffff', '#ccd7e3', '#74839a'], gold: ['#fff3b0', '#efb92f', '#8f6112'], mithril: ['#ecffff', '#79d8e4', '#24788f'] };
+const metal = (id) => (id ? METAL[id.split('_')[0]] ?? METAL.copper : ['#d6d0c2', '#928c80', '#55504a']), GEM = { copper: '#2a7f8c', tin: '#3f7d3c', iron: '#a8221b', silver: '#2f58b8', gold: '#b3152f', mithril: '#ffffff' };
 
 // Every blow is a slow wind-up and a quick stroke. Whatever is hit answers to the same clock.
 const RATE = 1.15;
@@ -33,7 +34,7 @@ export function drawHat(g, id) {
   if (id === 'flower_crown') { bend(g, '#3c5f33', 0.055, -0.19, -0.06, 0, -0.17, 0.19, -0.06); for (const [x, y, c] of [[-0.17, -0.09, '#d9678f'], [-0.09, -0.13, '#f6e7bd'], [0, -0.15, '#8f56b8'], [0.09, -0.13, '#e6b530'], [0.17, -0.09, '#d9678f']]) { for (let n = 0; n < 5; n++) ell(g, x + Math.cos(n * 1.257) * 0.038, y + Math.sin(n * 1.257) * 0.034, 0.03, 0.027, c); ell(g, x, y, 0.02, 0.02, '#7a4b16'); } }
   else if (id === 'feathered_cap') { bend(g, '#f3ead6', 0.07, -0.08, -0.2, -0.2, -0.46, -0.44, -0.5); bend(g, '#a8221b', 0.03, -0.06, -0.18, -0.18, -0.43, -0.42, -0.5); curve(g, '#274d38', -0.21, -0.08, -0.16, -0.32, 0.02, -0.31, 0.2, -0.27, 0.22, -0.08); curve(g, '#3f7354', -0.16, -0.14, -0.12, -0.28, 0.02, -0.28, -0.04, -0.2, -0.16, -0.14); poly(g, '#1d3a2a', -0.26, -0.05, 0.12, -0.12, 0.36, -0.07, 0.16, -0.02); line(g, GOLD, 0.026, -0.19, -0.12, 0.2, -0.13); }
   else if (id === 'carved_mask') { curve(g, '#8a5b31', -0.06, -0.22, 0.08, -0.26, 0.21, -0.2, 0.28, 0.06, 0.12, 0.25, -0.05, 0.14, -0.06, -0.22); curve(g, '#b9824a', -0.02, -0.18, 0.05, -0.22, 0.1, -0.2, 0.02, 0, 0.03, 0.12, -0.04, 0, -0.02, -0.18); poly(g, INK, 0, -0.06, 0.08, -0.02, 0.07, 0.02, 0, -0.01); poly(g, INK, 0.21, -0.06, 0.13, -0.02, 0.14, 0.02, 0.21, -0.01); line(g, '#a8221b', 0.03, 0.02, -0.14, 0.1, -0.09, 0.18, -0.14); line(g, '#efe0bb', 0.022, 0.04, 0.12, 0.1, 0.09, 0.16, 0.12); for (const k of [-0.05, 0.22]) line(g, '#e8d6b0', 0.035, k, -0.2, k + (k < 0 ? -0.08 : 0.06), -0.34); }
-  else if (id === 'copper_crown') { poly(g, '#b8692f', -0.19, -0.06, -0.23, -0.31, -0.11, -0.19, 0, -0.38, 0.11, -0.19, 0.23, -0.31, 0.19, -0.06); poly(g, '#f2ab66', -0.16, -0.09, -0.2, -0.27, -0.1, -0.16, -0.03, -0.3, -0.04, -0.09); box(g, '#dd8d4a', -0.19, -0.13, 0.38, 0.065); for (const [x, c] of [[-0.11, '#a8221b'], [0, '#2a7f8c'], [0.11, '#a8221b']]) ell(g, x, -0.098, 0.026, 0.024, c); for (const [x, y] of [[-0.23, -0.32], [0, -0.39], [0.23, -0.32]]) ell(g, x, y, 0.03, 0.03, '#ffe0a6'); }
+  else if (id.endsWith('_crown')) { const [a, b, c] = metal(id), gem = GEM[id.split('_')[0]] ?? GEM.copper; poly(g, b, -0.19, -0.06, -0.23, -0.31, -0.11, -0.19, 0, -0.38, 0.11, -0.19, 0.23, -0.31, 0.19, -0.06); poly(g, a, -0.16, -0.09, -0.2, -0.27, -0.1, -0.16, -0.03, -0.3, -0.04, -0.09); box(g, c, -0.19, -0.13, 0.38, 0.065); for (const x of [-0.11, 0, 0.11]) ell(g, x, -0.098, 0.026, 0.024, gem); for (const [x, y] of [[-0.23, -0.32], [0, -0.39], [0.23, -0.32]]) ell(g, x, y, 0.03, 0.03, a); }
   else { for (const k of [-1, 1]) { bend(g, '#e2d2ab', 0.045, k * 0.08 - 0.02, -0.2, k * 0.26 - 0.02, -0.3, k * 0.22 - 0.02, -0.56); line(g, '#e2d2ab', 0.035, k * 0.18 - 0.02, -0.32, k * 0.34 - 0.02, -0.42); line(g, '#e2d2ab', 0.03, k * 0.21 - 0.02, -0.42, k * 0.12 - 0.02, -0.52); } curve(g, '#4b3427', -0.21, 0.14, -0.28, -0.27, 0.02, -0.27, 0.21, -0.26, 0.19, -0.08, -0.02, -0.14, -0.06, 0.16, -0.14, 0.2, -0.21, 0.14); curve(g, '#74543d', -0.17, 0, -0.18, -0.2, 0.02, -0.22, -0.08, -0.12, -0.17, 0); }
 }
 
@@ -47,11 +48,11 @@ const TOOLS = {
   axe(g, m) { const [a, b, c] = metal(m); TOOLS.shaft(g); curve(g, b, 0.33, 0.01, 0.31, 0.1, 0.22, 0.2, 0.4, 0.33, 0.58, 0.2, 0.5, 0.1, 0.48, 0.01); bend(g, a, 0.035, 0.225, 0.2, 0.4, 0.32, 0.575, 0.2); poly(g, c, 0.35, -0.02, 0.41, -0.13, 0.47, -0.02); box(g, c, 0.33, -0.045, 0.15, 0.075); },
 };
 function toolOf(w, s) {
-  const T = s.task, k = w.kind[T.i];
+  const T = s.task, tool = RAW[NODES[w.kind[T.i]]?.gives]?.tool;
   if (T.k === 'fight') return ['sword', s.eq.weapon];
-  if (T.k === 'craft' || T.k === 'build' || T.k === 'recycle') return ['hammer'];
-  if (T.k === 'gather' && k > 1 && k < 5) return ['pick', s.eq.pick];
-  if (T.k === 'skin' || (T.k === 'gather' && k === 5)) return ['knife', s.eq.knife];
+  if (T.k === 'craft' || T.k === 'build') return ['hammer'];
+  if (T.k === 'gather' && tool === 'pick') return ['pick', s.eq.pick];
+  if (T.k === 'skin' || (T.k === 'gather' && !tool)) return ['knife', s.eq.knife];
   return ['axe', s.eq.axe];
 }
 
@@ -60,7 +61,7 @@ const BEATS = 12, part = (f) => rim(0.017, f), round = (v) => ((Math.floor(v * B
 function lookOf(w, s, me, t, up) {
   const h = hash(s.id * 97), ride = s.moving && riding(w, s), hit = working(w, s), angling = fishing(w, s), reach = s.task?.k === 'steal' && s.task.t > 0, full = load(s) / room(s), pack = full > 0.08 || s.eq.bag ? Math.ceil(full * 4) + 1 : 0;
   const pose = ride ? 'ride' : s.moving ? 'walk' : hit ? 'hit' : angling ? 'fish' : reach ? 'reach' : 'stand', beat = CALM ? 0 : round(pose === 'ride' ? (t * 9 + s.id) / 6.283 : pose === 'walk' ? (t * 10.5 + s.id) / 6.283 : pose === 'hit' ? blow(s.id, t).p : pose === 'reach' ? t * 2 : t * 0.3 + s.id * 0.13);
-  const [tool, of] = hit ? toolOf(w, s) : [], E = s.eq, look = { cloak: tunicOf(s, me), skin: SKIN[(h >> 5) % 5], hair: HAIR[(h >> 8) % 6], legs: TROUSERS[(h >> 11) % 4], style: (h >> 14) % 5, armor: baseOf(E.armor), hat: baseOf(E.vanity), arms: baseOf(E.weapon), bag: !!E.bag, rod: baseOf(E.rod), mount: ride ? s.mount : null, pack, up, pose, beat, tool, of: baseOf(of) };
+  const [tool, of] = hit ? toolOf(w, s) : [], E = s.eq, look = { cloak: tunicOf(s, me), skin: SKIN[(h >> 5) % 5], hair: HAIR[(h >> 8) % 6], legs: TROUSERS[(h >> 11) % 4], style: (h >> 14) % 5, armor: baseOf(E.armor), hat: baseOf(E.vanity), arms: baseOf(E.weapon), bag: !!E.bag, rod: baseOf(E.rod), ring: baseOf(E.ring), mount: ride ? s.mount : null, pack, up, pose, beat, tool, of: baseOf(of) };
   return { look, ride };
 }
 // That as one picture, drawn once for every look.
@@ -77,15 +78,15 @@ export function portraitOf(w, s, px) {
 }
 function figure(g, L) {
   g.scale(Z, Z);
-  const { cloak, skin, hair, legs, style, armor, hat, arms, pack, up, pose, beat, mount } = L, a = (beat / BEATS) * 6.283, walk = pose === 'walk', step = walk ? Math.sin(a) : 0, calm = pose === 'stand' ? Math.sin(a) : 0, mail = armor === 'mail_armor', hide = armor === 'leather_armor', hit = pose === 'hit' ? blow(0, beat / BEATS / RATE).turn : null;
-  const deep = dark(cloak, 0.45), S = -0.92 - calm * 0.006, plate = ['#e3ebf0', '#a3b0bc', '#5d6975'], swing = walk ? 0.06 + Math.abs(step) * 0.05 : pose === 'ride' ? 0.2 + Math.sin(a) * 0.05 : calm * 0.012;
+  const { cloak, skin, hair, legs, style, armor, hat, arms, pack, up, pose, beat, mount } = L, a = (beat / BEATS) * 6.283, walk = pose === 'walk', step = walk ? Math.sin(a) : 0, calm = pose === 'stand' ? Math.sin(a) : 0, mail = !!armor?.endsWith('_mail'), hide = armor === 'leather_armor', hit = pose === 'hit' ? blow(0, beat / BEATS / RATE).turn : null;
+  const deep = dark(cloak, 0.45), S = -0.92 - calm * 0.006, plate = metal(armor), swing = walk ? 0.06 + Math.abs(step) * 0.05 : pose === 'ride' ? 0.2 + Math.sin(a) * 0.05 : calm * 0.012;
   if (mount) { horse(g, mount, a); g.translate(-0.06, -0.36 - Math.abs(Math.sin(a)) * 0.05); } else g.translate(0, -Math.abs(step) * 0.04);
   if (hit !== null) g.rotate((hit + 0.6) * 0.06); if (pose === 'reach') g.rotate(0.14); if (walk && !up) g.rotate(0.035);
   const arm = (x, turn, held, back) => part(() => {
     g.save(); g.translate(x, S + 0.06); g.rotate(turn);
     const sleeve = mail ? (back ? plate[2] : plate[1]) : back ? dark(cloak, 0.55) : dark(cloak, 0.18);
     line(g, sleeve, 0.105, 0, 0, 0.16, 0); if (held) { g.save(); g.translate(0.31, 0); held(); g.restore(); }
-    line(g, back ? '#2b1c15' : '#4a3122', 0.085, 0.17, 0, 0.25, 0); if (!mail) line(g, '#7a5535', 0.02, 0.18, -0.035, 0.18, 0.035); ell(g, 0.3, 0, 0.05, 0.048, mail ? plate[back ? 2 : 1] : back ? dark(skin, 0.3) : skin);
+    line(g, back ? '#2b1c15' : '#4a3122', 0.085, 0.17, 0, 0.25, 0); if (!mail) line(g, '#7a5535', 0.02, 0.18, -0.035, 0.18, 0.035); ell(g, 0.3, 0, 0.05, 0.048, mail ? plate[back ? 2 : 1] : back ? dark(skin, 0.3) : skin); if (L.ring && !back) { ell(g, 0.315, 0.012, 0.02, 0.034, metal(L.ring)[1]); ell(g, 0.322, 0, 0.012, 0.014, metal(L.ring)[0]); }
     g.restore();
   });
   const bag = (x, y) => part(() => { const z = 0.1 + pack * 0.024, c = L.bag ? '#7a4f2a' : '#a08a5c'; curve(g, c, x - z, y + 0.22, x - z * 1.3, y - z * 0.6, x, y - z, x + z * 1.3, y - z * 0.6, x + z, y + 0.22, x, y + 0.3, x - z, y + 0.22); curve(g, dark(c, 0.25), x - z, y - z * 0.15, x, y + z * 0.75, x + z, y - z * 0.15, x + z * 1.05, y - z * 0.7, x, y - z * 0.95, x - z * 1.05, y - z * 0.7, x - z, y - z * 0.15); line(g, '#c9b27a', 0.055, x - z, y - z * 1.05, x + z, y - z * 1.05); line(g, '#8a7244', 0.012, x - z * 0.4, y - z * 1.05 - 0.02, x - z * 0.4, y - z * 1.05 + 0.02); box(g, GOLD, x - 0.018, y + z * 0.2, 0.036, 0.05); });

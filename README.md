@@ -34,7 +34,7 @@ The red button always shows what it would do: chop, mine, fish, hunt, loot, open
 
 Up to three small buttons beside it change with the place too. They deliver to quests, give the city what it runs short of, put your bag in your treasure, wear a better tool from your bag, heal you, offer goblins a gift, or make something from what you carry. What the place asks for comes first. The small sign on a button tells what the thing is for: a scroll for a quest, a castle for the city, an anvil for something to make. On a keyboard they are 1, 2 and 3.
 
-While you gather, craft, take things apart or carry a full bag home, the ▶▶ button makes time run 8 times as fast. It goes back to normal by itself when the work ends, when an attack on you begins, or when your bag fills up.
+While you gather, craft or carry a full bag home, the ▶▶ button makes time run 8 times as fast. It goes back to normal by itself when the work ends, when an attack on you begins, or when your bag fills up.
 
 When gathering, skinning or looting fills your bag, you walk to your treasure in the nearest city and put everything in. Do anything else on the way and the trip is off.
 
@@ -70,7 +70,7 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **Stolen goods are marked** with whose they were, wherever they end up, and so is anything made from them. They are as good as any other, but honest hands get only half the price for them, and pay only half for them at the market. Notice boards will not take them. What is yours you can take back in the same way, and it is no longer marked once you hold it.
 
-**Vanity.** Five pieces of headwear can be crafted. They do nothing but look good. Like everything worn, they fall where the wearer dies. Whoever finds them can wear them, and that includes goblins, who also find a settler in finery more tempting. Goblins and beasts never attack each other.
+**Vanity.** Crowns, caps, masks and rings do nothing but look good and be worth a lot. There is a crown and a ring for every metal, each made from the one before. Like everything worn, they fall where the wearer dies. Whoever finds them can wear them, and that includes goblins, who also find a settler in finery more tempting. Goblins and beasts never attack each other.
 
 **Daily quests.** Everyone gets a new set each game day, paid in new coins as soon as they are done. All of them pay the same.
 
@@ -84,15 +84,15 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **Land runs out.** Nodes are used up and grow back after 3 days, but never inside a zone. Wildlife keeps away from zones and people.
 
-**Fishing.** Shoals lie in the water close to shore. Unlike other work it cannot be done with crude tools: you need a rod, made from planks and a fishing line of hide. Then you cast from dry land, or from a bridge. Trout bite for anyone. Pike need Fishing 30 and bait, one for each fish; a piece of meat makes four. Better rods of copper and iron catch faster. Fish count as food for the city and make good meals. A shoal is spent and comes back like everything else, and a bridge laid over one drives it away for good.
+**Fishing.** Shoals lie in the water close to shore. Unlike other work it cannot be done with crude tools: you need a rod, made from planks and a fishing line of hide. Then you cast from dry land, or from a bridge. Trout bite for anyone. Pike need Fishing 30 and bait, one for each fish; a piece of meat makes four. Better rods, one for each metal, catch faster. Fish count as food for the city and make good meals. A shoal is spent and comes back like everything else, and a bridge laid over one drives it away for good.
 
-**Crafting needs no building.** Anything can be made anywhere, from what you carry, as long as you have the skill. Beside a market or your own treasure, what you keep there counts too. Working things up on the spot also saves room: two wood make one plank. The anvil opens a tree of every item in the game. Raw materials are the roots, and each step along a branch is the same thing one step better, with what you add to it written on the way: copper ore becomes an axe, and that axe with more ore an iron one. The one you wear will do. Gold means you can make it now, a gold edge that its parts can be made first, faded that it needs more skill. One tap makes it, parts and all, and if it beats what you wear you put it on.
+**Crafting needs no building.** Anything can be made anywhere, from what you carry, as long as you have the skill. Beside a market or your own treasure, what you keep there counts too. Working things up on the spot also saves room: two wood make one plank. The anvil shows everything that can be made, with a line for each kind of thing. Each step along a line is the same thing one step better, and what you add to get there stands above it: copper ore and a plank make an axe, and that axe with tin ore a bronze one. The one you wear will do. Gold means you can make it now, a gold edge that its parts can be made first, faded that it needs more skill. One tap makes it, parts and all, and if it beats what you wear you put it on.
 
 **The craft queue.** You can line up as many as 12 different things. Later ones may use what earlier ones make. The queue waits while you walk, gather or fight, and goes on when you stand still. If a part is missing it says which. Tap something in the queue to take it out.
 
-**Recycling.** Anything you can wear or wield can be taken apart again, by whoever has as much skill in Recycling as it took to make. It takes half as long as making it, and each part comes back with a chance that grows from 30% to 70%. That is never worth as much as the thing itself, but it saves buying the parts from the market at 10×. Take apart what you have outgrown, or what goblins left behind.
+**Six metals.** Copper, tin, iron, silver, gold and mithril, in that order. Each takes more skill to mine and to work than the one before, drops less often and is worth more. All of them make the same eight things: axe, pickaxe, knife, sword, mail, fishing rod, ring and crown. Tin goes onto copper, so what it makes is bronze. Copper and tin lie near where everyone starts. Gold and mithril lie far out, and there is little of them.
 
-**Thirteen professions, all open to everyone.** Each goes to 100 and takes time. Copper and iron occur in different regions.
+**Twelve professions, all open to everyone.** Each goes to 100 and takes time. Every ore keeps to its own hills, so different cities have different things to sell.
 
 ## Code
 

@@ -1,7 +1,7 @@
 // The land, the zones, saving, and a whole world running by itself.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SIZE, DAY, ITEMS, MARKUP } from '../src/sim/data.js';
+import { SIZE, DAY, ITEMS, MARKUP, NODES, VEINS } from '../src/sim/data.js';
 import { makeLand, drawZones, heightAt } from '../src/sim/world.js';
 import * as S from '../src/sim/sim.js';
 
@@ -11,12 +11,16 @@ test('no city square starts out in a lake', () => {
 
 test('every world starts settlers on grass with timber, stone and copper in reach', () => {
   for (let seed = 1; seed <= 25; seed++) {
-    const { ground, kind, start } = makeLand(seed), n = Array(8).fill(0);
+    const { ground, kind, start } = makeLand(seed), n = Array(NODES.length).fill(0);
     kind.forEach((k, i) => { if (Math.hypot((i % SIZE) - start.x, Math.floor(i / SIZE) - start.y) < 24) n[k]++; });
     assert.equal(ground[Math.floor(start.y) * SIZE + Math.floor(start.x)], 2);
     assert.ok(n[1] > 40 && n[2] > 8 && n[3] > 4, `seed ${seed}: ${n}`);
     assert.ok(kind.filter((k) => k === 6).length > 30 && kind.filter((k) => k === 7).length > 10, `seed ${seed} has fish`);
-    kind.forEach((k, i) => assert.equal(k > 5, k > 5 && ground[i] === 0));
+    kind.forEach((k, i) => assert.equal(!!NODES[k]?.water, !!k && ground[i] === 0));
+    // Every world has every ore, and mithril is a long way off.
+    for (const [k, { count }] of Object.entries(VEINS)) assert.equal(kind.filter((o) => o === +k).length, count, `seed ${seed}: ${NODES[k].name}`);
+    const far = (k) => { let sum = 0, c = 0; kind.forEach((o, i) => { if (o === k) { sum += Math.hypot((i % SIZE) - start.x, Math.floor(i / SIZE) - start.y); c++; } }); return sum / c; };
+    assert.ok(far(11) > 35, `seed ${seed}: mithril ${far(11)}`);
   }
 });
 
@@ -81,5 +85,5 @@ test('a save from the first version, with stewards, still loads', () => {
   const w = S.loadWorld(JSON.stringify(old));
   assert.equal(S.chest(w.settlers[0], w.markets[0]).wood, 9, 'what was in the locker is in the chest');
   for (let n = 0; n < 1500; n++) S.step(w);
-  assert.equal(w.v, 13); assert.ok(w.settlers.every((s) => Number.isFinite(s.x) && Number.isFinite(s.coins)));
+  assert.equal(w.v, 14); assert.ok(w.settlers.every((s) => Number.isFinite(s.x) && Number.isFinite(s.coins)));
 });

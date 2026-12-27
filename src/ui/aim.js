@@ -60,14 +60,14 @@ export function handy(w, me, first, most = 3) {
   for (const q of here.filter((q) => q.quest !== first?.quest).slice(0, 2)) list.push(q);
   if (next && !cannotUpgrade(w, me, mine)) add('Upgrade', 'chest', { pile: first.pile, sub: 'chest' });
   const stow = home && load(me) && chestLoad(me, home) < chestRoom(w, me, home) && { send: ['stowAll', { m: home.id }] };
-  if (stow && mine) add('Put in', 'sack', stow, load(me));
+  if (stow && mine) add('Put in', 'satchel', stow, load(me));
   // What this city still needs for its next ring, out of what you carry and could not sell to a quest.
   if (m) {
     const goal = goalOf(m), lacks = (k) => goal - m.supplies[k], spare = bag.filter((id) => !ITEMS[id].slot && !here.some((q) => q.icon === id)).sort((a, b) => ITEMS[a].value - ITEMS[b].value);
     const gift = Object.keys(m.supplies).filter((k) => lacks(k) > 0).sort((a, b) => lacks(b) - lacks(a)).map((k) => spare.find((id) => ITEMS[id].supply === k)).find(Boolean);
     if (gift) { const n = Math.min(10, me.inv[gift], Math.ceil(lacks(ITEMS[gift].supply) / ITEMS[gift].value)); add('Give', gift, { send: ['give', { id: gift, n }] }, n); }
   }
-  if (stow && !mine && load(me) * 2 > room(me)) add('Put in', 'sack', stow, load(me));
+  if (stow && !mine && load(me) * 2 > room(me)) add('Put in', 'satchel', stow, load(me));
   // A lair that is close takes gifts. Finery pleases goblins, and nobody needs it.
   const camp = w.camps.find((c) => dist(c, me) <= GIFT_RANGE || w.animals.some((a) => a.camp === c.id && !a.dead && dist(a, me) < 5));
   const gift = camp && bond(camp, me) < FRIENDS && bag.sort((a, b) => (ITEMS[b].slot === 'vanity') - (ITEMS[a].slot === 'vanity') || me.inv[b] - me.inv[a])[0];

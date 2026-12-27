@@ -1,5 +1,5 @@
 // The land: terrain from a seed, what grows on it, and which market holds which tile.
-import { SIZE, REACH_BASE, RING, RING_COST, RING_KEEP, RUIN_BELOW, REVIVE_AT, ROAD_SPEED, WATER_SPEED, CAST } from './data.js';
+import { SIZE, REACH_BASE, RING, RING_COST, RING_KEEP, RUIN_BELOW, REVIVE_AT, ROAD_SPEED, WATER_SPEED, CAST, NODES, VEINS, LEAST_IRON } from './data.js';
 
 export const WATER = 0, SAND = 1, GRASS = 2, FOREST = 3, HILL = 4;
 
@@ -54,7 +54,18 @@ export function makeLand(seed) {
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (inside(x + dx, y + dy) && ground[(y + dy) * SIZE + x + dx] !== WATER) shore = Math.min(shore, Math.hypot(dx, dy));
     if (r < 0.1 ? shore <= 2.9 : shore >= 2 && shore < CAST - 0.2) kind[y * SIZE + x] = r < 0.1 ? 6 : 7;
   }
-  return { ground, kind, start: findStart(ground, kind) };
+  const start = findStart(ground, kind);
+  // The rarer ores lie together on bare hillside, the best of them far from where everyone starts.
+  const iron = kind.reduce((n, k) => n + (k === 4), 0);
+  for (const [k, { count, far }] of [['4', { count: Math.max(0, LEAST_IRON - iron), far: 0 }], ...Object.entries(VEINS)]) {
+    const spots = [];
+    kind.forEach((n, i) => {
+      const x = i % SIZE, y = Math.floor(i / SIZE);
+      if (ground[i] === HILL && !n && hash(x, y, seed + 200 + +k) < 0.25) spots.push([noise(x / 13, y / 13, seed + 300 + 40 * k) + far * Math.min(1, Math.hypot(x - start.x, y - start.y) / 60), i]);
+    });
+    for (const [, i] of spots.sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, count)) kind[i] = +k;
+  }
+  return { ground, kind, start };
 }
 
 // The first settlers land on open grass with timber, stone and copper in reach.
@@ -62,7 +73,7 @@ function findStart(ground, kind) {
   let best = null, top = -1;
   for (let y = 16; y < SIZE - 16; y += 2) for (let x = 16; x < SIZE - 16; x += 2) {
     if (ground[y * SIZE + x] !== GRASS) continue;
-    const n = Array(8).fill(0);
+    const n = Array(NODES.length).fill(0);
     let open = 0, wet = false;
     for (let dy = -15; dy <= 15; dy++) for (let dx = -15; dx <= 15; dx++) {
       const i = (y + dy) * SIZE + x + dx;

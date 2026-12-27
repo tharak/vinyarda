@@ -2,7 +2,7 @@
 // back to the front, then mist, sunbeams and the light of the hour, and last the words.
 import { SIZE, NODES, BUILDINGS, ANIMALS, SQUARE, HP, DAY, THEFT_TIME, baseOf } from '../sim/data.js';
 import { FOREST, HILL, SAND, WATER } from '../sim/world.js';
-import { riding, treasure, level, market, cannotBuild, cannotPile, swingTime, craftTime, recycleTime } from '../sim/sim.js';
+import { riding, treasure, level, market, cannotBuild, cannotPile, swingTime, craftTime } from '../sim/sim.js';
 import { CALM, clamp, dice, ease, ell, hash, INK, lay, line, poly, shadeOf, sharp, sheet } from './paint.js';
 import { drawLand, drawRoads, makeLand } from './land.js';
 import { drawShoal, glint, nodeOf } from './nature.js';
@@ -142,7 +142,7 @@ export function drawFrame(V, w, me, ui, t, dt) {
   const hits = new Map(); for (const o of w.settlers) if (o.task?.k === 'gather' && working(w, o) && seen(o)) hits.set(o.task.i, o);
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = y * SIZE + x, k = w.kind[i]; if (!k) continue;
-    if (k > 5) { if (w.left[i]) { g.save(); g.translate(x + 0.5, y + 0.7); drawShoal(g, k, w.left[i], i, CALM ? 0 : t); g.restore(); } continue; }
+    if (NODES[k].water) { if (w.left[i]) { g.save(); g.translate(x + 0.5, y + 0.7); drawShoal(g, k, w.left[i], i, CALM ? 0 : t); g.restore(); } continue; }
     const n = nodeOf(w, i, NODES[k].amount, px); if (!n) continue;
     const h = hash(i + 5), by = hits.get(i), since = by ? blow(by.id, t).since : 9;
     add({ x: x + 0.5 + ((h & 31) - 15.5) / 110, y: y + 0.7 + ((h >> 5 & 31) - 15.5) / 160, p: n.p, tall: n.tall, sway: gust(x, y) * (n.sway ?? 0) * Math.sin(t * 2.6 + x * 0.9 + y * 0.5) + (since < 0.35 ? Math.sin(since * 40) * 0.03 * (1 - since / 0.35) : 0), f: by || n.glint ? () => { if (n.glint) glint(g, i, t); if (by) chips(g, 0, k === 1 ? -0.4 : -0.25, since, SPLINTERS[k], i); } : null });
@@ -153,7 +153,7 @@ export function drawFrame(V, w, me, ui, t, dt) {
   }
   const piles = [];
   for (const o of w.settlers) for (const id in o.piles) if (seen(o.piles[id])) { const m = market(w, +id), p = o.piles[id]; piles.push({ s: o, m, p, value: treasure(o, m) }); }
-  const heap = (value, o) => pileOf(value, tunicOf(o, o === me), px, (c) => drawHat(c, 'copper_crown'));
+  const heap = (value, o) => pileOf(value, tunicOf(o, o === me), px, (c) => drawHat(c, 'gold_crown'));
   for (const o of piles) add({ x: o.p.x, y: o.p.y, p: heap(o.value, o.s), f: o.value > 40 ? () => glint(g, o.s.id * 31 + o.m.id, t * 1.6) : null });
   for (const b of w.buildings) if (seen(b)) { add({ x: b.x, y: b.y + 0.3, p: houseOf(b, px), mine: true, tall: 2.4, wide: 1, f: b.look > 0.6 ? () => smoke(g, ...chimneyOf(b), t, b.id) : null }); if (b.look > 0.45) lamps.push([b.x, b.y - 0.6, 2.7, 0.85]); }
   for (const d of w.drops) if (seen(d)) add({ x: d.x, y: d.y, p: sackOf(px), f: () => glint(g, Math.round(d.x * 9), t * 2) });
@@ -162,7 +162,7 @@ export function drawFrame(V, w, me, ui, t, dt) {
   for (const e of V.edges) for (let n = 0; n < e.posts.length; n++) { const a = e.posts[n], [u, z, q] = runeAt(n); if (seen(a, 2) && (n || e.posts.length < 2 || Math.hypot(a.x - e.posts.at(-1).x, a.y - e.posts.at(-1).y) > 1)) { add({ x: a.x, y: a.y, p: wardOf(n, px), f: () => { g.globalAlpha = CALM ? 0.4 : 0.3 + Math.sin(t * 1.3 + n) * 0.3; rune(g, 0, u, z, q, '#e4fff8', 0.04); } }); lamps.push([a.x, a.y - 0.4, 1.7, 0.8, 'ward']); } }
   for (const a of w.animals) if (seen(a)) { const p = smoothed(V, a, dt), o = { x: p.x, y: p.y, dir: a.dir, live: true, p: beastOf(a, t, px) }; folk.push(o); add(o); }
   for (const o of w.settlers) if (seen(o)) {
-    const p = o === me ? eye : smoothed(V, o, dt), ride = o.moving && riding(w, o), T = o.task, bench = working(w, o) && (T.k === 'craft' || T.k === 'recycle');
+    const p = o === me ? eye : smoothed(V, o, dt), ride = o.moving && riding(w, o), T = o.task, bench = working(w, o) && T.k === 'craft';
     const e = { x: p.x, y: p.y, dir: o.dir, live: true, p: personOf(w, o, o === me, t, p.up > 0.5 && !T?.i, px), f: ride || bench ? () => { if (ride && !CALM) for (let n = 0; n < 4; n++) { const a = (t * 1.6 + n / 4) % 1; ell(g, -0.5 - a * 0.7, -0.05 - a * 0.2, 0.06 + a * 0.12, 0.04 + a * 0.08, `rgba(176,152,112,${0.5 * (1 - a)})`); } if (bench) { g.translate(0.46, 0.06); drawBench(g, /bar|sword|axe|pick|knife|mail|copper|iron/.test(T.id), blow(o.id, t).since); } } : null };
     folk.push(e); add(e); lamps.push([p.x, p.y - 0.4, o === me ? 3.1 : 1.7, o === me ? 0.62 : 0.4]);
     if (fishing(w, o)) { const i = T.i, near = T.t / swingTime(o, NODES[w.kind[i]].gives); add({ x: p.x, y: p.y + 0.01, f: () => drawCast(g, o, (i % SIZE) + 0.5 - p.x, Math.floor(i / SIZE) + 0.5 - p.y, near, w, t) }); }
@@ -287,7 +287,7 @@ function drawLabels(V, w, me, ui, t, seen, piles, dt) {
   for (const m of w.markets) if (seen(m, 4)) gauges(g, V, m, ...at(m.x, m.y - 2.95), 13, t, dt);
   const T = me.task;
   if (T && T.t > 0 && !me.moving) {
-    const full = T.k === 'gather' ? swingTime(me, NODES[w.kind[T.i]]?.gives ?? 'wood') : T.k === 'skin' ? swingTime(me, 'hide') : T.k === 'craft' ? craftTime(me, T.id) : T.k === 'recycle' ? recycleTime(me, T.id) : T.k === 'build' ? BUILDINGS[T.b].time : T.k === 'open' ? 3 : T.k === 'steal' ? THEFT_TIME : 1;
+    const full = T.k === 'gather' ? swingTime(me, NODES[w.kind[T.i]]?.gives ?? 'wood') : T.k === 'skin' ? swingTime(me, 'hide') : T.k === 'craft' ? craftTime(me, T.id) : T.k === 'build' ? BUILDINGS[T.b].time : T.k === 'open' ? 3 : T.k === 'steal' ? THEFT_TIME : 1;
     const [x, y] = at(me.x, me.y + 0.42); bar(x, y, T.t / full, '#ffd97a');
   }
 }
@@ -320,7 +320,7 @@ export function drawMap(canvas, V, w, me, t = 0) {
   g.imageSmoothingEnabled = true; g.drawImage(chart(canvas, V, w), 0, 0);
   g.globalAlpha = 0.9; g.drawImage(V.tint, 0, 0, n, n); g.globalAlpha = 1;
   if (!big) { g.fillStyle = '#3d5a35'; w.kind.forEach((q, i) => { if (q === 1 && w.left[i]) g.fillRect((i % SIZE) * k, Math.floor(i / SIZE) * k, k * 0.8, k * 0.8); }); }
-  g.fillStyle = '#e8f4ea'; w.kind.forEach((q, i) => { if (q > 5 && w.left[i]) g.fillRect((i % SIZE) * k, Math.floor(i / SIZE) * k, k * 0.7, k * 0.7); });
+  g.fillStyle = '#e8f4ea'; w.kind.forEach((q, i) => { if (NODES[q]?.water && w.left[i]) g.fillRect((i % SIZE) * k, Math.floor(i / SIZE) * k, k * 0.7, k * 0.7); });
   g.fillStyle = '#5d1510'; for (const i of w.roads) if (!big || i % 2) g.fillRect((i % SIZE) * k, Math.floor(i / SIZE) * k, Math.max(1.6, k * 0.8), Math.max(1.6, k * 0.8));
   for (const s of w.settlers) if (s !== me) { ell(g, s.x * k, s.y * k, Math.max(1.6, n / 210), Math.max(1.6, n / 210), INK); }
   const sign = (x, y, z, c, ...shapes) => { for (const [tone, wide] of [[INK, z * 0.36], [c, 0]]) for (const p of shapes) { const q = p.map((v, i) => (i % 2 ? y : x) + v * z); g.beginPath(); for (let i = 0; i < q.length; i += 2) g.lineTo(q[i], q[i + 1]); g.closePath(); if (wide) { g.strokeStyle = tone; g.lineWidth = wide; g.lineJoin = 'round'; g.stroke(); } g.fillStyle = tone; g.fill(); } }, z = big ? n / 38 : n / 26;

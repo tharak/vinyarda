@@ -3,7 +3,7 @@
 import { ITEMS, NODES, PROFESSIONS } from '../sim/data.js';
 import { icon, sign } from './icons.js';
 
-export const CRAFT_SIGN = { woodcutting: 'copper_axe', mining: 'copper_pick', herbalism: 'herb', skinning: 'copper_knife', fishing: 'rod', carpentry: 'plank', masonry: 'block', smithing: 'hammer', leatherworking: 'leather', cooking: 'stew', alchemy: 'salve', recycling: 'recycle', stealing: 'hand' };
+export const CRAFT_SIGN = { woodcutting: 'copper_axe', mining: 'copper_pick', herbalism: 'herb', skinning: 'copper_knife', fishing: 'rod', carpentry: 'plank', masonry: 'block', smithing: 'hammer', leatherworking: 'leather', cooking: 'stew', alchemy: 'salve', stealing: 'hand' };
 const idOf = Object.fromEntries(Object.values(ITEMS).map((i) => [i.name.toLowerCase(), i.id])), craftOf = Object.fromEntries(Object.entries(PROFESSIONS).map(([k, n]) => [n, CRAFT_SIGN[k]]));
 const thing = (name) => idOf[name] ?? 'sack', node = (name) => NODES.find((n) => n?.name.toLowerCase() === name)?.gives ?? 'hand';
 
@@ -12,13 +12,12 @@ const WHY = [
   [/needs (\w+) (\d+)\. You have (\d+)/, (m) => `${craftOf[m[1]]}:${m[3]}/${m[2]}:${m[1]} ban`],
   [/^You need (\d+) coins|needs (\d+) coins set aside/, (m) => `coins:${m[1] ?? m[2]} ban`],
   [/^You need (\d+) (.+?)( on top.*)?\.$/, (m) => `${thing(m[2])}:${m[1]} ban`],
-  [/^You have no (.+) to take apart/, (m) => `${thing(m[1])}:0 ban`],
   [/from ([\d.]+) to ([\d.]+)/, (m) => `coins:${m[1]}–${+(+m[2]).toFixed(1)}`],
   [/bite only on (.+?)\./, (m) => `${thing(m[1])}:0 ban`],
   [/^This (.+?) is spent\. .* in (\d+) days/, (m) => `${node(m[1])}:0 clock sun:${m[2]}`],
   [/Clear the (.+?) first/, (m) => `hammer ban ${node(m[1])}`],
-  [/bag is full, and so is your chest/, 'sack ban chest ban'],
-  [/bag is (too )?full|cannot carry any more|no room for that/, 'sack ban'],
+  [/bag is full, and so is your chest/, 'satchel ban chest ban'],
+  [/bag is (too )?full|cannot carry any more|no room for that/, 'satchel ban'],
   [/queue is full/, 'anvil:12 ban'],
   [/afford/, 'coins ban'],
   [/fishing rod/, 'rod ban'],
@@ -33,7 +32,6 @@ const WHY = [
   [/a road here/, 'road ban'],
   [/close to (a|another) building|Build a house|There is no such building/, 'house ban'],
   [/stone blocks to lay a road/, 'road block:0 plank:0'],
-  [/wear or wield/, 'recycle ban'],
   [/cannot wear|Nothing is there/, 'helm ban'],
   [/while under attack/, 'swords stew ban salve check'],
   [/not hurt/, 'heart check'],
@@ -48,7 +46,7 @@ const WHY = [
   [/nobody to steal|nothing to gather/, 'hand ban'],
   [/your own quest|not someone else|not for you|not yours/, 'person ban'],
   [/is gone|are gone|is over/, 'eye:0'],
-  [/not carrying|do not have|no longer have|not that many|Choose how many|Ask for at least/, 'sack:0 ban'],
+  [/not carrying|do not have|no longer have|not that many|Choose how many|Ask for at least/, 'satchel:0 ban'],
   [/no such|cannot do that/, 'ban'],
   [/Tap the map/, 'hand arrow pin'],
   [/A new beginning/, 'sun'],

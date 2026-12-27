@@ -87,8 +87,8 @@ const stump = (i, px) => picture(`stump ${i % 4}`, px, [0.5, 0.6, 1, 0.85], (g) 
 
 // ---- rocks. A ring of points pulled up into facets, moss on the shoulders, and ore that grows
 // out of them as crystals.
-const STONES = { 2: ['#aaa59d', '#87827d', '#5f5b60', '#403c47'], 3: ['#a3978a', '#7f7469', '#5a5051', '#3d363d'], 4: ['#8f8c9a', '#6b6878', '#4a4757', '#332f40'] };
-const ORE = { 3: ['#ffe2ad', '#f39a45', '#b5501d', '#6b2817'], 4: ['#f0fbff', '#9ec4dc', '#54789c', '#2d4164'] };
+const STONES = { 2: ['#aaa59d', '#87827d', '#5f5b60', '#403c47'], 3: ['#a3978a', '#7f7469', '#5a5051', '#3d363d'], 4: ['#8f8c9a', '#6b6878', '#4a4757', '#332f40'], 8: ['#a89b82', '#7d705a', '#584c40', '#3c332f'], 9: ['#94a0b2', '#6a7588', '#485064', '#30354a'], 10: ['#a08670', '#77594a', '#523b36', '#38282b'], 11: ['#8580a8', '#5b5682', '#3f3a62', '#2a2648'] };
+const ORE = { 3: ['#ffe2ad', '#f39a45', '#b5501d', '#6b2817'], 4: ['#cfe6f6', '#5f93bd', '#2f5880', '#1b2f50'], 8: ['#fdfbc4', '#cfcb62', '#86853a', '#4a4a22'], 9: ['#ffffff', '#e2ebf5', '#96a9c2', '#56657f'], 10: ['#fffbd0', '#ffd02e', '#c98a10', '#7a4a08'], 11: ['#f0ffff', '#5fe6ea', '#2193b4', '#155070'] };
 function boulder(g, k, r, size) {
   const [top, left, right, deep] = STONES[k], p = [[-0.46, 0.06], [-0.44, -0.24], [-0.27, -0.52], [0.02, -0.68], [0.29, -0.54], [0.45, -0.22], [0.47, 0.07]].map(([x, y]) => [(x + r(0.06, -0.06)) * size, (y + (y > 0 ? 0 : r(0.07, -0.07))) * size]);
   const c = [[-0.18 * size, -0.34 * size], [0.14 * size, -0.37 * size], [-0.05 * size, 0.11 * size]], at = (...q) => q.flat(), foot = [0.12 * size, 0.13 * size];

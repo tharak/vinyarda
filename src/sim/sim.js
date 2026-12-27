@@ -102,9 +102,9 @@ export function saveWorld(w) {
   return JSON.stringify({ ...rest, left: chunks(left), spent });
 }
 export function loadWorld(text) {
-  const save = JSON.parse(text);
+  const save = JSON.parse(text.replace(/\bmail_armor\b/g, 'iron_mail'));   // what it was called before there were others
   if (save.v < 13) { melt(save); text = JSON.stringify(save); }
-  D.recallStolen(text);
+  D.recallStolen(JSON.stringify(save));
   const { left, spent, ...rest } = save;
   if (rest.v === 1) {   // before roads and mounts, when each city had a steward
     rest.v = 2; rest.roads = []; rest.econ.burned.mounts = 0;
@@ -129,15 +129,19 @@ export function loadWorld(text) {
     rest.v = 8; rest.econ.burned.left = 0;
     takeDown(rest); thinOut(rest);
   }
-  if (rest.v === 8) { rest.v = 9; for (const s of rest.settlers) s.skills.recycling = 1; }   // before anything could be taken apart
+  if (rest.v === 8) rest.v = 9;
   if (rest.v === 9) { rest.v = 10; for (const s of rest.settlers) { s.skills.stealing = 1; s.thefts = 0; s.robbedAt = -9999; } }   // before anyone stole
   if (rest.v === 10) { rest.v = 11; for (const s of rest.settlers) s.log = []; }   // before treasures had a log
   if (rest.v === 11) { rest.v = 12; for (const s of rest.settlers) s.queue = []; }   // before crafts could be queued
   if (rest.v === 12) rest.v = 13;   // when there were metal bars
-  if (rest.v !== 13) throw new Error('A save from another version');
+  const few = rest.v === 13;   // when there was only copper and iron, and things could be taken apart again
+  if (few) { rest.v = 14; for (const s of rest.settlers) { delete s.skills.recycling; if (s.task?.k === 'recycle') s.task = null; } }
+  if (rest.v !== 14) throw new Error('A save from another version');
   attachLand(rest, makeLand(rest.seed));
   if (old) { tidySquares(rest); attachLand(rest, makeLand(rest.seed)); }
   rest.left = unpack(left).map((n, i) => (rest.kind[i] ? n : 0));
+  if (few) rest.kind.forEach((k, i) => { if (D.VEINS[k]) rest.left[i] = NODES[k].amount; });
+  if (few) for (const s of rest.settlers) for (const p of Object.values(s.piles)) if (D.VEINS[rest.kind[at(p.x, p.y)]]) rest.left[at(p.x, p.y)] = 0;
   if (dull) rest.kind.forEach((k, i) => { if (NODES[k]?.water) rest.left[i] = NODES[k].amount; });
   for (let i = 0; i < spent.length; i += 2) rest.spentAt[spent[i]] = spent[i + 1];
   for (const m of rest.markets) if (m.reach) m.reach = Math.max(D.REACH_BASE, m.reach - ((m.reach - D.REACH_BASE) % D.RING));   // from before zones grew by whole rings
@@ -347,17 +351,6 @@ const skilled = (s, prof) => 1 + (s.skills[prof] - 1) / 200;
 
 export function swingTime(s, id) { const r = RAW[id]; return r.swing / ((r.tool ? power(s, r.tool) : 1) * skilled(s, r.prof)); }
 export function craftTime(s, id) { return RECIPES[id].time / skilled(s, RECIPES[id].prof); }
-export function recycleTime(s, id) { return RECIPES[baseOf(id)].time / 2 / skilled(s, 'recycling'); }
-export const salvage = (s) => D.SALVAGE[0] + (D.SALVAGE[1] - D.SALVAGE[0]) * Math.min(1, s.skills.recycling / 100);
-
-// Why you cannot take one of these apart, or null if you can. What you wear has to come off first.
-export function cannotRecycle(w, s, id, m = cityAt(w, s)) {
-  const r = RECIPES[baseOf(id)];
-  if (!r?.slot) return 'Only what you can wear or wield can be taken apart.';
-  if (s.skills.recycling < r.req) return `Taking apart ${low(id)} needs Recycling ${r.req}. You have ${s.skills.recycling}.`;
-  if (holding(s, m, id) < 1) return `You have no ${low(id)} to take apart.`;
-  return !m && load(s) - 1 + Object.values(r.in).reduce((a, b) => a + b) > room(s) ? 'Your bag is too full for the parts.' : null;
-}
 const low = (id) => ITEMS[id].name.toLowerCase();
 
 // Stealing. The more it is worth, the harder it is to hide in your hand.
@@ -563,12 +556,6 @@ const ACTS = {
   unqueue(w, s, { i }) {
     const out = i === undefined ? s.queue.splice(0) : s.queue.splice(i, 1);
     if (s.task?.queued && out.some((q) => q.id === s.task.id)) s.task = null;
-  },
-  recycle(w, s, { id, n = 1 }) {
-    if (!whole(n)) return 'Choose how many.';
-    const m = cityAt(w, s), why = cannotRecycle(w, s, id, m);
-    if (why) return why;
-    s.task = { k: 'recycle', id, n: Math.min(n, holding(s, m, id)), m: m?.id ?? null, t: 0, done: 0, got: {} };
   },
   // Take something out of someone's treasure, standing beside it. Without a city, it is the
   // bag of whoever it is that you go after, and you get whatever your hand finds.
@@ -892,7 +879,7 @@ function stepSettler(w, s, dt) {
       s.task = null;
       if (!m) { haul(w, s); break; }   // the treasure was moved while you were on your way
       ACTS.stowAll(w, s, { m: m.id });
-      say(w, `You put ${before - load(s)} items in your treasure in ${m.name}.${load(s) ? ` There is no room for the other ${load(s)}.` : ''}`, s.id, `sack:${before - load(s)} arrow chest${load(s) ? ` ban sack:${load(s)}` : ''}`);
+      say(w, `You put ${before - load(s)} items in your treasure in ${m.name}.${load(s) ? ` There is no room for the other ${load(s)}.` : ''}`, s.id, `sack:${before - load(s)} arrow chest${load(s) ? ` ban satchel:${load(s)}` : ''}`);
       break;
     }
     case 'gather': {
@@ -943,7 +930,7 @@ function stepSettler(w, s, dt) {
       for (const id of Object.keys(c.hoard).sort((p, q) => ITEMS[q].value - ITEMS[p].value)) moveItems(c.hoard, s.inv, id, room(s) - load(s));
       s.coins += coins; c.coins = 0; c.cleared = !w.animals.some((a) => a.camp === c.id);
       if (load(s) > before || coins) warm(c, s, -0.5);
-      if (!s.mind) say(w, `You took ${load(s) - before} items${coins ? ` and ${Math.round(coins)} coins` : ''} from the chest in ${c.name}.${Object.keys(c.hoard).length ? ' There is more, but you cannot carry it.' : ''}`, s.id, `chest arrow sack:${load(s) - before}${coins ? ` coins:${Math.round(coins)}` : ''}`);
+      if (!s.mind) say(w, `You took ${load(s) - before} items${coins ? ` and ${Math.round(coins)} coins` : ''} from the chest in ${c.name}.${Object.keys(c.hoard).length ? ' There is more, but you cannot carry it.' : ''}`, s.id, `chest arrow satchel:${load(s) - before}${coins ? ` coins:${Math.round(coins)}` : ''}`);
       filled(w, s);
       break;
     }
@@ -960,7 +947,7 @@ function stepSettler(w, s, dt) {
       }
       const made = madeOf(T.id, whose), { slot, power: good } = ITEMS[T.id];
       receive(w, s, m, made, r.makes ?? 1); did(w, s, 'craft', T.id, r.makes ?? 1); s.got = { id: T.id, t: w.t }; learn(w, s, r.prof, r.req);
-      if (slot && good > power(s, slot)) {   // better than what they wear, so on it goes
+      if (slot && (good > power(s, slot) || !s.eq[slot])) {   // better than what they wear, so on it goes
         ACTS.equip(w, s, { id: made });
         if (!s.mind) say(w, `You put on the ${low(T.id)} you made.`, s.id, `${T.id} arrow helm`);
       }
@@ -972,24 +959,6 @@ function stepSettler(w, s, dt) {
       if ((T.t += dt) < D.THEFT_TIME) break;
       s.task = null;
       theft(w, s, settler(w, T.from), T);
-      break;
-    }
-    case 'recycle': {
-      const m = T.m ? cityAt(w, s, s, T.m) : null, why = cannotRecycle(w, s, T.id, m), r = RECIPES[baseOf(T.id)], from = ITEMS[T.id].from;
-      if (!why) {
-        if ((T.t += dt) < recycleTime(s, T.id)) break;
-        T.t = 0;
-        spend(s, m, T.id, 1);
-        for (const [k, q] of Object.entries(r.in)) {
-          let n = 0;
-          for (let i = 0; i < q; i++) if (rand(w) < salvage(s)) n++;
-          if (n) { receive(w, s, m, from === undefined ? k : stolenId(k, from), n); put(T.got, k, n); s.got = { id: k, t: w.t }; }
-        }
-        T.done++; learn(w, s, 'recycling', r.req);
-        if (--T.n > 0) break;
-      }
-      s.task = null;
-      if (!s.mind) say(w, `${why ? `You stop. ${why} ` : ''}You took ${T.done > 1 ? `${T.done} × ` : 'one '}${low(T.id)} apart and saved ${Object.entries(T.got).map(([k, n]) => `${n} ${low(k)}`).join(', ') || 'nothing'}.`, s.id, `${baseOf(T.id)}:${T.done} arrow ${Object.entries(T.got).map(([k, n]) => `${baseOf(k)}:${n}`).join(' ') || 'ban'}`);
       break;
     }
     case 'build': {

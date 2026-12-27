@@ -1,12 +1,14 @@
 // Stand-ins for other players. They decide with simple rules of thumb and then act
 // through the same commands as you, so what they can do is what a player can do.
-import { baseOf, ITEMS, RAW, RECIPES, BUILDINGS, NODES, SUPPLIES, MOUNTS, CHESTS, VANITY, LISTING_LIFE, FOUND_MARGIN, SIZE } from './data.js';
+import { baseOf, ITEMS, METALS, RAW, RECIPES, BUILDINGS, NODES, SUPPLIES, MOUNTS, CHESTS, VANITY, LISTING_LIFE, FOUND_MARGIN, SIZE } from './data.js';
 import { rand, pick, between, dist, findNode, findRoute, heightAt, ruined, inside, at, WATER, GRASS, FOREST } from './world.js';
 import { hoardValue, bond } from './goblins.js';
 import * as S from './sim.js';
 
 const LIKES = ['herbalism', 'woodcutting', 'mining', 'skinning', 'fishing', 'mining', 'woodcutting', 'skinning'];   // the first three simulated settlers have one trade each
-const TOOL = { woodcutting: ['axe', 'copper_axe', 'iron_axe'], mining: ['pick', 'copper_pick', 'iron_pick'], skinning: ['knife', 'copper_knife', 'iron_knife'], fishing: ['rod', 'rod', 'copper_rod', 'iron_rod'] };
+const each = (k) => Object.keys(METALS).map((m) => `${m}_${k}`);   // one of every metal, the best last
+const TOOL = { woodcutting: ['axe', ...each('axe')], mining: ['pick', ...each('pick')], skinning: ['knife', ...each('knife')], fishing: ['rod', 'rod', ...each('rod')] };
+const GEAR = { weapon: each('sword'), armor: ['leather_armor', ...each('mail')], ring: each('ring') };
 const PRACTICE = { smithing: 'copper_knife', leatherworking: 'leather', carpentry: 'plank', masonry: 'block', cooking: 'cooked_meat', alchemy: 'salve' };
 const NODE_OF = {};
 NODES.forEach((n, k) => { if (n) NODE_OF[n.gives] = k; });
@@ -201,10 +203,12 @@ function chooseGoal(w, s, m) {
   const better = tool && s.eq[tool[0]] && tool[tool.lastIndexOf(baseOf(s.eq[tool[0]])) + 1];
   const close = (id) => s.skills[RECIPES[id].prof] >= RECIPES[id].req - 12;   // no use dreaming of iron on the first day
   if (better && close(better)) make(better);
-  if (baseOf(s.eq.weapon) === 'copper_sword' && close('iron_sword') && rand(w) < 0.4) make('iron_sword');
+  const up = (slot) => GEAR[slot][GEAR[slot].indexOf(baseOf(s.eq[slot])) + 1];   // one better than what they wear
+  for (const slot of ['weapon', 'armor']) if (s.eq[slot] && up(slot) && close(up(slot)) && rand(w) < 0.4) make(up(slot));
   if (baseOf(s.eq.bag) === 'bag' && close('pack')) make('pack');
   if (rand(w) < (M.builder ? 0.35 : s.coins > 3000 ? 0.12 : 0)) { const road = planRoad(w, s, m); if (road) return road; }
-  if (!s.eq.vanity && s.coins > 900 && rand(w) < 0.3) return { k: 'item', id: VANITY[s.id % VANITY.length] };
+  if (!s.eq.vanity && s.coins > 900 && rand(w) < 0.3) { const fine = VANITY.filter(close); if (fine.length) return { k: 'item', id: fine[s.id % fine.length] }; }
+  if (s.coins > 1500 && up('ring') && close(up('ring')) && rand(w) < 0.15) return { k: 'item', id: up('ring') };
   if (!wants.length || rand(w) < 0.2) return { k: 'work' };
   return rand(w) < 0.75 ? wants[0] : pick(w, wants);
 }
@@ -336,7 +340,6 @@ function tradeSurplus(w, s, m, go, keep) {
     if (gift && !ITEMS[id].slot && !go('give', { id, n: gift })) n -= gift;
     if (n <= 0) continue;
     const mult = (M.price[id] ??= between(w, 1.3, 2.6)), rivals = w.listings.filter((l) => l.m === m.id && l.item === id).length;
-    if (mult < 1.12 && ITEMS[id].slot && !s.task && !go('recycle', { id, n })) { M.price[id] = 1.5; continue; }   // nobody wants it, but its parts are good
     if (mult < 1.12 || rivals > 2 || go('list', { id, n, price: Math.max(ITEMS[id].value, Math.round(ITEMS[id].value * mult * 10) / 10) })) go('sell', { id, n });
     if (mult < 1.12) M.price[id] = 1.5;
   }
@@ -394,7 +397,7 @@ function leave(w, s, m, go, needs) {
 
 const RICH = [0, [24, 1.2], [6, 1], [5, 0.9], [4, 0.6], [5, 0.4]];
 export function richness(w, x, y) {
-  const sum = Array(8).fill(0), R = 26;
+  const sum = Array(NODES.length).fill(0), R = 26;
   for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
     const tx = Math.floor(x) + dx, ty = Math.floor(y) + dy, d = Math.hypot(dx, dy);
     if (d < R && inside(tx, ty) && w.left[ty * SIZE + tx]) sum[w.kind[ty * SIZE + tx]] += 1 - d / R;

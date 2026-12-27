@@ -38,7 +38,7 @@ export const CHESTS = [
   { name: 'Iron coffer', room: 1200, coins: 6000, in: { plank: 50, block: 30, copper_ore: 30, iron_ore: 10, leather: 20, stew: 10, salve: 15 } },
   { name: 'Storeroom', room: 1800, coins: 15000, in: { plank: 80, block: 60, iron_ore: 30, leather: 30, bag: 3, stew: 20, salve: 25 } },
   { name: 'Vault', room: 2600, coins: 35000, in: { plank: 120, block: 100, iron_ore: 60, leather: 40, pack: 1, stew: 35, salve: 40 } },
-  { name: 'Treasury', room: 4000, coins: 80000, in: { plank: 180, block: 160, iron_ore: 120, leather: 60, pack: 2, mail_armor: 1, stew: 60, salve: 60 } },
+  { name: 'Treasury', room: 4000, coins: 80000, in: { plank: 180, block: 160, iron_ore: 120, leather: 60, pack: 2, iron_mail: 1, stew: 60, salve: 60 } },
 ];
 
 // What stands around the cross in every city, and where, from the cross. Each opens one
@@ -80,13 +80,9 @@ export const PROFESSIONS = {
   woodcutting: 'Woodcutting', mining: 'Mining', herbalism: 'Herbalism', skinning: 'Skinning', fishing: 'Fishing',
   carpentry: 'Carpentry', masonry: 'Masonry', smithing: 'Blacksmithing',
   leatherworking: 'Leatherworking', cooking: 'Cooking', alchemy: 'Alchemy',
-  recycling: 'Recycling', stealing: 'Stealing',
+  stealing: 'Stealing',
 };
 export const QUEUE = 12;   // how many different things a craft queue holds
-// Recycling takes apart anything that can be worn or wielded, in half the time it took to make.
-// Each part comes back with this chance, from no skill at all to Recycling 100. It must stay
-// well below 1, or making things and taking them apart again would be free training.
-export const SALVAGE = [0.3, 0.7];
 // Stealing. One go takes this long, and gets away with a handful worth so many coins: more with
 // skill. Whoever was just stolen from keeps their eyes open for a while.
 export const THEFT_TIME = 4;
@@ -99,7 +95,11 @@ export const RAW = {
   wood: { name: 'Wood', swing: 4, drop: 1, prof: 'woodcutting', req: 1, tool: 'axe', supply: 'timber' },
   stone: { name: 'Stone', swing: 5, drop: 1, prof: 'mining', req: 1, tool: 'pick', supply: 'stone' },
   copper_ore: { name: 'Copper ore', swing: 5, drop: 0.5, prof: 'mining', req: 1, tool: 'pick', supply: 'goods' },
+  tin_ore: { name: 'Tin ore', swing: 5, drop: 0.4, prof: 'mining', req: 15, tool: 'pick', supply: 'goods' },
   iron_ore: { name: 'Iron ore', swing: 6, drop: 0.3, prof: 'mining', req: 30, tool: 'pick', supply: 'goods' },
+  silver_ore: { name: 'Silver ore', swing: 6, drop: 0.2, prof: 'mining', req: 45, tool: 'pick', supply: 'goods' },
+  gold_ore: { name: 'Gold ore', swing: 6, drop: 0.12, prof: 'mining', req: 60, tool: 'pick', supply: 'goods' },
+  mithril_ore: { name: 'Mithril ore', swing: 8, drop: 0.08, prof: 'mining', req: 78, tool: 'pick', supply: 'goods' },
   herb: { name: 'Herbs', swing: 3, drop: 0.5, prof: 'herbalism', req: 1, tool: null, supply: 'food' },
   hide: { name: 'Hide', swing: 4, drop: 0.5, prof: 'skinning', req: 1, tool: 'knife', supply: 'goods' },
   meat: { name: 'Meat', swing: 4, drop: 0.5, prof: 'skinning', req: 1, tool: 'knife', supply: 'food' },
@@ -110,7 +110,7 @@ export const CAST = 3.4;           // tiles from where you stand to the fish
 
 // Crafted items. value = what goes in + the seconds it takes, shared out if it makes several.
 // What comes first in `in` is the thing itself one step earlier: every better version is made from the one
-// before it, with more added. For gear that may be the one you wear.
+// before it, with more added. For gear that may be the one you wear. Whatever is made of metal comes below.
 export const RECIPES = {
   plank: { name: 'Plank', prof: 'carpentry', req: 1, time: 2, in: { wood: 2 }, supply: 'timber' },
   block: { name: 'Stone block', prof: 'masonry', req: 1, time: 3, in: { stone: 2 }, supply: 'stone' },
@@ -125,30 +125,45 @@ export const RECIPES = {
   line: { name: 'Fishing line', prof: 'leatherworking', req: 1, time: 2, in: { hide: 1 }, supply: 'goods' },
   bait: { name: 'Bait', prof: 'cooking', req: 1, time: 2, in: { meat: 1 }, makes: 4, supply: 'food' },
   rod: { name: 'Fishing rod', prof: 'carpentry', req: 1, time: 6, in: { plank: 2, line: 1 }, supply: 'timber', slot: 'rod', power: 1 },
-  copper_rod: { name: 'Copper-ringed rod', prof: 'smithing', req: 10, time: 10, in: { rod: 1, copper_ore: 2, line: 1 }, supply: 'goods', slot: 'rod', power: 1.5 },
 
-  copper_axe: { name: 'Copper axe', prof: 'smithing', req: 3, time: 8, in: { copper_ore: 4, plank: 1 }, supply: 'goods', slot: 'axe', power: 1.5 },
-  copper_pick: { name: 'Copper pickaxe', prof: 'smithing', req: 5, time: 10, in: { copper_ore: 6, leather: 1 }, supply: 'goods', slot: 'pick', power: 1.5 },
-  copper_knife: { name: 'Copper knife', prof: 'smithing', req: 1, time: 6, in: { copper_ore: 2, leather: 1 }, supply: 'goods', slot: 'knife', power: 1.5 },
-  copper_sword: { name: 'Copper sword', prof: 'smithing', req: 12, time: 12, in: { copper_ore: 6, leather: 1 }, supply: 'goods', slot: 'weapon', power: 10 },
   bag: { name: 'Leather bag', prof: 'leatherworking', req: 8, time: 8, in: { leather: 3 }, supply: 'goods', slot: 'bag', power: 20 },
   leather_armor: { name: 'Leather armour', prof: 'leatherworking', req: 15, time: 15, in: { leather: 5 }, supply: 'goods', slot: 'armor', power: 0.2 },
 
-  iron_axe: { name: 'Iron axe', prof: 'smithing', req: 35, time: 12, in: { copper_axe: 1, iron_ore: 4 }, supply: 'goods', slot: 'axe', power: 2.2 },
-  iron_pick: { name: 'Iron pickaxe', prof: 'smithing', req: 38, time: 14, in: { copper_pick: 1, iron_ore: 6 }, supply: 'goods', slot: 'pick', power: 2.2 },
-  iron_knife: { name: 'Iron knife', prof: 'smithing', req: 30, time: 10, in: { copper_knife: 1, iron_ore: 2 }, supply: 'goods', slot: 'knife', power: 2.2 },
-  iron_sword: { name: 'Iron sword', prof: 'smithing', req: 45, time: 16, in: { copper_sword: 1, iron_ore: 6 }, supply: 'goods', slot: 'weapon', power: 16 },
-  mail_armor: { name: 'Mail armour', prof: 'smithing', req: 55, time: 22, in: { leather_armor: 1, iron_ore: 8 }, supply: 'goods', slot: 'armor', power: 0.38 },
-  iron_rod: { name: 'Iron-reeled rod', prof: 'smithing', req: 40, time: 14, in: { copper_rod: 1, iron_ore: 4 }, supply: 'goods', slot: 'rod', power: 2.2 },
   pack: { name: 'Hauler’s pack', prof: 'leatherworking', req: 35, time: 14, in: { bag: 1, leather: 3, copper_ore: 2 }, supply: 'goods', slot: 'bag', power: 50 },
 
   // Vanity: worth a good deal, good for nothing. It shows, to settlers and goblins alike.
   flower_crown: { name: 'Flower crown', prof: 'alchemy', req: 5, time: 12, in: { herb: 10 }, supply: 'food', slot: 'vanity', power: 0 },
   feathered_cap: { name: 'Feathered cap', prof: 'leatherworking', req: 12, time: 15, in: { leather: 4, herb: 2 }, supply: 'goods', slot: 'vanity', power: 0 },
   carved_mask: { name: 'Carved mask', prof: 'carpentry', req: 20, time: 25, in: { plank: 12 }, supply: 'timber', slot: 'vanity', power: 0 },
-  copper_crown: { name: 'Copper crown', prof: 'smithing', req: 25, time: 30, in: { flower_crown: 1, copper_ore: 20 }, supply: 'goods', slot: 'vanity', power: 0 },
   antlered_hood: { name: 'Antlered hood', prof: 'leatherworking', req: 40, time: 40, in: { feathered_cap: 1, leather: 8, hide: 4 }, supply: 'goods', slot: 'vanity', power: 0 },
 };
+
+// The metals, each better than the one before. `req` is the skill its simplest things take, `tool` how fast its tools
+// work, `blow` how hard its swords hit and `mail` what its mail takes off every blow.
+export const METALS = {
+  copper: { name: 'Copper', req: 1, tool: 1.5, blow: 10, mail: 0.26 },
+  tin: { name: 'Bronze', req: 15, tool: 1.8, blow: 13, mail: 0.32 },   // tin on copper
+  iron: { name: 'Iron', req: 30, tool: 2.2, blow: 16, mail: 0.38 },
+  silver: { name: 'Silver', req: 45, tool: 2.6, blow: 19, mail: 0.43 },
+  gold: { name: 'Gold', req: 60, tool: 3, blow: 22, mail: 0.48 },
+  mithril: { name: 'Mithril', req: 78, tool: 3.6, blow: 27, mail: 0.55 },
+};
+// What is made of each: how much ore, how much more skill, how long in copper, and what the copper one is made from besides.
+// The next metal takes the same amount of its own ore on top of the thing itself, and 2 seconds more.
+const FORGED = {
+  axe: { name: 'axe', slot: 'axe', ore: 4, req: 3, time: 8, from: {}, and: { plank: 1 } },
+  pick: { name: 'pickaxe', slot: 'pick', ore: 6, req: 5, time: 10, from: {}, and: { plank: 1 } },
+  knife: { name: 'knife', slot: 'knife', ore: 2, req: 0, time: 6, from: {}, and: { plank: 1 } },
+  sword: { name: 'sword', slot: 'weapon', ore: 6, req: 10, time: 12, from: {}, and: { plank: 1 } },
+  mail: { name: 'mail', slot: 'armor', ore: 8, req: 14, time: 18, from: { leather_armor: 1 }, and: {} },
+  rod: { name: 'rod', slot: 'rod', ore: 3, req: 8, time: 10, from: { rod: 1 }, and: { line: 1 } },
+  ring: { name: 'ring', slot: 'ring', ore: 3, req: 6, time: 8, from: {}, and: {} },
+  crown: { name: 'crown', slot: 'vanity', ore: 12, req: 12, time: 24, from: { flower_crown: 1 }, and: {} },
+};
+for (const [k, f] of Object.entries(FORGED)) Object.entries(METALS).forEach(([metal, m], n, all) => {
+  const last = n && all[n - 1][0], power = f.slot === 'weapon' ? m.blow : f.slot === 'armor' ? m.mail : k === 'ring' || k === 'crown' ? 0 : m.tool;
+  RECIPES[`${metal}_${k}`] = { name: `${m.name} ${f.name}`, prof: 'smithing', req: m.req + f.req, time: f.time + 2 * n, in: { ...(last ? { [`${last}_${k}`]: 1 } : f.from), [`${metal}_ore`]: f.ore, ...(last ? {} : f.and) }, supply: 'goods', slot: f.slot, power };
+});
 export const VANITY = Object.keys(RECIPES).filter((id) => RECIPES[id].slot === 'vanity');
 
 export const ITEMS = {};
@@ -166,7 +181,7 @@ for (const [id, s] of Object.entries(SUPPLIES)) s.id = id;
 
 export const SLOTS = {
   axe: { name: 'Axe', crude: 1 }, pick: { name: 'Pickaxe', crude: 1 }, knife: { name: 'Knife', crude: 1 }, rod: { name: 'Rod', crude: 0 },
-  weapon: { name: 'Weapon', crude: 6 }, armor: { name: 'Armour', crude: 0 }, bag: { name: 'Bag', crude: 0 }, vanity: { name: 'Vanity', crude: 0 },
+  weapon: { name: 'Weapon', crude: 6 }, armor: { name: 'Armour', crude: 0 }, bag: { name: 'Bag', crude: 0 }, vanity: { name: 'Vanity', crude: 0 }, ring: { name: 'Ring', crude: 0 },
 };
 
 export const BUILDINGS = {
@@ -184,7 +199,16 @@ export const NODES = [
   { id: 'herbs', name: 'Herb patch', gives: 'herb', amount: 4 },
   { id: 'trout', name: 'Shoal of trout', gives: 'trout', amount: 8, water: true },
   { id: 'pike', name: 'Shoal of pike', gives: 'pike', amount: 5, water: true },
+  { id: 'tin', name: 'Tin vein', gives: 'tin_ore', amount: 8 },
+  { id: 'silver', name: 'Silver vein', gives: 'silver_ore', amount: 7 },
+  { id: 'gold', name: 'Gold vein', gives: 'gold_ore', amount: 6 },
+  { id: 'mithril', name: 'Mithril vein', gives: 'mithril_ore', amount: 5 },
 ];
+
+// The rarer ores: how many veins there are of each, and how much they keep away from where everyone starts.
+// Tin is needed for everything that comes after copper, so it lies close by. Every land has at least LEAST_IRON veins of iron.
+export const LEAST_IRON = 24;
+export const VEINS = { 8: { count: 70, far: -0.45 }, 9: { count: 45, far: 0.3 }, 10: { count: 32, far: 0.6 }, 11: { count: 20, far: 1 } };
 
 export const ANIMALS = {
   deer: { name: 'Deer', hp: 18, speed: 3.5, dmg: 0, sight: 4.5, temper: 'flees', swings: 5 },

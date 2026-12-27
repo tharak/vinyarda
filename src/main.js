@@ -1,7 +1,7 @@
 // Ties the world to the page: the clock, the controls, the panel and the save.
 import { SIZE, NODES, ITEMS, RECIPES, ANIMALS, BUILDINGS, SQUARE, HP, DAY } from './sim/data.js';
 import { at, inside, dist, marketOf, ruined } from './sim/world.js';
-import { createWorld, step, act, saveWorld, loadWorld, settler, market, pileSpot, load, room, stock, safe, day, level, marketNear, cannotCraft, canQueue, priceFor, swingTime, craftTime, recycleTime } from './sim/sim.js';
+import { createWorld, step, act, saveWorld, loadWorld, settler, market, pileSpot, load, room, stock, safe, day, level, marketNear, cannotCraft, canQueue, priceFor, swingTime, craftTime } from './sim/sim.js';
 import { makeView, fit, drawFrame, drawMap } from './ui/draw.js';
 import { skin } from './ui/skin.js';
 import { title, page, tabsOf, subOf, describe, placing, firstSpot, nextStep, num } from './ui/panels.js';
@@ -93,7 +93,7 @@ document.addEventListener('click', (e) => {
   else if (b.id === 'act') action();
   else if (d.quick) help(+d.quick);
   else if (d.slot) { ui.slot = ui.slot === d.slot ? null : d.slot; refresh(true); $('fits')?.scrollIntoView({ block: 'nearest' }); }
-  else if (d.make) { ui.item = d.make; open('craft'); ui.item = d.make; refresh(true); $(`n-${d.make}`)?.scrollIntoView({ block: 'center', inline: 'center' }); }
+  else if (d.make) { ui.item = d.make; open('craft'); ui.item = d.make; refresh(true); ($(`n-${d.make}`) ?? document.querySelector('.adds .hit'))?.scrollIntoView({ block: 'center', inline: 'center' }); }
   else if (b.id === 'shut') close();
   else if (d.sel) { ui.sel = ui.sel === d.sel ? null : d.sel; ui.qty = ui.price = null; refresh(true); }
   else if (d.place) {
@@ -104,7 +104,7 @@ document.addEventListener('click', (e) => {
     refresh(true);
   } else if (d.craft) {   // a tap on the tree makes it, and the parts it needs
     ui.item = d.craft;
-    if (RECIPES[d.craft]) send('queue', { id: d.craft, n: 1 }); else refresh(true);
+    send('queue', { id: d.craft, n: 1 });
   }
   else if (d.step) { const e = $(d.for); e.value = Math.max(+e.min, Math.min(+e.max, Math.round((+e.value + +d.step) * 10) / 10)); e.dispatchEvent(new Event('input', { bubbles: true })); refresh(true); }
   else if ('choose' in d) { ui.choosing = !ui.choosing; refresh(true); }
@@ -259,7 +259,6 @@ const DOING = {
   gather(T) { const n = NODES[w.kind[T.i]]; if (!n) return null; const id = n.gives; return { say: `${n.water ? 'Fishing for' : 'Gathering'} ${low(id)}`, text: `${n.water ? 'Fishing for' : 'Gathering'} ${low(id)}, ${w.left[T.i]} left here`, icon: id, pics: id === 'pike' ? `bait:${stock(me, null, 'bait')}` : '', f: me.moving ? 0 : T.t / swingTime(me, id), fast: true }; },
   skin: (T) => ({ say: 'Skinning', text: 'Skinning', icon: 'hide', f: T.t / swingTime(me, 'hide'), fast: true }),
   craft(T) { const rest = me.queue.filter((q) => q.id !== T.id).slice(0, 4); return { say: `Making ${low(T.id)}`, text: `Making ${low(T.id)}${more(T.n)}`, icon: T.id, n: T.n, pics: rest.map((q) => q.id).join(' '), f: T.t / craftTime(me, T.id), fast: true, queue: true }; },
-  recycle: (T) => ({ say: 'Taking apart', text: `Taking apart ${low(T.id)}${more(T.n)}`, icon: T.id, n: T.n, f: T.t / recycleTime(me, T.id), fast: true }),
   haul: (T) => homewards(T, market(w, T.m)?.name),
   // Any other walk into a city with a full bag is a way home too.
   go: (T) => (load(me) >= room(me) && marketOf(w, T.x, T.y) ? homewards(T, marketOf(w, T.x, T.y).name) : null),
@@ -267,7 +266,7 @@ const DOING = {
   build: (T) => ({ say: 'Building', text: `Building a ${BUILDINGS[T.b].name.toLowerCase()}`, icon: T.b === 'house' ? 'house' : 'castle', f: me.moving ? 0 : T.t / BUILDINGS[T.b].time }),
   open: () => ({ say: 'Opening the chest', text: 'Opening the chest', icon: 'chest' }), loot: () => ({ say: 'Fetching a bag', text: 'Fetching a dropped bag', icon: 'sack' }), steal: (T) => ({ say: 'Stealing', text: T.m ? 'Reaching into a treasure' : 'Reaching into a bag', icon: 'hand' }),
 };
-const homewards = (T, name) => ({ say: 'Taking it home', text: `Your bag is full. Taking it to ${name}`, icon: 'sack', pics: `arrow chest boot:${Math.round(dist(me, T))}`, fast: true });
+const homewards = (T, name) => ({ say: 'Taking it home', text: `Your bag is full. Taking it to ${name}`, icon: 'satchel', pics: `arrow chest boot:${Math.round(dist(me, T))}`, fast: true });
 function doing() {
   const now = DOING[me.task?.k]?.(me.task);
   if (now) return now;
@@ -339,7 +338,7 @@ function refresh(now = false) {
   const h = title(w, me, ui), tall = tabsOf(me, ui); set('title', h.text); $('title').classList.toggle('sr', !h.named || !!tall); show('about', h.about ?? '', () => h.about ?? ''); show('mark', h.sign ?? '', () => (h.sign ? sign(h.sign, 30) : '')).hidden = !!tall || !h.sign;
   const tabs = tabsOf(me, ui), sub = subOf(me, ui), buttons = tabs ? Object.entries(tabs).map(([k, [n, s]]) => `<button data-tab="${k}" aria-pressed="${k === sub}" aria-label="${n}">${sign(s, 21)}<span>${n}</span></button>`).join('') : '';
   show('tabs', buttons, () => buttons);
-  if (ui.tab === 'craft') ui.wide = $('page').clientWidth - 20;   // the room the tree has
+  if (ui.tab === 'craft') ui.wide = $('page').clientWidth - (innerWidth < 760 ? 14 : 22);   // the room the tree has
   const body = page(w, me, ui);
   if (body !== last) {
     const f = $('page').contains(document.activeElement) ? document.activeElement.id : null, top = $('page').scrollTop, inner = $('page').querySelector('.tree')?.scrollTop;
@@ -389,7 +388,7 @@ function frame(now) {
 }
 addEventListener('pagehide', write);
 document.addEventListener('visibilitychange', () => { if (document.hidden) write(); });
-$('craft-icon').innerHTML = sign('anvil', 34); $('bag-icon').innerHTML = sign('pack', 34); $('faster').insertAdjacentHTML('afterbegin', sign('fast', 20));
+$('craft-icon').innerHTML = sign('anvil', 34); $('bag-icon').innerHTML = sign('satchel', 34); $('faster').insertAdjacentHTML('afterbegin', sign('fast', 20));
 
 // ---------------------------------------------------------------- what a picture means
 // The mouse resting on one, or a finger held on it, brings up its words. Such a press does nothing else.

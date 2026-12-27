@@ -60,7 +60,7 @@ export function warm(c, s, by) { c.bond[s.id] = Math.max(-1, Math.min(1, bond(c,
 export const might = (s) => (S.power(s, 'weapon') / 6) * (s.hp / D.HP) / (1 - S.power(s, 'armor'));
 // What is in the bag tempts them, and finery that is worn. Arms and armour do the opposite.
 const finery = (bag) => Object.keys(bag ?? {}).find((id) => ITEMS[id].slot === 'vanity');
-export const greedOf = (c, s) => D.GREED + (worth(s.inv) + (s.eq.vanity ? ITEMS[s.eq.vanity].value : 0)) / D.GREED_PER + 2 * s.shadow + Math.max(0, -bond(c, s));
+export const greedOf = (c, s) => D.GREED + (worth(s.inv) + ['vanity', 'ring'].reduce((a, k) => a + (s.eq[k] ? ITEMS[s.eq[k]].value : 0), 0)) / D.GREED_PER + 2 * s.shadow + Math.max(0, -bond(c, s));
 // All settlers who are close count, unless they mind their own business inside a city.
 export function fearOf(w, a, s) {
   let fear = 0, mates = 0;
