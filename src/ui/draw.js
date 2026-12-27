@@ -1,6 +1,6 @@
 // Puts a frame together: ground, roads, shade, then everything that stands on the land from the
 // back to the front, then mist, sunbeams and the light of the hour, and last the words.
-import { SIZE, NODES, BUILDINGS, ANIMALS, SQUARE, HP, DAY, THEFT_TIME, baseOf } from '../sim/data.js';
+import { SIZE, NODES, BUILDINGS, ANIMALS, SQUARE, hideOf, HP, DAY, THEFT_TIME, baseOf } from '../sim/data.js';
 import { FOREST, HILL, SAND, WATER } from '../sim/world.js';
 import { riding, treasure, level, market, cannotBuild, cannotPile, swingTime, craftTime } from '../sim/sim.js';
 import { CALM, clamp, dice, ease, ell, hash, INK, lay, line, poly, shadeOf, sharp, sheet } from './paint.js';
@@ -9,6 +9,7 @@ import { drawShoal, glint, nodeOf } from './nature.js';
 import { chimneyOf, fire, flag, hallOf, houseOf, lairOf, LOW, marketOf, paving, pileOf, relicOf, rune, runeAt, sackOf, smoke, WARD, wardOf } from './town.js';
 import { advance, begin, blaze, gauges, gaze, paintTint, ping, ripple } from './wave.js';
 import { stamp } from './icons.js';
+import { denOf, GLOW as LIT, TALL } from './foes.js';
 import { blow, beastOf, chips, drawBench, drawCast, drawHat, fishing, personOf, tunicOf, working } from './folk.js';
 
 export function makeView(canvas) {
@@ -77,8 +78,8 @@ function sky(w) {
   const to = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
   return { night, lean: night > 0.5 ? 0.5 : -0.85 + 1.85 * clamp((f + 0.04) / 0.72), gold, depth: 0.42 - 0.2 * night, tone: to(to([255, 255, 255], [255, 196, 140], gold * 0.72), [76, 86, 142], night * 0.95) };
 }
-// Light comes in three kinds: of fire, of the wards, and of the goblins.
-const GLOW = { gold: ['255,206,132', '255,176,96', '255,140,60'], ward: ['190,255,240', '110,240,215', '50,190,190'], fell: ['216,255,150', '140,230,90', '70,170,60'] }, glows = {};
+// Light comes in four kinds: of fire, of the wards, and of those who live in lairs, the last cold as the dead.
+const GLOW = { gold: ['255,206,132', '255,176,96', '255,140,60'], ward: ['190,255,240', '110,240,215', '50,190,190'], fell: ['216,255,150', '140,230,90', '70,170,60'], cold: ['210,255,248', '110,210,220', '50,120,170'] }, glows = {};
 let haze = null, fog = null, beam = null;
 function glowOf(kind = 'gold') { if (!glows[kind]) { const c = glows[kind] = sheet(64, 64), g = c.getContext('2d'), f = g.createRadialGradient(32, 32, 0, 32, 32, 32), [a, b, d] = GLOW[kind]; f.addColorStop(0, `rgba(${a},1)`); f.addColorStop(0.35, `rgba(${b},.55)`); f.addColorStop(1, `rgba(${d},0)`); g.fillStyle = f; g.fillRect(0, 0, 64, 64); } return glows[kind]; }
 function fogOf() { if (!fog) { fog = sheet(160, 64); const g = fog.getContext('2d'), r = dice(12); for (let n = 0; n < 34; n++) { const x = 80 + r(56, -56), y = 32 + r(10, -10), a = r(26, 12); g.save(); g.translate(x, y); g.scale(1, 0.5); const f = g.createRadialGradient(0, 0, 0, 0, 0, a); f.addColorStop(0, 'rgba(214,224,232,.16)'); f.addColorStop(1, 'rgba(214,224,232,0)'); g.fillStyle = f; g.fillRect(-a, -a, 2 * a, 2 * a); g.restore(); } } return fog; }
@@ -157,7 +158,7 @@ export function drawFrame(V, w, me, ui, t, dt) {
   for (const o of piles) add({ x: o.p.x, y: o.p.y, p: heap(o.value, o.s), f: o.value > 40 ? () => glint(g, o.s.id * 31 + o.m.id, t * 1.6) : null });
   for (const b of w.buildings) if (seen(b)) { add({ x: b.x, y: b.y + 0.3, p: houseOf(b, px), mine: true, tall: 2.4, wide: 1, f: b.look > 0.6 ? () => smoke(g, ...chimneyOf(b), t, b.id) : null }); if (b.look > 0.45) lamps.push([b.x, b.y - 0.6, 2.7, 0.85]); }
   for (const d of w.drops) if (seen(d)) add({ x: d.x, y: d.y, p: sackOf(px), f: () => glint(g, Math.round(d.x * 9), t * 2) });
-  for (const c of w.camps) if (seen(c, 4)) { const p = lairOf(Object.keys(c.hoard).length > 0 || c.coins > 0, px); add({ x: c.x, y: c.y, p, flat: true, f: () => { fire(g, 0.95, 0.48, t, 1.15, c.id, 'fell'); smoke(g, 0.95, -0.3, t, c.id, 0.7); } }); lamps.push([c.x + 0.95, c.y + 0.1, 3.8 + (CALM ? 0 : Math.sin(t * 9) * 0.15), 1, 'fell'], [c.x, c.y - 1.2, 1.9, 0.7]); }
+  for (const c of w.camps) if (seen(c, 4)) { const full = Object.keys(c.hoard).length > 0 || c.coins > 0, lit = LIT[c.race], p = c.race === 'goblin' ? lairOf(full, px) : denOf(c.race, full, px); add({ x: c.x, y: c.y, p, flat: true, f: () => { fire(g, 0.95, 0.48, t, 1.15, c.id, lit); smoke(g, 0.95, -0.3, t, c.id, 0.7); } }); lamps.push([c.x + 0.95, c.y + 0.1, 3.8 + (CALM ? 0 : Math.sin(t * 9) * 0.15), 1, lit], [c.x, c.y - (c.race === 'dragon' ? 0.4 : 1.2), c.race === 'dragon' ? 3.4 : 1.9, 0.7]); }
   for (const o of V.relics) if (seen(o, 3) && !o.round.some((i) => w.zone[i] || w.road[i])) { add({ x: o.x, y: o.y, p: relicOf(o.k, px), tall: LOW.has(o.k) ? 0 : o.k === 'shrooms' ? 0.9 : 2, wide: 1.2 }); if (o.k === 'shrooms') lamps.push([o.x, o.y - 0.5, 2.2, 0.8, 'ward']); }
   for (const e of V.edges) for (let n = 0; n < e.posts.length; n++) { const a = e.posts[n], [u, z, q] = runeAt(n); if (seen(a, 2) && (n || e.posts.length < 2 || Math.hypot(a.x - e.posts.at(-1).x, a.y - e.posts.at(-1).y) > 1)) { add({ x: a.x, y: a.y, p: wardOf(n, px), f: () => { g.globalAlpha = CALM ? 0.4 : 0.3 + Math.sin(t * 1.3 + n) * 0.3; rune(g, 0, u, z, q, '#e4fff8', 0.04); } }); lamps.push([a.x, a.y - 0.4, 1.7, 0.8, 'ward']); } }
   for (const a of w.animals) if (seen(a)) { const p = smoothed(V, a, dt), o = { x: p.x, y: p.y, dir: a.dir, live: true, p: beastOf(a, t, px) }; folk.push(o); add(o); }
@@ -283,19 +284,19 @@ function drawLabels(V, w, me, ui, t, seen, piles, dt) {
     if (s.hp < HP - 1) bar(x, y - (s === me ? 24 : 18), s.hp / HP, '#d6402f');
     if (s.got && w.t - s.got.t < 0.9 && s === me) { const up = y - 26 - (w.t - s.got.t) * 26; word('+1', x - 13, up + 5, 15, '#ffd97a'); sign(baseOf(s.got.id), x + 11, up, 26); }
   }
-  for (const a of w.animals) if (!a.dead && a.hp < ANIMALS[a.k].hp && seen(a)) { const [x, y] = at(a.x, a.y - (a.k === 'deer' ? 1.95 : a.camp ? 1.35 : 1.25)); bar(x, y, a.hp / ANIMALS[a.k].hp, '#d6402f'); }
+  for (const a of w.animals) if (!a.dead && a.hp < ANIMALS[a.k].hp && seen(a)) { const [x, y] = at(a.x, a.y - (TALL[a.k] ?? 1.25)); bar(x, y, a.hp / ANIMALS[a.k].hp, '#d6402f'); }
   for (const m of w.markets) if (seen(m, 4)) gauges(g, V, m, ...at(m.x, m.y - 2.95), 13, t, dt);
   const T = me.task;
   if (T && T.t > 0 && !me.moving) {
-    const full = T.k === 'gather' ? swingTime(me, NODES[w.kind[T.i]]?.gives ?? 'wood') : T.k === 'skin' ? swingTime(me, 'hide') : T.k === 'craft' ? craftTime(me, T.id) : T.k === 'build' ? BUILDINGS[T.b].time : T.k === 'open' ? 3 : T.k === 'steal' ? THEFT_TIME : 1;
+    const full = T.k === 'gather' ? swingTime(me, NODES[w.kind[T.i]]?.gives ?? 'wood') : T.k === 'skin' ? swingTime(me, hideOf(w.animals.find((a) => a.id === T.id))) : T.k === 'craft' ? craftTime(me, T.id) : T.k === 'build' ? BUILDINGS[T.b].time : T.k === 'open' ? 3 : T.k === 'steal' ? THEFT_TIME : 1;
     const [x, y] = at(me.x, me.y + 0.42); bar(x, y, T.t / full, '#ffd97a');
   }
 }
 
 // The world on vellum: the land in faded ink, woods and hills as signs, and a castle for each city.
 const charts = new WeakMap();
-function chart(canvas, V, w) {
-  const n = canvas.width, k = n / SIZE; let c = charts.get(canvas);
+function chart(canvas, V, w, n, big) {
+  const k = n / SIZE; let c = charts.get(canvas);
   if (c?.w === w && c.c.width === n) return c.c;
   c = { w, c: sheet(n, n) }; charts.set(canvas, c);
   const g = c.c.getContext('2d'), { map, pad } = V.land, wash = (mode, tone, a = 1) => { g.globalCompositeOperation = mode; g.globalAlpha = a; g.fillStyle = tone; g.fillRect(0, 0, n, n); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; };
@@ -305,7 +306,7 @@ function chart(canvas, V, w) {
   {   // a wash of blue-green for the sea
     const m = sheet(SIZE, SIZE), q = m.getContext('2d'), img = q.createImageData(SIZE, SIZE); w.ground.forEach((on, i) => { if (on === WATER) img.data.set([74, 112, 110, 150], i * 4); }); q.putImageData(img, 0, 0); g.drawImage(m, 0, 0, n, n);
   }
-  if (n > 300) for (let y = 1; y < SIZE; y += 3) for (let x = 1 + (y % 2); x < SIZE; x += 3) {
+  if (big) for (let y = 1; y < SIZE; y += 3) for (let x = 1 + (y % 2); x < SIZE; x += 3) {
     const on = w.ground[y * SIZE + x], h = hash(y * 311 + x), u = (x + (h % 10) / 10) * k, v = (y + (h >> 5 & 7) / 8) * k, z = k * 1.35;
     if (on === FOREST) { line(g, '#3f2a1a', z * 0.12, u, v, u, v - z * 0.5); poly(g, '#3d5a35', u - z * 0.42, v - z * 0.35, u, v - z * 1.35, u + z * 0.42, v - z * 0.35); poly(g, '#6d8a4a', u - z * 0.42, v - z * 0.35, u, v - z * 1.35, u - z * 0.02, v - z * 0.35); }
     else if (on === HILL && h % 3) { poly(g, '#5c4a3a', u - z * 0.8, v, u - z * 0.1, v - z * 1.2, u + z * 0.75, v); poly(g, '#c9b283', u - z * 0.62, v - z * 0.06, u - z * 0.1, v - z, u + z * 0.04, v - z * 0.06); }
@@ -314,21 +315,24 @@ function chart(canvas, V, w) {
   const f = g.createRadialGradient(n / 2, n / 2, n * 0.35, n / 2, n / 2, n * 0.74); f.addColorStop(0, 'rgba(74,40,14,0)'); f.addColorStop(1, 'rgba(74,40,14,.55)'); g.fillStyle = f; g.fillRect(0, 0, n, n);
   return c.c;
 }
+// The large one shows all of it. The small one in the corner goes along with you and shows NEAR tiles across.
+const NEAR = 120;
 export function drawMap(canvas, V, w, me, t = 0) {
-  const g = canvas.getContext('2d'), n = canvas.width, k = n / SIZE, big = n > 300;
   if (!V.land) return;
-  g.imageSmoothingEnabled = true; g.drawImage(chart(canvas, V, w), 0, 0);
+  const g = canvas.getContext('2d'), wide = canvas.width, big = wide > 300, n = big ? wide : Math.round((wide * SIZE) / NEAR), k = n / SIZE, off = (v) => -Math.round(Math.max(0, Math.min(n - wide, v * k - wide / 2)));
+  g.setTransform(1, 0, 0, 1, off(me.x), off(me.y));
+  g.imageSmoothingEnabled = true; g.drawImage(chart(canvas, V, w, n, big), 0, 0);
   g.globalAlpha = 0.9; g.drawImage(V.tint, 0, 0, n, n); g.globalAlpha = 1;
   if (!big) { g.fillStyle = '#3d5a35'; w.kind.forEach((q, i) => { if (q === 1 && w.left[i]) g.fillRect((i % SIZE) * k, Math.floor(i / SIZE) * k, k * 0.8, k * 0.8); }); }
   g.fillStyle = '#e8f4ea'; w.kind.forEach((q, i) => { if (NODES[q]?.water && w.left[i]) g.fillRect((i % SIZE) * k, Math.floor(i / SIZE) * k, k * 0.7, k * 0.7); });
   g.fillStyle = '#5d1510'; for (const i of w.roads) if (!big || i % 2) g.fillRect((i % SIZE) * k, Math.floor(i / SIZE) * k, Math.max(1.6, k * 0.8), Math.max(1.6, k * 0.8));
-  for (const s of w.settlers) if (s !== me) { ell(g, s.x * k, s.y * k, Math.max(1.6, n / 210), Math.max(1.6, n / 210), INK); }
-  const sign = (x, y, z, c, ...shapes) => { for (const [tone, wide] of [[INK, z * 0.36], [c, 0]]) for (const p of shapes) { const q = p.map((v, i) => (i % 2 ? y : x) + v * z); g.beginPath(); for (let i = 0; i < q.length; i += 2) g.lineTo(q[i], q[i + 1]); g.closePath(); if (wide) { g.strokeStyle = tone; g.lineWidth = wide; g.lineJoin = 'round'; g.stroke(); } g.fillStyle = tone; g.fill(); } }, z = big ? n / 38 : n / 26;
+  for (const s of w.settlers) if (s !== me) { ell(g, s.x * k, s.y * k, Math.max(1.6, wide / 210), Math.max(1.6, wide / 210), INK); }
+  const sign = (x, y, z, c, ...shapes) => { for (const [tone, wide] of [[INK, z * 0.36], [c, 0]]) for (const p of shapes) { const q = p.map((v, i) => (i % 2 ? y : x) + v * z); g.beginPath(); for (let i = 0; i < q.length; i += 2) g.lineTo(q[i], q[i + 1]); g.closePath(); if (wide) { g.strokeStyle = tone; g.lineWidth = wide; g.lineJoin = 'round'; g.stroke(); } g.fillStyle = tone; g.fill(); } }, z = big ? wide / 38 : wide / 26;
   for (const c of w.camps) if (c.seen[me.id]) { const x = c.x * k, y = c.y * k; sign(x, y, z * 0.8, '#efe0b6', [-0.7, -0.4, 0, -0.8, 0.7, -0.4, 0.6, 0.3, 0.32, 0.4, 0.3, 0.75, -0.3, 0.75, -0.32, 0.4, -0.6, 0.3], [-0.62, -0.5, -1.15, -1.1, -0.95, -0.3], [0.62, -0.5, 1.15, -1.1, 0.95, -0.3]); for (const q of [-1, 1]) ell(g, x + q * z * 0.24, y - z * 0.05, z * 0.15, z * 0.17, INK); }   // a horned skull
   for (const m of w.markets) sign(m.x * k, m.y * k, z, m.reach === 0 ? '#8a8078' : '#a3231b', [-0.9, 0.7, -0.9, -0.7, -0.55, -0.7, -0.55, -0.4, -0.2, -0.4, -0.2, -1.0, 0.2, -1.0, 0.2, -0.4, 0.55, -0.4, 0.55, -0.7, 0.9, -0.7, 0.9, 0.7, 0.22, 0.7, 0.22, 0.2, 0, 0, -0.22, 0.2, -0.22, 0.7]);
   ping(g, V, k, t);
-  for (const [c, l] of [[INK, 5], ['#ffdf8f', 2.4]]) { g.strokeStyle = c; g.lineWidth = l * (big ? 1.3 : 1); g.beginPath(); g.arc(me.x * k, me.y * k, Math.max(6, n / 40), 0, 7); g.stroke(); }
-  if (me.fell && w.t - me.fell.t < 300) { g.strokeStyle = '#c3281b'; g.lineWidth = Math.max(2.5, n / 110); const x = me.fell.x * k, y = me.fell.y * k, r = Math.max(4, n / 50); g.beginPath(); g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); g.stroke(); }
+  for (const [c, l] of [[INK, 5], ['#ffdf8f', 2.4]]) { g.strokeStyle = c; g.lineWidth = l * (big ? 1.3 : 1); g.beginPath(); g.arc(me.x * k, me.y * k, Math.max(6, wide / 40), 0, 7); g.stroke(); }
+  if (me.fell && w.t - me.fell.t < 300) { g.strokeStyle = '#c3281b'; g.lineWidth = Math.max(2.5, wide / 110); const x = me.fell.x * k, y = me.fell.y * k, r = Math.max(4, wide / 50); g.beginPath(); g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); g.stroke(); }
   if (big) {   // a wind rose where the sea is
     const x = n * 0.9, y = n * 0.89, a = n * 0.065; ell(g, x, y, a * 0.82, a * 0.82, '#3f2a1a22'); for (let q = 0; q < 8; q++) { const t = q * 0.7854 - 1.5708, l = q % 2 ? a * 0.62 : a, at = (o, d) => [x + Math.cos(t + o) * d, y + Math.sin(t + o) * d]; poly(g, '#3f2a1a', x, y, ...at(-0.39, a * 0.26), ...at(0, l)); poly(g, '#d9a83c', x, y, ...at(0.39, a * 0.26), ...at(0, l)); }
     g.font = `700 ${Math.round(a * 0.62)}px 'Grenze Gotisch', Georgia, serif`; g.textAlign = 'center'; g.fillStyle = '#6b1711'; g.fillText('N', x, y - a * 1.1);

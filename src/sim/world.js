@@ -31,12 +31,14 @@ export const at = (x, y) => Math.floor(y) * SIZE + Math.floor(x);
 export const inside = (x, y) => x >= 0 && y >= 0 && x < SIZE && y < SIZE;
 export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-// Terrain and nodes depend on the seed alone. Returns the start too.
+// Terrain and nodes depend on the seed alone. Returns the start too. The world was once 120 tiles across. That land
+// is still there, SHIFT tiles in from every side, with more around it where the sea used to be.
+export const WAS = 120, SHIFT = (SIZE - WAS) / 2;
 export function makeLand(seed) {
   const ground = new Uint8Array(SIZE * SIZE), kind = new Uint8Array(SIZE * SIZE);
-  for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
-    const i = y * SIZE + x;
-    const edge = Math.max(0, Math.hypot(x / SIZE - 0.5, y / SIZE - 0.5) * 2 - 0.86) * 1.1;
+  for (let y = -SHIFT; y < SIZE - SHIFT; y++) for (let x = -SHIFT; x < SIZE - SHIFT; x++) {
+    const i = (y + SHIFT) * SIZE + x + SHIFT;
+    const edge = Math.max(0, (Math.hypot(x - WAS / 2, y - WAS / 2) / SIZE) * 2 - 0.86) * 1.1;
     const high = fbm(x / 21, y / 21, seed) - edge, wet = fbm(x / 17, y / 17, seed + 50);
     const g = high < 0.27 ? WATER : high < 0.3 ? SAND : high > 0.57 ? HILL : wet > 0.52 ? FOREST : GRASS;
     ground[i] = g;
@@ -48,7 +50,7 @@ export function makeLand(seed) {
   }
   // Fish keep to where someone on dry land can reach them, the big ones a little further out.
   for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (ground[y * SIZE + x] === WATER) {
-    const r = hash(x, y, seed + 11);
+    const r = hash(x - SHIFT, y - SHIFT, seed + 11);
     if (r > 0.16) continue;
     let shore = 9;
     for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (inside(x + dx, y + dy) && ground[(y + dy) * SIZE + x + dx] !== WATER) shore = Math.min(shore, Math.hypot(dx, dy));
@@ -56,22 +58,23 @@ export function makeLand(seed) {
   }
   const start = findStart(ground, kind);
   // The rarer ores lie together on bare hillside, the best of them far from where everyone starts.
-  const iron = kind.reduce((n, k) => n + (k === 4), 0);
-  for (const [k, { count, far }] of [['4', { count: Math.max(0, LEAST_IRON - iron), far: 0 }], ...Object.entries(VEINS)]) {
+  const iron = kind.reduce((n, k, i) => n + (k === 4 && Math.hypot((i % SIZE) - start.x, Math.floor(i / SIZE) - start.y) < 40), 0);
+  for (const [k, { count, far }] of [['4', { count: Math.max(0, LEAST_IRON - iron), far: -1.5 }], ...Object.entries(VEINS)]) {
     const spots = [];
     kind.forEach((n, i) => {
       const x = i % SIZE, y = Math.floor(i / SIZE);
-      if (ground[i] === HILL && !n && hash(x, y, seed + 200 + +k) < 0.25) spots.push([noise(x / 13, y / 13, seed + 300 + 40 * k) + far * Math.min(1, Math.hypot(x - start.x, y - start.y) / 60), i]);
+      if (ground[i] === HILL && !n && hash(x, y, seed + 200 + +k) < 0.25) spots.push([noise(x / 13, y / 13, seed + 300 + 40 * k) + far * Math.min(1, Math.hypot(x - start.x, y - start.y) / 85), i]);
     });
     for (const [, i] of spots.sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, count)) kind[i] = +k;
   }
   return { ground, kind, start };
 }
 
-// The first settlers land on open grass with timber, stone and copper in reach.
+// The first settlers land on open grass near the middle, with timber, stone and copper in reach.
 function findStart(ground, kind) {
   let best = null, top = -1;
-  for (let y = 16; y < SIZE - 16; y += 2) for (let x = 16; x < SIZE - 16; x += 2) {
+  const edge = SHIFT + 16;
+  for (let y = edge; y < SIZE - edge; y += 2) for (let x = edge; x < SIZE - edge; x += 2) {
     if (ground[y * SIZE + x] !== GRASS) continue;
     const n = Array(NODES.length).fill(0);
     let open = 0, wet = false;

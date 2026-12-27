@@ -48,7 +48,7 @@ export function layout(width) {
 }
 
 const low = (id) => ITEMS[id].name.toLowerCase();
-const source = (id) => { const n = NODES.find((n) => n?.gives === id)?.name.toLowerCase(); return n ? `gathered from ${/^[aeiou]/.test(n) ? 'an' : 'a'} ${n}` : 'taken from animals you hunt'; };
+const source = (id) => { const n = NODES.find((n) => n?.gives === id)?.name.toLowerCase(); return n ? `gathered from ${/^[aeiou]/.test(n) ? 'an' : 'a'} ${n}` : RAW[id].from ? `taken from a ${RAW[id].from}` : 'taken from animals you hunt'; };
 
 // ui.item is the item tapped last, ui.wide the room there is.
 export function craftPage(w, me, ui, { btn, esc, clock }) {

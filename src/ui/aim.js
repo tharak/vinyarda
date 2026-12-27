@@ -1,7 +1,7 @@
 // What the buttons by your thumb do: the closest thing, and whatever else makes sense where you stand.
-import { NODES, RAW, RECIPES, ITEMS, SQUARE, SLOTS, BUILDINGS, CHESTS, AT_PEACE, FRIENDS, GIFT_RANGE, HP, baseOf } from '../sim/data.js';
+import { NODES, RAW, RECIPES, ITEMS, SQUARE, SLOTS, BUILDINGS, CHESTS, RACES, AT_PEACE, FRIENDS, GIFT_RANGE, HP, baseOf } from '../sim/data.js';
 import { dist, findNode, goalOf } from '../sim/world.js';
-import { bond } from '../sim/goblins.js';
+import { bond } from '../sim/lairs.js';
 import { marketNear, cityAt, power, safe, settler, holding, isHot, load, room, chestLevel, chestLoad, chestRoom, cannotUpgrade, canQueue, gainChance } from '../sim/sim.js';
 
 const VERB = { wood: 'Chop', herb: 'Pick', trout: 'Fish', pike: 'Fish' };
@@ -68,8 +68,8 @@ export function handy(w, me, first, most = 3) {
     if (gift) { const n = Math.min(10, me.inv[gift], Math.ceil(lacks(ITEMS[gift].supply) / ITEMS[gift].value)); add('Give', gift, { send: ['give', { id: gift, n }] }, n); }
   }
   if (stow && !mine && load(me) * 2 > room(me)) add('Put in', 'satchel', stow, load(me));
-  // A lair that is close takes gifts. Finery pleases goblins, and nobody needs it.
-  const camp = w.camps.find((c) => dist(c, me) <= GIFT_RANGE || w.animals.some((a) => a.camp === c.id && !a.dead && dist(a, me) < 5));
+  // A lair that is close takes gifts. Finery pleases them, and nobody needs it. The dead want nothing.
+  const camp = w.camps.find((c) => RACES[c.race].cost && (dist(c, me) <= GIFT_RANGE || w.animals.some((a) => a.camp === c.id && !a.dead && dist(a, me) < 5)));
   const gift = camp && bond(camp, me) < FRIENDS && bag.sort((a, b) => (ITEMS[b].slot === 'vanity') - (ITEMS[a].slot === 'vanity') || me.inv[b] - me.inv[a])[0];
   if (gift) { const n = Math.min(5, me.inv[gift]); add('Offer', gift, { send: ['offer', { camp: camp.id, id: gift, n }] }, n); }
 

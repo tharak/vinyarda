@@ -1,5 +1,5 @@
 // Ties the world to the page: the clock, the controls, the panel and the save.
-import { SIZE, NODES, ITEMS, RECIPES, ANIMALS, BUILDINGS, SQUARE, HP, DAY } from './sim/data.js';
+import { SIZE, hideOf, NODES, ITEMS, RECIPES, ANIMALS, BUILDINGS, SQUARE, HP, DAY } from './sim/data.js';
 import { at, inside, dist, marketOf, ruined } from './sim/world.js';
 import { createWorld, step, act, saveWorld, loadWorld, settler, market, pileSpot, load, room, stock, safe, day, level, marketNear, cannotCraft, canQueue, priceFor, swingTime, craftTime } from './sim/sim.js';
 import { makeView, fit, drawFrame, drawMap } from './ui/draw.js';
@@ -145,8 +145,10 @@ function tap(px, py) {
   ui.pick = ui.visit = null;
   close();
   const near = (list, r, up = 0.4) => { let best = null, top = r; for (const o of list) { const d = Math.hypot(o.x - p.x, o.y - up - p.y); if (d < top) { top = d; best = o; } } return best; };
-  const other = near(w.settlers.filter((s) => s !== me), 0.6), drop = near(w.drops, 0.7, 0.1), beast = near(w.animals, 0.8, 0.2);
-  if (beast?.camp) { ui.pick = { k: 'goblin', id: beast.id }; return refresh(true); }
+  const other = near(w.settlers.filter((s) => s !== me), 0.6), drop = near(w.drops, 0.7, 0.1), bulk = { orc: 1.3, bear: 1.3, warg: 1.4, troll: 2, dragon: 3 };
+  let beast = null, close1 = 0.8;   // the larger they are, the easier to hit
+  for (const a of w.animals) { const z = bulk[a.k] ?? 1, d = Math.hypot(a.x - p.x, a.y - (a.dead ? 0.1 : 0.2 * z * z) - p.y) / z; if (d < close1) { close1 = d; beast = a; } }
+  if (beast?.camp && !beast.dead) { ui.pick = { k: 'folk', id: beast.id }; return refresh(true); }
   // On a square its buildings come before people, who crowd round them and cannot be fought there.
   for (const m of w.markets) for (const [k, o] of Object.entries(SQUARE).sort((a, b) => b[1].y - a[1].y)) {   // the ones in front first
     const dx = p.x - m.x - o.x, dy = p.y - m.y - o.y;
@@ -257,7 +259,7 @@ const low = (id) => ITEMS[id].name.toLowerCase(), more = (n) => (n > 1 ? `, ${n}
 // What you are at: a picture, what else to show, how far along it is, whether time may run faster for it, and the words.
 const DOING = {
   gather(T) { const n = NODES[w.kind[T.i]]; if (!n) return null; const id = n.gives; return { say: `${n.water ? 'Fishing for' : 'Gathering'} ${low(id)}`, text: `${n.water ? 'Fishing for' : 'Gathering'} ${low(id)}, ${w.left[T.i]} left here`, icon: id, pics: id === 'pike' ? `bait:${stock(me, null, 'bait')}` : '', f: me.moving ? 0 : T.t / swingTime(me, id), fast: true }; },
-  skin: (T) => ({ say: 'Skinning', text: 'Skinning', icon: 'hide', f: T.t / swingTime(me, 'hide'), fast: true }),
+  skin: (T) => ({ say: 'Skinning', text: 'Skinning', icon: hideOf(w.animals.find((a) => a.id === T.id)), f: T.t / swingTime(me, hideOf(w.animals.find((a) => a.id === T.id))), fast: true }),
   craft(T) { const rest = me.queue.filter((q) => q.id !== T.id).slice(0, 4); return { say: `Making ${low(T.id)}`, text: `Making ${low(T.id)}${more(T.n)}`, icon: T.id, n: T.n, pics: rest.map((q) => q.id).join(' '), f: T.t / craftTime(me, T.id), fast: true, queue: true }; },
   haul: (T) => homewards(T, market(w, T.m)?.name),
   // Any other walk into a city with a full bag is a way home too.

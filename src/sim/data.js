@@ -2,7 +2,7 @@
 // One coin is one second of work with crude tools.
 
 export const DAY = 600;            // seconds in a game day
-export const SIZE = 120;           // the world is SIZE x SIZE tiles
+export const SIZE = 200;           // the world is SIZE x SIZE tiles
 export const SETTLERS = 4;         // the player and 3 simulated settlers
 export const CROWD = 120;          // settlers in npm run simulate, about as many as it can carry
 export const MARKUP = 10;          // the market sells at 10x what it pays
@@ -78,7 +78,7 @@ export const SUPPLIES = {
 
 export const PROFESSIONS = {
   woodcutting: 'Woodcutting', mining: 'Mining', herbalism: 'Herbalism', skinning: 'Skinning', fishing: 'Fishing',
-  carpentry: 'Carpentry', masonry: 'Masonry', smithing: 'Blacksmithing',
+  carpentry: 'Carpentry', masonry: 'Masonry', smithing: 'Blacksmithing', jewelry: 'Jewelry',
   leatherworking: 'Leatherworking', cooking: 'Cooking', alchemy: 'Alchemy',
   stealing: 'Stealing',
 };
@@ -102,6 +102,11 @@ export const RAW = {
   mithril_ore: { name: 'Mithril ore', swing: 8, drop: 0.08, prof: 'mining', req: 78, tool: 'pick', supply: 'goods' },
   herb: { name: 'Herbs', swing: 3, drop: 0.5, prof: 'herbalism', req: 1, tool: null, supply: 'food' },
   hide: { name: 'Hide', swing: 4, drop: 0.5, prof: 'skinning', req: 1, tool: 'knife', supply: 'goods' },
+  // Tougher hides come from tougher beasts, and the last two from what lives in lairs.
+  bear_hide: { name: 'Bear hide', swing: 5, drop: 0.4, prof: 'skinning', req: 18, tool: 'knife', from: 'bear', supply: 'goods' },
+  warg_hide: { name: 'Warg hide', swing: 6, drop: 0.3, prof: 'skinning', req: 38, tool: 'knife', from: 'warg', supply: 'goods' },
+  troll_hide: { name: 'Troll hide', swing: 9, drop: 0.3, prof: 'skinning', req: 56, tool: 'knife', from: 'troll', supply: 'goods' },
+  dragon_hide: { name: 'Dragon hide', swing: 20, drop: 0.25, prof: 'skinning', req: 74, tool: 'knife', from: 'dragon', supply: 'goods' },
   meat: { name: 'Meat', swing: 4, drop: 0.5, prof: 'skinning', req: 1, tool: 'knife', supply: 'food' },
   trout: { name: 'Trout', swing: 6, drop: 0.5, prof: 'fishing', req: 1, tool: 'rod', supply: 'food' },
   pike: { name: 'Pike', swing: 8, drop: 0.4, prof: 'fishing', req: 30, tool: 'rod', uses: 'bait', supply: 'food' },
@@ -128,8 +133,15 @@ export const RECIPES = {
 
   bag: { name: 'Leather bag', prof: 'leatherworking', req: 8, time: 8, in: { leather: 3 }, supply: 'goods', slot: 'bag', power: 20 },
   leather_armor: { name: 'Leather armour', prof: 'leatherworking', req: 15, time: 15, in: { leather: 5 }, supply: 'goods', slot: 'armor', power: 0.2 },
+  bear_armor: { name: 'Bear armour', prof: 'leatherworking', req: 28, time: 18, in: { leather_armor: 1, bear_hide: 6 }, supply: 'goods', slot: 'armor', power: 0.3 },
+  warg_armor: { name: 'Warg armour', prof: 'leatherworking', req: 46, time: 21, in: { bear_armor: 1, warg_hide: 6 }, supply: 'goods', slot: 'armor', power: 0.39 },
+  troll_armor: { name: 'Troll armour', prof: 'leatherworking', req: 64, time: 24, in: { warg_armor: 1, troll_hide: 6 }, supply: 'goods', slot: 'armor', power: 0.48 },
+  dragon_armor: { name: 'Dragon armour', prof: 'leatherworking', req: 85, time: 30, in: { troll_armor: 1, dragon_hide: 5 }, supply: 'goods', slot: 'armor', power: 0.58 },
 
   pack: { name: 'Hauler’s pack', prof: 'leatherworking', req: 35, time: 14, in: { bag: 1, leather: 3, copper_ore: 2 }, supply: 'goods', slot: 'bag', power: 50 },
+  warg_pack: { name: 'Warg pack', prof: 'leatherworking', req: 52, time: 18, in: { pack: 1, warg_hide: 5 }, supply: 'goods', slot: 'bag', power: 75 },
+  troll_pack: { name: 'Troll pack', prof: 'leatherworking', req: 70, time: 22, in: { warg_pack: 1, troll_hide: 5 }, supply: 'goods', slot: 'bag', power: 100 },
+  dragon_pack: { name: 'Dragon pack', prof: 'leatherworking', req: 92, time: 28, in: { troll_pack: 1, dragon_hide: 4 }, supply: 'goods', slot: 'bag', power: 140 },
 
   // Vanity: worth a good deal, good for nothing. It shows, to settlers and goblins alike.
   flower_crown: { name: 'Flower crown', prof: 'alchemy', req: 5, time: 12, in: { herb: 10 }, supply: 'food', slot: 'vanity', power: 0 },
@@ -155,14 +167,14 @@ const FORGED = {
   pick: { name: 'pickaxe', slot: 'pick', ore: 6, req: 5, time: 10, from: {}, and: { plank: 1 } },
   knife: { name: 'knife', slot: 'knife', ore: 2, req: 0, time: 6, from: {}, and: { plank: 1 } },
   sword: { name: 'sword', slot: 'weapon', ore: 6, req: 10, time: 12, from: {}, and: { plank: 1 } },
-  mail: { name: 'mail', slot: 'armor', ore: 8, req: 14, time: 18, from: { leather_armor: 1 }, and: {} },
+  mail: { name: 'mail', slot: 'armor', ore: 8, req: 14, time: 18, from: {}, and: { leather: 3 } },
   rod: { name: 'rod', slot: 'rod', ore: 3, req: 8, time: 10, from: { rod: 1 }, and: { line: 1 } },
-  ring: { name: 'ring', slot: 'ring', ore: 3, req: 6, time: 8, from: {}, and: {} },
-  crown: { name: 'crown', slot: 'vanity', ore: 12, req: 12, time: 24, from: { flower_crown: 1 }, and: {} },
+  ring: { name: 'ring', prof: 'jewelry', slot: 'ring', ore: 3, req: 0, time: 8, from: {}, and: {} },
+  crown: { name: 'crown', prof: 'jewelry', slot: 'vanity', ore: 12, req: 8, time: 24, from: { flower_crown: 1 }, and: {} },
 };
 for (const [k, f] of Object.entries(FORGED)) Object.entries(METALS).forEach(([metal, m], n, all) => {
   const last = n && all[n - 1][0], power = f.slot === 'weapon' ? m.blow : f.slot === 'armor' ? m.mail : k === 'ring' || k === 'crown' ? 0 : m.tool;
-  RECIPES[`${metal}_${k}`] = { name: `${m.name} ${f.name}`, prof: 'smithing', req: m.req + f.req, time: f.time + 2 * n, in: { ...(last ? { [`${last}_${k}`]: 1 } : f.from), [`${metal}_ore`]: f.ore, ...(last ? {} : f.and) }, supply: 'goods', slot: f.slot, power };
+  RECIPES[`${metal}_${k}`] = { name: `${m.name} ${f.name}`, prof: f.prof ?? 'smithing', req: m.req + f.req, time: f.time + 2 * n, in: { ...(last ? { [`${last}_${k}`]: 1 } : f.from), [`${metal}_ore`]: f.ore, ...(last ? {} : f.and) }, supply: 'goods', slot: f.slot, power };
 });
 export const VANITY = Object.keys(RECIPES).filter((id) => RECIPES[id].slot === 'vanity');
 
@@ -206,18 +218,28 @@ export const NODES = [
 ];
 
 // The rarer ores: how many veins there are of each, and how much they keep away from where everyone starts.
-// Tin is needed for everything that comes after copper, so it lies close by. Every land has at least LEAST_IRON veins of iron.
-export const LEAST_IRON = 24;
-export const VEINS = { 8: { count: 70, far: -0.45 }, 9: { count: 45, far: 0.3 }, 10: { count: 32, far: 0.6 }, 11: { count: 20, far: 1 } };
+// Tin is needed for everything that comes after copper, so it lies close by, and so do at least LEAST_IRON veins of iron.
+export const LEAST_IRON = 16;
+export const VEINS = { 8: { count: 130, far: -0.6 }, 9: { count: 90, far: 0.05 }, 10: { count: 65, far: 0.4 }, 11: { count: 45, far: 1 } };
 
+// `hide` is what they give besides meat, `meat: false` if there is none of that. Wild ones live at least `away` tiles from
+// where everyone starts and `shy` tiles beyond any zone, and there are never more than `most` of them.
 export const ANIMALS = {
   deer: { name: 'Deer', hp: 18, speed: 3.5, dmg: 0, sight: 4.5, temper: 'flees', swings: 5 },
   boar: { name: 'Boar', hp: 32, speed: 3.2, dmg: 5, sight: 0, temper: 'fights back', swings: 7 },
-  wolf: { name: 'Wolf', hp: 34, speed: 3.9, dmg: 7, sight: 5, temper: 'attacks', swings: 5 },
-  // Beasts and goblins go for settlers, never for each other.
-  goblin: { name: 'Goblin', hp: 30, speed: 3.2, dmg: 5, sight: 5, temper: 'raids' },   // moved by goblins.js
+  wolf: { name: 'Wolf', hp: 34, speed: 3.9, dmg: 7, sight: 5, temper: 'attacks', swings: 5, away: 22 },
+  bear: { name: 'Bear', hp: 70, speed: 3.4, dmg: 10, sight: 0, temper: 'fights back', swings: 9, away: 30, shy: 10, most: 36, hide: 'bear_hide' },
+  warg: { name: 'Warg', hp: 62, speed: 3.6, dmg: 9, sight: 4.5, temper: 'attacks', swings: 6, away: 50, shy: 28, most: 24, hide: 'warg_hide' },
+  // The folk of the lairs, see RACES and lairs.js. They and the beasts go for settlers, never for each other.
+  goblin: { name: 'Goblin', hp: 30, speed: 3.2, dmg: 5, sight: 5 },
+  kobold: { name: 'Kobold', hp: 18, speed: 3.6, dmg: 3, sight: 5 },
+  skeleton: { name: 'Skeleton', hp: 42, speed: 2.5, dmg: 8, sight: 6 },
+  orc: { name: 'Orc', hp: 70, speed: 3.3, dmg: 10, sight: 6 },
+  troll: { name: 'Troll', hp: 140, speed: 2.7, dmg: 16, sight: 6, swings: 10, hide: 'troll_hide', meat: false },
+  dragon: { name: 'Dragon', hp: 420, speed: 3.6, dmg: 27, sight: 8, swings: 20, hide: 'dragon_hide', meat: false },
 };
-export const ANIMAL_CAP = 90;
+export const hideOf = (a) => ANIMALS[a?.k]?.hide ?? 'hide';
+export const ANIMAL_CAP = 230;     // out in the wild
 
 export const itemValue = (id) => ITEMS[id].value;
 
@@ -233,25 +255,33 @@ export function stolenId(id, owner) {
 }
 export function recallStolen(text) { for (const [, id, owner] of text.matchAll(/"([a-z_]+)~(\d+)"/g)) if (ITEMS[id]) stolenId(id, +owner); }
 
-// Goblins. They keep a chest in each lair, fill it slowly by themselves, and raid cities.
-export const LAIRS = 3;             // how many there are at a time, at most...
-export const LAIR_PER = 8;          // ...and one for each so many settlers
+// Lairs. Their folk keep a chest there and fill it slowly by themselves. Some raid cities, the others only guard
+// what they have. `band` is how many live in one lair, `far` how many tiles it lies from the nearest city, at least
+// and at most. `nerve` divides the strength they see in others and `greed` is what they have by nature; the fearless
+// never look at either. `cost` is how many coins' worth of gifts wins them over; without it nothing does. `keeps` is
+// what they bring home, until the chest is worth `rich`. A fallen one is replaced after `breed` seconds.
+const COMMON = Object.keys(RAW).filter((id) => RAW[id].req <= 1);
+export const RACES = {
+  goblin: { many: 'goblins', band: 5, far: [13, 50], nerve: 1, greed: 1, raids: true, cost: 200, breed: 60, rich: 300, keeps: COMMON },
+  kobold: { many: 'kobolds', band: 7, far: [15, 55], nerve: 0.6, greed: 1.2, raids: true, cost: 150, breed: 45, rich: 300, keeps: ['copper_ore', 'copper_ore', 'tin_ore', 'stone'] },
+  skeleton: { many: 'skeletons', band: 5, far: [22, 65], fearless: true, breed: 90, rich: 500, keeps: ['silver_ore', 'copper_ring', 'copper_sword', 'stone'] },
+  orc: { many: 'orcs', band: 4, far: [32, 80], nerve: 2, greed: 1.2, raids: true, cost: 500, breed: 120, rich: 700, keeps: ['iron_ore', 'warg_hide', 'meat', 'tin_ore'] },
+  troll: { many: 'trolls', band: 2, far: [40, 95], nerve: 5, greed: 1.4, cost: 800, breed: 300, rich: 900, keeps: ['bear_hide', 'iron_ore', 'silver_ore', 'meat'] },
+  dragon: { many: 'dragons', band: 1, far: [55, 140], fearless: true, greed: 2, cost: 3000, breed: 2 * DAY, rich: 3000, keeps: ['gold_ore', 'silver_ore', 'mithril_ore', 'gold_ring'] },
+};
+export const LAIR_PER = 40;         // one lair of each race for each so many settlers...
+export const LAIR_MOST = 2;         // ...but no more than this many
 export const LAIR_FIRST = 2 * DAY;  // settlers get this long in peace
 export const LAIR_EVERY = 0.7 * DAY;
 export const LAIR_CLEAR = 13;       // tiles beyond every zone
-export const LAIR_BAND = 5;         // goblins in a lair...
-export const LAIR_BREED = 60;       // ...and seconds before a fallen one is replaced
-export const LAIR_WORK = 0.01;      // things each brings home a second, while...
-export const LAIR_ENOUGH = 300;     // ...the chest is worth less than this
-export const SACK = 10;             // items a goblin can carry off
+export const LAIR_WORK = 0.01;      // things each brings home a second
+export const SACK = 10;             // items a raider can carry off
 // They attack only when greed outweighs fear. Fear is the strength they face, shared out
-// among the goblins there: an unarmed settler counts 1, one in iron and mail about 4.
-export const GREED = 1;             // what every goblin has...
-export const GREED_PER = 150;       // ...and 1 more for each so many coins' worth you carry
+// among those of them there: an unarmed settler counts 1, one in iron and mail about 4.
+export const GREED_PER = 150;       // greed is 1 more for each so many coins' worth you carry
 export const CITY_GREED_PER = 400;  // the same, for the shelves and the hoards in a city
 export const TERROR = 1.5;          // with fear this many times greed, they pay you to leave
 export const GIFT_RANGE = 8;        // further than they can see, so you can leave it and go
-export const BOND_COST = 200;       // coins' worth of gifts to win a lair over completely
 export const BOND_DAYS = 5;         // friendship and grudges fade over this long
 export const AT_PEACE = 0.3;        // from here they start no fights with you...
 export const FRIENDS = 0.6;         // ...and from here they leave your chest alone
@@ -263,7 +293,7 @@ export const DAILY_PAY = 20;        // for every kind alike: nobody has to be pa
 
 // Riches cast a shadow. Nothing in the game ever says so; players are meant to work it
 // out. It runs from 0 to 1, creeps up on whoever hoards and lifts slowly once they spend.
-// See daily.js and goblins.js for what it does.
+// See daily.js and lairs.js for what it does.
 export const SHADOW_FROM = 2000;    // wealth, in coins, at which it begins...
 export const SHADOW_FULL = 40000;   // ...and at which it is complete
 export const SHADOW_RISE = DAY;     // seconds to close most of the gap

@@ -253,13 +253,13 @@ export function pileOf(value, cloth, px, crown) {
 }
 export const sackOf = (px) => picture('sack', px, [0.5, 0.7, 1, 0.9], (g) => { part(() => { curve(g, fade(g, -0.25, 0, 0.27, 0, '#9a6d42', '#70492a', '#432a19'), -0.2, 0.02, -0.34, -0.16, -0.12, -0.34, 0, -0.38, 0.12, -0.34, 0.36, -0.16, 0.2, 0.02, 0, 0.1, -0.2, 0.02); curve(g, '#8a6038', -0.12, -0.33, -0.16, -0.44, -0.09, -0.46, 0, -0.42, 0.1, -0.47, 0.16, -0.42, 0.12, -0.33, 0, -0.29, -0.12, -0.33); }); line(g, RED, 0.05, -0.12, -0.335, 0, -0.31, 0.12, -0.335); bend(g, '#24140c66', 0.018, -0.1, -0.24, -0.14, -0.14, -0.1, -0.04); poly(g, '#5a3f26', 0.02, -0.2, 0.14, -0.18, 0.12, -0.06, 0.03, -0.07); }, { foot: [0.42, 0.14] });
 
-function chest(g, full) {
+export function chest(g, full) {
   part(() => { g.fillStyle = INK; box(g, '#4b2f1f', -0.42, -0.36, 0.84, 0.42); }); for (let n = 0; n < 4; n++) box(g, n % 2 ? '#5d3b25' : '#6d472d', -0.41, -0.34 + n * 0.1, 0.82, 0.088);
   if (full) { part(() => poly(g, '#4b2f1f', -0.44, -0.4, -0.4, -0.78, 0.4, -0.78, 0.44, -0.4)); poly(g, '#24150f', -0.37, -0.42, -0.34, -0.72, 0.34, -0.72, 0.37, -0.42); for (let n = 0; n < 16; n++) { ell(g, -0.36 + n * 0.048, -0.38 - (n % 3) * 0.035, 0.055, 0.032, '#4a260c'); ell(g, -0.36 + n * 0.048, -0.385 - (n % 3) * 0.035, 0.048, 0.026, n % 2 ? '#f0b02c' : '#ffd968'); } }
   else part(() => curve(g, '#5d3b25', -0.44, -0.34, -0.43, -0.62, 0, -0.66, 0.43, -0.62, 0.44, -0.34));
   for (const x of [-0.33, 0.23]) { box(g, '#17131a', x - 0.01, full ? -0.36 : -0.56, 0.12, full ? 0.42 : 0.62); box(g, '#7f8a96', x + 0.008, full ? -0.36 : -0.55, 0.084, full ? 0.41 : 0.6); for (const y of [-0.28, -0.08]) ell(g, x + 0.05, y, 0.018, 0.018, '#dfe8ee'); } box(g, '#17131a', -0.44, -0.4, 0.88, 0.08); box(g, '#7f8a96', -0.43, -0.385, 0.86, 0.05); part(() => box(g, GOLD, -0.075, -0.42, 0.15, 0.17)); ell(g, 0, -0.36, 0.022, 0.024, INK); line(g, INK, 0.02, 0, -0.35, 0, -0.3);
 }
-// ---- a lair: a den in the rock behind a skull, stakes, hides, bones, and the chest.
+// ---- a goblin lair (for the others see foes.js): a den in the rock behind a skull, stakes, hides, bones, and the chest.
 export const lairOf = (full, px) => picture(`lair ${full}`, px, [3, 3.2, 6, 4.7], (g) => {
   const r = dice(21), bone = '#e2d4ad', stake = (x, y, h, k = 0) => part(() => { poly(g, '#4b3222', x - 0.075, y + 0.03, x - 0.06 + k, y - h * 0.8, x + 0.01 + k, y - h, x + 0.08 + k, y - h * 0.8, x + 0.09, y + 0.03); poly(g, '#7d583a', x - 0.06, y + 0.02, x - 0.045 + k, y - h * 0.8, x + 0.01 + k, y - h * 0.96, x + 0.005, y); line(g, '#c2a56a', 0.022, x - 0.06, y - 0.34, x + 0.08, y - 0.32); });
   // the rock
@@ -279,7 +279,7 @@ export const lairOf = (full, px) => picture(`lair ${full}`, px, [3, 3.2, 6, 4.7]
   for (let n = 0; n < 9; n++) { const t = n * 0.7; ell(g, 0.95 + Math.cos(t) * 0.32, 0.5 + Math.sin(t) * 0.15, 0.09, 0.065, INK); ell(g, 0.95 + Math.cos(t) * 0.32, 0.5 + Math.sin(t) * 0.15, 0.075, 0.05, n % 2 ? '#6d6772' : '#524d58'); } ell(g, 0.95, 0.49, 0.22, 0.09, '#150c0e'); line(g, '#4a2f1e', 0.07, 0.8, 0.54, 1.08, 0.44); line(g, '#3a2418', 0.07, 0.82, 0.44, 1.1, 0.53);
   g.save(); g.translate(0, 0.24); g.scale(1.05, 1.05); chest(g, full); g.restore();
 }, { foot: [2.9, 0.95, 0, 0.05] });
-const FIRES = { gold: ['#c4371a', '#f07a1c', '#ffc93c', '#fff3c0'], fell: ['#1f6b3a', '#46b04a', '#a8ec5a', '#f2ffc8'] };
+const FIRES = { gold: ['#c4371a', '#f07a1c', '#ffc93c', '#fff3c0'], fell: ['#1f6b3a', '#46b04a', '#a8ec5a', '#f2ffc8'], cold: ['#1f4f6b', '#3fa8b0', '#9ff0e0', '#f0fff8'] };
 export function fire(g, x, y, t, size = 1, id = 0, kind = 'gold') {
   const tones = FIRES[kind], tongue = (c, k, o) => { const s = CALM ? 0 : Math.sin(t * 11 + o + id) * 0.05 + Math.sin(t * 17 + o * 2) * 0.03; curve(g, c, x - 0.15 * k * size, y, x - 0.2 * k * size, y - 0.25 * k * size, x + s * size, y - (0.62 + s) * k * size, x + 0.18 * k * size, y - 0.2 * k * size, x + 0.15 * k * size, y, x, y + 0.07 * size, x - 0.15 * k * size, y); };
   tones.forEach((c, n) => tongue(c, [1, 0.76, 0.52, 0.28][n], [0, 2, 4, 1][n]));

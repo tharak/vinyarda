@@ -32,7 +32,7 @@ Skills, items, actions and tabs show their names beside their pictures. Everythi
 
 The red button always shows what it would do: chop, mine, fish, hunt, loot, open the building or treasure you stand at, or hit back at whoever attacks you. A ring on the ground marks what it means. It never picks a fight with another settler by itself. Its picture is the item it uses, such as your axe beside a tree or the stone that a quest on the notice board asks for.
 
-Up to three small buttons beside it change with the place too. They deliver to quests, give the city what it runs short of, put your bag in your treasure, wear a better tool from your bag, heal you, offer goblins a gift, or make something from what you carry. What the place asks for comes first. The small sign on a button tells what the thing is for: a scroll for a quest, a castle for the city, an anvil for something to make. On a keyboard they are 1, 2 and 3.
+Up to three small buttons beside it change with the place too. They deliver to quests, give the city what it runs short of, put your bag in your treasure, wear a better tool from your bag, heal you, offer a lair a gift, or make something from what you carry. What the place asks for comes first. The small sign on a button tells what the thing is for: a scroll for a quest, a castle for the city, an anvil for something to make. On a keyboard they are 1, 2 and 3.
 
 While you gather, craft or carry a full bag home, the ▶▶ button makes time run 8 times as fast. It goes back to normal by itself when the work ends, when an attack on you begins, or when your bag fills up.
 
@@ -58,7 +58,7 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **The square.** Every city has the same five places around its cross, and each opens one page: market, notice board, builder's yard, town hall and lookout. You must be there to use them. Your character and the map open from anywhere. Nothing else can be built on the square.
 
-**Treasure.** What each settler owns in a city lies there as a pile of coins of its own, with its worth written under it: the goods kept there and, in the city they call home, their coins. It appears with the first of either and grows with its worth. Its owner can move it to any free spot inside the zone, as often as they like, and can put things in and take them out beside it as well as at the market. Close to where you work saves walking. It is also closer for goblins, who go to the pile itself, and of two alike prefer the nearer one. If the zone shrinks, the pile stays where it is.
+**Treasure.** What each settler owns in a city lies there as a pile of coins of its own, with its worth written under it: the goods kept there and, in the city they call home, their coins. It appears with the first of either and grows with its worth. Its owner can move it to any free spot inside the zone, as often as they like, and can put things in and take them out beside it as well as at the market. Close to where you work saves walking. It is also closer for raiders, who go to the pile itself, and of two alike prefer the nearer one. If the zone shrinks, the pile stays where it is.
 
 **Levels.** Everyone's level shows over their head. Professions raise it, a level for every 10 points in all. Other settlers judge by it whom to rob and whom to run from.
 
@@ -70,15 +70,28 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **Stolen goods are marked** with whose they were, wherever they end up, and so is anything made from them. They are as good as any other, but honest hands get only half the price for them, and pay only half for them at the market. Notice boards will not take them. What is yours you can take back in the same way, and it is no longer marked once you hold it.
 
-**Vanity.** Crowns, caps, masks and rings do nothing but look good and be worth a lot. There is a crown and a ring for every metal, each made from the one before. Like everything worn, they fall where the wearer dies. Whoever finds them can wear them, and that includes goblins, who also find a settler in finery more tempting. Goblins and beasts never attack each other.
+**Vanity.** Crowns, caps, masks and rings do nothing but look good and be worth a lot. There is a crown and a ring for every metal, each made from the one before. Like everything worn, they fall where the wearer dies. Whoever finds them can wear them, and that includes the folk of the lairs, who also find a settler in finery more tempting. They and the beasts never attack each other.
 
 **Daily quests.** Everyone gets a new set each game day, paid in new coins as soon as they are done. All of them pay the same.
 
-**Goblins.** After two days of peace, lairs appear in the wild: one for every eight settlers, and never more than three. Goblins leave them to steal from cities: mostly from the market's shelves, though not every chest is safe from them. They carry it to the chest in their lair, which anyone can open. A goblin killed on the way drops its sack. Kill them all and empty the chest, and the lair is gone.
+**Lairs.** After two days of peace, lairs appear in the wild, one at a time and the weakest first. In time there is one for each of six races, and two in a crowded world. Each has its folk, its own way of living and a chest that anyone can open. Kill them all and empty the chest, and the lair is gone, until others come.
 
-**Greed and fear.** A goblin attacks only when its greed outweighs its fear. Its greed grows with what you carry. Its fear is the strength of the settlers it faces, counting weapons, armour and health, shared out among the goblins beside it, so numbers count on both sides. The same goes for raids: they stay away from a city with enough people in it. A goblin that is badly frightened drops its sack, or throws down goods from the lair, and runs. Inside a zone goblins fight only those who strike them first.
+| | How many | Where | What they do |
+|---|---|---|---|
+| Goblins | 5 | Close to cities | Raid. Easily frightened |
+| Kobolds | 7 | Close to cities | Raid. Weak, but many, and quick |
+| Skeletons | 5 | Further out | Guard their barrow. They fear nobody and want no gifts |
+| Orcs | 4 | Far out | Raid. Strong, and twice as brave as goblins |
+| Trolls | 2 | Far out | Guard their cave. Slow, and each blow counts. Their hide can be taken |
+| Dragon | 1 | Furthest out | Guards the largest hoard there is. It fears nobody. Its hide can be taken |
 
-**Each lair remembers you.** Gifts to its goblins win them over: first they stop starting fights with you, then they leave your chests alone. Hitting them, killing them or opening their chest turns them against you. Either way it fades over days.
+**Raids.** Goblins, kobolds and orcs leave their lairs to steal from cities: mostly from the market's shelves, though not every chest is safe from them. They carry it to the chest in their lair. One that is killed on the way drops its sack. No one from a lair follows you far from it.
+
+**Greed and fear.** They attack only when greed outweighs fear. Greed grows with what you carry. Fear is the strength of the settlers they face, counting weapons, armour and health, shared out among those beside them, so numbers count on both sides. The same goes for raids: they stay away from a city with enough people in it. Badly frightened, they drop their sack, or throw down goods from the lair, and run. Inside a zone they fight only those who strike them first. The dead and dragons know no fear.
+
+**Each lair remembers you.** Gifts win its folk over: first they stop starting fights with you, then they leave your chests alone. The stronger they are, the more it takes. Hitting them, killing them or opening their chest turns them against you. Either way it fades over days.
+
+**Beasts.** Deer run, boars fight back and wolves attack. In the woods further out live bears, which leave you alone until you strike one, and beyond them wargs, which do not. Both keep well away from cities.
 
 **Extraction rules outside.** Settlers cannot fight each other inside a zone. Outside, whoever dies drops everything carried and worn, and anyone can take it. Dying never costs you coins, chests, mounts or crude tools.
 
@@ -90,9 +103,13 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **The craft queue.** You can line up as many as 12 different things. Later ones may use what earlier ones make. The queue waits while you walk, gather or fight, and goes on when you stand still. If a part is missing it says which. Tap something in the queue to take it out.
 
-**Six metals.** Copper, tin, iron, silver, gold and mithril, in that order. Each takes more skill to mine and to work than the one before, drops less often and is worth more. All of them make the same eight things: axe, pickaxe, knife, sword, mail, fishing rod, ring and crown. Tin goes onto copper, so what it makes is bronze. Copper and tin lie near where everyone starts. Gold and mithril lie far out, and there is little of them.
+**Six metals.** Copper, tin, iron, silver, gold and mithril, in that order. Each takes more skill to mine and to work than the one before, drops less often and is worth more. All of them make the same eight things: axe, pickaxe, knife, sword, mail, fishing rod, ring and crown. Tin goes onto copper, so what it makes is bronze. Copper and tin lie near where everyone starts. Gold and mithril lie far out, and there is little of them. Rings and crowns are Jewelry, the rest is Blacksmithing.
 
-**Twelve professions, all open to everyone.** Each goes to 100 and takes time. Every ore keeps to its own hills, so different cities have different things to sell.
+**Five leathers.** Hide comes from deer, boars and wolves. Tougher hides come from tougher beasts: bear, warg, troll and dragon. Each takes more Skinning than the one before, and with too little of it you spoil the hide and get an ordinary one. Each makes leather armour and a bag one step better than the last. Leather armour protects about as well as mail that takes as much skill, but asks for hunting rather than mining. The best bag has room for 140 things more.
+
+**The land** is 200 tiles across, with the first city near the middle. Close by is what beginners need. The small map shows your surroundings, and a tap opens all of it. A save from when the world was 120 tiles across goes on as it was, with the new land around it.
+
+**Thirteen professions, all open to everyone.** Each goes to 100 and takes time. Every ore keeps to its own hills, so different cities have different things to sell.
 
 ## Code
 
@@ -101,12 +118,13 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 | `src/sim/data.js` | Every number: items, recipes, buildings, prices, upkeep. Start here to change balance. |
 | `src/sim/sim.js` | The rules. `act()` is the only way anyone does anything, `step()` moves time on. |
 | `src/sim/world.js` | Terrain, resources, zones and finding the way |
+| `src/sim/lairs.js` | The six races: raids, greed, fear and friendship |
 | `src/sim/bots.js` | How the simulated settlers decide |
 | `src/ui/` | The pages that open over the map. `tree.js` lays the craft tree out from the recipes, `icons.js` draws the items |
 | `src/ui/say.js` | Which pictures and names stand for which message |
 | `src/ui/wave.js` | A zone growing: gauges, light, waves and the border moving out |
 | `src/ui/aim.js` | What the buttons on the right do: the closest thing for the red one, and the best offers for the small ones |
-| `src/ui/draw.js` | The picture of the world, layer by layer, with sun, shade and night. All of it is drawn by code, there are no image files: `land.js` paints ground, water and roads, `nature.js` trees, rocks and crystals, `town.js` the keep, houses, treasure, rune stones and old ruins, `folk.js` people, beasts and goblins, `paint.js` holds the brushes |
+| `src/ui/draw.js` | The picture of the world, layer by layer, with sun, shade and night. All of it is drawn by code, there are no image files: `land.js` paints ground, water and roads, `nature.js` trees, rocks and crystals, `town.js` the keep, houses, treasure, rune stones and old ruins, `folk.js` people, beasts and goblins, `foes.js` the other races and their lairs, `paint.js` holds the brushes |
 | `src/ui/skin.js` | Draws the oak and the vellum behind the panels when the game starts |
 | `src/main.js` | Clock, controls and saving |
 

@@ -4,7 +4,7 @@
 // main.js shows them to whoever holds a finger or the mouse on it.
 import * as D from '../sim/data.js';
 import { dist, goalOf, marketOf, ruined } from '../sim/world.js';
-import { bond, fearOf, greedOf } from '../sim/goblins.js';
+import { bond, fearOf, greedOf } from '../sim/lairs.js';
 import * as S from '../sim/sim.js';
 import { craftPage } from './tree.js';
 import { icon, sign } from './icons.js';
@@ -187,11 +187,11 @@ const PAGES = {
   },
 
   world: {
-    map: () => '<canvas id="map" width="480" height="480" aria-label="Map of the world. Red marks are living markets, grey ones are abandoned."></canvas>',
+    map: () => '<canvas id="map" width="640" height="640" aria-label="Map of the world. Red marks are living markets, grey ones are abandoned."></canvas>',
     places(w, me) {
       const lairs = w.camps.filter((c) => c.seen[me.id]).sort((a, b) => dist(a, me) - dist(b, me));
       return `<ul class="rows">${[...w.markets].sort((a, b) => dist(a, me) - dist(b, me)).map((m) => `<li>${sign(ruined(m) ? 'ruin' : 'castle', 32)}<div class="grow"><b>${m.name}</b><span class="facts">${fact('ring', m.reach, 'How far its zone reaches')}${fact('people', w.settlers.filter((s) => s.home === m.id).length, 'Settlers who live there')}${fact('tag', w.listings.filter((l) => l.m === m.id).length, 'Offers at its market')}</span></div>${walk(m, m.x, m.y + 1.4, me)}</li>`).join('')}
-      ${lairs.map((c) => `<li>${sign('skull', 32)}<div class="grow"><b>${c.name}</b><span class="facts">${mood(bond(c, me))}</span></div>${walk(c, c.x, Math.min(D.SIZE - 1, c.y + 7), me)}</li>`).join('')}</ul>`;
+      ${lairs.map((c) => `<li>${sign(c.race, 32)}<div class="grow"><b>${c.name}</b><span class="facts">${mood(c, me)}</span></div>${walk(c, c.x, Math.min(D.SIZE - 1, c.y + 7), me)}</li>`).join('')}</ul>`;
     },
     // Where coins come from, and where they go.
     coins(w) {
@@ -244,13 +244,14 @@ function sneaking(w, me, s, m, it, has) {
   return `<div class="acts">${does('hand', back ? 'Take back' : 'Steal', n, back ? `Take back ${n}. It is yours, and nobody can blame you` : `Steal ${n}`, 'steal', { from: s.id, id: it, m: m.id }, back ? 'main' : 'steal', busy || full)}<span class="facts">${full ? spoken('Your bag is full.') : `${fact('eye', `${Math.round(S.stealChance(w, me, s, it, m.id) * 100)}%`, `How likely you are to get away with it${by ? `. ${s.name} is standing right there` : wary ? `. ${s.name} is on the lookout` : ''}`, wary ? 'hot' : '')}`}</span></div>`;
 }
 
+const herd = ({ id, want }) => (want < 2 || id === 'deer' ? id : id === 'wolf' ? 'wolves' : `${id}s`);
 function daily(w, me, q) {
   const done = q.got >= q.want, o = q.k === 'defeat' && S.settler(w, q.id), m = q.m && S.market(w, q.m), it = q.id && ITEMS[q.id] && low(q.id), at = o && marketOf(w, o.x, o.y);
   const [pics, words, text] = {
     gather: () => [q.id, `Gather ${it}`, `Gather ${q.want} ${it}`],
     craft: () => [q.id, `Make ${it}`, `Make ${q.want} ${it}`],
     give: () => ['castle', 'Give to a city', `Give a city goods worth ${q.want}`],
-    hunt: () => [q.id, `Kill ${D.ANIMALS[q.id].name.toLowerCase()}${q.want > 1 ? 's' : ''}`, `Kill ${q.want > 1 ? q.want : 'a'} ${D.ANIMALS[q.id].name.toLowerCase()}${q.want > 1 ? 's' : ''}`],
+    hunt: () => [q.id, `Kill ${herd(q)}`, `Kill ${q.want > 1 ? q.want : /^[aeiou]/.test(q.id) ? 'an' : 'a'} ${herd(q)}`],
     defeat: () => ['swords', `Defeat ${o.name}`, `Defeat ${o.name}. ${me.shadow > 0.15 ? `${o.name} wants what is yours.` : `${o.name} has far more than anyone needs.`} ${at ? `Safe in ${at.name} for now` : `Out in the wild, ${tiles(dist(o, me))} away`}`],
     rob: () => ['hand', 'Steal goods', `Steal goods worth ${q.want}, or take them from the fallen. They carry what should be yours`],
     strip: () => [q.id, `Gather ${it} at ${m.name}`, `Gather ${q.want} ${it} around ${m.name}. Why should ${m.name} have it?`],
@@ -282,24 +283,25 @@ export function placing(w, me, p) {
 
 // How a lair feels about you, and small gifts of what you carry to change that.
 const feeling = (b) => (b >= D.FRIENDS ? 'They call you a friend.' : b >= D.AT_PEACE ? 'They start no fights with you.' : b > 0.05 ? 'They have begun to like you.' : b > -0.05 ? 'They do not know you.' : b > -0.5 ? 'They bear you a grudge.' : 'They hate you.');
-const mood = (b) => `<span class="mood" role="img" aria-label="${feeling(b)}">${sign(b >= D.AT_PEACE ? 'goblin_glad' : b > -0.05 ? 'goblin' : 'goblin_mad', 26)}<span class="bar ${b < 0 ? 'red' : ''}"><i style="width:${Math.round(Math.abs(b) * 100)}%"></i><span>${sign(b < 0 ? 'swords' : 'heart', 16)}</span></span></span>`;
+const mood = (c, me, b = bond(c, me)) => (!D.RACES[c.race].cost ? spoken('The dead want nothing, and nothing frightens them', `${c.race}_mad heart ban`) : `<span class="mood" role="img" aria-label="${feeling(b)}">${sign(`${c.race}${b >= D.AT_PEACE ? '_glad' : b > -0.05 ? '' : '_mad'}`, 26)}<span class="bar ${b < 0 ? 'red' : ''}"><i style="width:${Math.round(Math.abs(b) * 100)}%"></i><span>${sign(b < 0 ? 'swords' : 'heart', 16)}</span></span></span>`);
 function gifts(me, c) {
+  if (!D.RACES[c.race].cost) return '';
   const list = Object.entries(me.inv).sort((a, b) => b[1] - a[1]).slice(0, 4);
   return list.map(([id, n]) => does(D.baseOf(id), 'Give', Math.min(5, n), `Give ${Math.min(5, n)} ${low(id)}`, 'offer', { camp: c.id, id, n: Math.min(5, n) })).join('');
 }
 // The card about whatever is under the finger or the mouse.
 export function describe(w, me, p) {
-  if (p.k === 'goblin') {
+  if (p.k === 'folk') {
     const a = w.animals.find((o) => o.id === p.id), c = a && w.camps.find((o) => o.id === a.camp);
     if (!c) return null;
-    const fear = fearOf(w, a, me), greed = greedOf(c, me), afraid = fear >= greed;
-    return { facts: `${a.sack ? spoken('It is running home with a full sack', 'goblin sack arrow skull') : afraid ? spoken(fear > greed * D.TERROR ? 'It is terrified of you' : 'It is afraid of you', 'goblin_afraid') : ''}${a.hat ? fact(a.hat, '', `It wears ${low(a.hat)}`) : ''}${mood(bond(c, me))}`, action: `<div class="acts">${does('swords', 'Attack', '', 'Attack', 'hunt', { id: a.id }, 'main')}${gifts(me, c)}</div>` };
+    const fear = fearOf(w, a, me), greed = greedOf(c, me), afraid = !D.RACES[c.race].fearless && fear >= greed, K = D.ANIMALS[a.k];
+    return { title: K.name, facts: `${fact('heart', `${Math.ceil(a.hp)}/${K.hp}`, 'Its health')}${fact('swords', K.dmg, 'What one blow of it costs you, before your armour')}${a.sack ? spoken('It is running home with a full sack', `${a.k} sack arrow skull`) : afraid ? spoken(fear > greed * D.TERROR ? 'It is terrified of you' : 'It is afraid of you', `${a.k}_afraid`) : ''}${a.hat ? fact(a.hat, '', `It wears ${low(a.hat)}`) : ''}${mood(c, me)}`, action: `<div class="acts">${does('swords', 'Attack', '', 'Attack', 'hunt', { id: a.id }, 'main')}${gifts(me, c)}</div>` };
   }
   if (p.k === 'lair') {
     const c = w.camps.find((o) => o.id === p.id);
     if (!c) return null;
-    const n = w.animals.filter((a) => a.camp === c.id && dist(a, c) < 9).length, close = dist(c, me) <= D.GIFT_RANGE;
-    return { title: c.name, facts: `${fact('goblin', n, n ? 'Goblins here' : 'Nobody is guarding it')}${mood(bond(c, me))}`, action: `<div class="acts">${does('chest', 'Open', '', 'Open the chest', 'open', { id: c.id }, 'main')}${close ? gifts(me, c) : ''}</div>` };
+    const n = w.animals.filter((a) => a.camp === c.id && !a.dead && dist(a, c) < 9).length, close = dist(c, me) <= D.GIFT_RANGE;
+    return { title: c.name, facts: `${fact(c.race, n, n ? `${D.RACES[c.race].many.replace(/^./, (l) => l.toUpperCase())} here` : 'Nobody is guarding it')}${mood(c, me)}`, action: `<div class="acts">${does('chest', 'Open', '', 'Open the chest', 'open', { id: c.id }, 'main')}${close ? gifts(me, c) : ''}</div>` };
   }
   if (p.k === 'settler') { const s = S.settler(w, p.id); if (!s) return null; const safe = S.safe(w, s); return { title: s.name, facts: `${fact('star', S.level(s), 'Level')}${fact(safe ? 'shield' : 'swords', '', safe ? 'Safe inside a zone' : 'Outside every zone')}${fact('coins', num(S.carriedValue(s)), 'What they carry and wear is worth about this')}${s.eq.vanity ? fact(D.baseOf(s.eq.vanity), '', `Wearing ${low(s.eq.vanity)}`) : ''}`, action: `<div class="acts">${does('swords', 'Attack', '', 'Attack', 'attack', { id: s.id }, 'main', safe || S.safe(w, me))}${does('hand', 'Steal', '', 'Pick their pocket', 'steal', { from: s.id }, 'steal', me.task?.k === 'steal' || S.load(me) >= S.room(me))}</div>` }; }
   if (p.k === 'building') { const b = w.buildings.find((o) => o.id === p.id); if (!b) return null; const who = b.owner === me.id ? 'You' : S.settler(w, b.owner)?.name; return { title: who ?? '', facts: `${sign('house', 32)}${b.look < 0.55 ? fact('ruin', '', 'Abandoned: no zone covers it', 'hot') : fact('check', '', 'In good order')}` }; }

@@ -1,7 +1,8 @@
-// Settlers, beasts and goblins. Each is kept as the few pictures that make up its movements.
+// Settlers, beasts and goblins; the others who live in lairs are in foes.js. Each is kept as the few pictures that make up its movements.
 // Origin at the feet, facing right; the caller mirrors whoever faces left.
 import { NODES, RAW, baseOf } from '../sim/data.js';
 import { load, riding, room } from '../sim/sim.js';
+import { folkOf, WILD } from './foes.js';
 import { bend, box, curve, dark, ease, ell, fade, hash, INK, line, pale, picture, poly, rim, CALM, paint } from './paint.js';
 
 const CLOAKS = ['#2f5d7c', '#6b4488', '#a86f28', '#3d6b45', '#86364a', '#46539a', '#7d5b33', '#28706a', '#93492a', '#66702f'], MINE = '#b8281f';
@@ -56,12 +57,15 @@ function toolOf(w, s) {
   return ['axe', s.eq.axe];
 }
 
+// Leather by the beast it comes from: under, over, studs, and the fur on the shoulders.
+const HIDES = { leather_armor: ['#5a4632', '#7d5230', '#d9b06a'], bear_armor: ['#4a3322', '#5f4029', '#c98d55', '#8a6242'], warg_armor: ['#2f2a31', '#4b434c', '#c3281b', '#9a8f98'], troll_armor: ['#48523f', '#6d7a62', '#a5b08f', '#5f7a38'], dragon_armor: ['#5f1216', '#a8291d', '#ffd34a', '#e2b25a'] };
+const PACKS = { warg_pack: '#474049', troll_pack: '#63705a', dragon_pack: '#8f2219' };
 const BEATS = 12, part = (f) => rim(0.017, f), round = (v) => ((Math.floor(v * BEATS) % BEATS) + BEATS) % BEATS;
 // How a settler looks and stands right now.
 function lookOf(w, s, me, t, up) {
   const h = hash(s.id * 97), ride = s.moving && riding(w, s), hit = working(w, s), angling = fishing(w, s), reach = s.task?.k === 'steal' && s.task.t > 0, full = load(s) / room(s), pack = full > 0.08 || s.eq.bag ? Math.ceil(full * 4) + 1 : 0;
   const pose = ride ? 'ride' : s.moving ? 'walk' : hit ? 'hit' : angling ? 'fish' : reach ? 'reach' : 'stand', beat = CALM ? 0 : round(pose === 'ride' ? (t * 9 + s.id) / 6.283 : pose === 'walk' ? (t * 10.5 + s.id) / 6.283 : pose === 'hit' ? blow(s.id, t).p : pose === 'reach' ? t * 2 : t * 0.3 + s.id * 0.13);
-  const [tool, of] = hit ? toolOf(w, s) : [], E = s.eq, look = { cloak: tunicOf(s, me), skin: SKIN[(h >> 5) % 5], hair: HAIR[(h >> 8) % 6], legs: TROUSERS[(h >> 11) % 4], style: (h >> 14) % 5, armor: baseOf(E.armor), hat: baseOf(E.vanity), arms: baseOf(E.weapon), bag: !!E.bag, rod: baseOf(E.rod), ring: baseOf(E.ring), mount: ride ? s.mount : null, pack, up, pose, beat, tool, of: baseOf(of) };
+  const [tool, of] = hit ? toolOf(w, s) : [], E = s.eq, look = { cloak: tunicOf(s, me), skin: SKIN[(h >> 5) % 5], hair: HAIR[(h >> 8) % 6], legs: TROUSERS[(h >> 11) % 4], style: (h >> 14) % 5, armor: baseOf(E.armor), hat: baseOf(E.vanity), arms: baseOf(E.weapon), bag: baseOf(E.bag), rod: baseOf(E.rod), ring: baseOf(E.ring), mount: ride ? s.mount : null, pack, up, pose, beat, tool, of: baseOf(of) };
   return { look, ride };
 }
 // That as one picture, drawn once for every look.
@@ -78,7 +82,7 @@ export function portraitOf(w, s, px) {
 }
 function figure(g, L) {
   g.scale(Z, Z);
-  const { cloak, skin, hair, legs, style, armor, hat, arms, pack, up, pose, beat, mount } = L, a = (beat / BEATS) * 6.283, walk = pose === 'walk', step = walk ? Math.sin(a) : 0, calm = pose === 'stand' ? Math.sin(a) : 0, mail = !!armor?.endsWith('_mail'), hide = armor === 'leather_armor', hit = pose === 'hit' ? blow(0, beat / BEATS / RATE).turn : null;
+  const { cloak, skin, hair, legs, style, armor, hat, arms, pack, up, pose, beat, mount } = L, a = (beat / BEATS) * 6.283, walk = pose === 'walk', step = walk ? Math.sin(a) : 0, calm = pose === 'stand' ? Math.sin(a) : 0, mail = !!armor?.endsWith('_mail'), hide = HIDES[armor], hit = pose === 'hit' ? blow(0, beat / BEATS / RATE).turn : null;
   const deep = dark(cloak, 0.45), S = -0.92 - calm * 0.006, plate = metal(armor), swing = walk ? 0.06 + Math.abs(step) * 0.05 : pose === 'ride' ? 0.2 + Math.sin(a) * 0.05 : calm * 0.012;
   if (mount) { horse(g, mount, a); g.translate(-0.06, -0.36 - Math.abs(Math.sin(a)) * 0.05); } else g.translate(0, -Math.abs(step) * 0.04);
   if (hit !== null) g.rotate((hit + 0.6) * 0.06); if (pose === 'reach') g.rotate(0.14); if (walk && !up) g.rotate(0.035);
@@ -89,7 +93,7 @@ function figure(g, L) {
     line(g, back ? '#2b1c15' : '#4a3122', 0.085, 0.17, 0, 0.25, 0); if (!mail) line(g, '#7a5535', 0.02, 0.18, -0.035, 0.18, 0.035); ell(g, 0.3, 0, 0.05, 0.048, mail ? plate[back ? 2 : 1] : back ? dark(skin, 0.3) : skin); if (L.ring && !back) { ell(g, 0.315, 0.012, 0.02, 0.034, metal(L.ring)[1]); ell(g, 0.322, 0, 0.012, 0.014, metal(L.ring)[0]); }
     g.restore();
   });
-  const bag = (x, y) => part(() => { const z = 0.1 + pack * 0.024, c = L.bag ? '#7a4f2a' : '#a08a5c'; curve(g, c, x - z, y + 0.22, x - z * 1.3, y - z * 0.6, x, y - z, x + z * 1.3, y - z * 0.6, x + z, y + 0.22, x, y + 0.3, x - z, y + 0.22); curve(g, dark(c, 0.25), x - z, y - z * 0.15, x, y + z * 0.75, x + z, y - z * 0.15, x + z * 1.05, y - z * 0.7, x, y - z * 0.95, x - z * 1.05, y - z * 0.7, x - z, y - z * 0.15); line(g, '#c9b27a', 0.055, x - z, y - z * 1.05, x + z, y - z * 1.05); line(g, '#8a7244', 0.012, x - z * 0.4, y - z * 1.05 - 0.02, x - z * 0.4, y - z * 1.05 + 0.02); box(g, GOLD, x - 0.018, y + z * 0.2, 0.036, 0.05); });
+  const bag = (x, y) => part(() => { const z = 0.1 + pack * 0.024, c = PACKS[L.bag] ?? (L.bag ? '#7a4f2a' : '#a08a5c'); curve(g, c, x - z, y + 0.22, x - z * 1.3, y - z * 0.6, x, y - z, x + z * 1.3, y - z * 0.6, x + z, y + 0.22, x, y + 0.3, x - z, y + 0.22); curve(g, dark(c, 0.25), x - z, y - z * 0.15, x, y + z * 0.75, x + z, y - z * 0.15, x + z * 1.05, y - z * 0.7, x, y - z * 0.95, x - z * 1.05, y - z * 0.7, x - z, y - z * 0.15); line(g, '#c9b27a', 0.055, x - z, y - z * 1.05, x + z, y - z * 1.05); line(g, '#8a7244', 0.012, x - z * 0.4, y - z * 1.05 - 0.02, x - z * 0.4, y - z * 1.05 + 0.02); box(g, GOLD, x - 0.018, y + z * 0.2, 0.036, 0.05); });
   // A cloak, thrown back by the walk.
   const cape = (x, wide) => part(() => { curve(g, deep, x - 0.1, S - 0.02, x - 0.26 - swing, S + 0.4, x - wide - swing * 1.8, -0.17 - swing * 0.4, x - wide * 0.4 - swing, -0.1, x + 0.04, -0.17, x + 0.12, S + 0.4, x + 0.14, S - 0.02); curve(g, cloak, x - 0.1, S - 0.01, x - 0.22 - swing, S + 0.38, x - wide * 0.86 - swing * 1.7, -0.22 - swing * 0.4, x - wide * 0.5 - swing, -0.19, x - 0.12 - swing * 0.6, -0.2, x - 0.02, S + 0.3, x, S); for (const u of [0.32, 0.62]) bend(g, dark(cloak, 0.35), 0.022, x - 0.06 + u * 0.05, S + 0.12, x - 0.16 + u * 0.12 - swing * (1 - u), S + 0.4, x - wide * (0.8 - u * 0.75) - swing * 1.5 * (1 - u * 0.6), -0.21); });
   const shield = (x, y) => part(() => { ell(g, x, y, 0.2, 0.2, '#3f2a1d'); ell(g, x, y, 0.175, 0.175, cloak); g.save(); g.beginPath(); g.ellipse(x, y, 0.175, 0.175, 0, 0, 7); g.clip(); box(g, '#e8d9b4', x - 0.175, y - 0.035, 0.35, 0.07); box(g, '#e8d9b4', x - 0.035, y - 0.175, 0.07, 0.35); g.restore(); g.strokeStyle = plate[1]; g.lineWidth = 0.025; g.beginPath(); g.ellipse(x, y, 0.187, 0.187, 0, 0, 7); g.stroke(); ell(g, x, y, 0.05, 0.05, plate[1]); ell(g, x - 0.015, y - 0.015, 0.018, 0.018, plate[0]); });
@@ -101,15 +105,15 @@ function figure(g, L) {
   else for (const k of [-1, 1]) part(() => { const f = step * k * 0.17, lift = Math.max(0, -step * k) * 0.07, x = k * 0.062, c = mail ? plate[k < 0 ? 2 : 1] : k < 0 ? dark(legs, 0.35) : legs, b = mail ? plate[k < 0 ? 2 : 1] : k < 0 ? '#1f1511' : '#3b281d'; line(g, c, 0.11, x, -0.46, x + f * 0.55 + 0.012, -0.26 - lift * 0.4); line(g, b, 0.1, x + f * 0.6 + 0.012, -0.24 - lift * 0.5, x + f, -0.055 - lift); line(g, b, 0.075, x + f, -0.038 - lift, x + f + 0.07, -0.032 - lift); if (!mail) line(g, k < 0 ? '#3b281d' : '#5f432e', 0.035, x + f * 0.6 - 0.045, -0.255 - lift * 0.5, x + f * 0.6 + 0.065, -0.255 - lift * 0.5); });
   // body: a tunic to the knee, a belt, and what is worn over it
   part(() => {
-    const u = mail ? '#3c414c' : hide ? '#5a4632' : dark(cloak, 0.2);
+    const u = mail ? '#3c414c' : hide ? hide[0] : dark(cloak, 0.2);
     curve(g, u, -0.14, S + 0.02, 0, S - 0.05, 0.14, S + 0.02, 0.15, -0.68, 0.12, -0.56, 0.18, -0.42, 0.19 + step * 0.02, -0.28, 0, -0.24, -0.19 + step * 0.02, -0.28, -0.18, -0.42, -0.12, -0.56, -0.15, -0.68, -0.14, S + 0.02);
     curve(g, pale(u, 0.18), -0.12, S + 0.04, -0.06, S, -0.02, S, -0.06, -0.66, -0.07, -0.56, -0.11, -0.4, -0.12, -0.3, -0.17, -0.3, -0.16, -0.42, -0.13, -0.6, -0.12, S + 0.04); curve(g, dark(u, 0.4), 0.06, S, 0.12, S, 0.14, S + 0.03, 0.15, -0.68, 0.12, -0.56, 0.18, -0.42, 0.18, -0.29, 0.1, -0.27, 0.1, -0.45, 0.06, -0.6, 0.06, S);
     bend(g, armor ? GOLD : pale(cloak, 0.45), 0.022, -0.18, -0.29, 0, -0.245, 0.185, -0.29);
-    if (hide) { curve(g, '#7d5230', -0.145, S + 0.02, 0, S - 0.03, 0.145, S + 0.02, 0.15, -0.7, 0.13, -0.5, 0, -0.46, -0.13, -0.5, -0.15, -0.7, -0.145, S + 0.02); for (let n = 0; n < 4; n++) for (let k = 0; k < 4; k++) ell(g, -0.09 + k * 0.06, S + 0.1 + n * 0.085, 0.014, 0.014, n % 2 ? '#d9b06a' : '#c08f4c'); line(g, '#46301d', 0.018, 0.01, S, 0.01, -0.5); }
+    if (hide) { curve(g, hide[1], -0.145, S + 0.02, 0, S - 0.03, 0.145, S + 0.02, 0.15, -0.7, 0.13, -0.5, 0, -0.46, -0.13, -0.5, -0.15, -0.7, -0.145, S + 0.02); for (let n = 0; n < 4; n++) for (let k = 0; k < 4; k++) ell(g, -0.09 + k * 0.06, S + 0.1 + n * 0.085, 0.014, 0.014, n % 2 ? hide[2] : dark(hide[2], 0.25)); line(g, dark(hide[0], 0.3), 0.018, 0.01, S, 0.01, -0.5); }
     if (mail) { curve(g, fade(g, -0.15, 0, 0.15, 0, ...plate), -0.145, S + 0.01, 0, S - 0.03, 0.145, S + 0.01, 0.175, -0.74, 0.12, -0.55, 0, -0.52, -0.12, -0.55, -0.175, -0.74, -0.145, S + 0.01); line(g, plate[0], 0.014, 0, S + 0.02, 0.015, -0.56); bend(g, plate[2], 0.014, -0.13, -0.66, 0, -0.6, 0.13, -0.66); curve(g, cloak, -0.08, -0.5, 0, -0.47, 0.08, -0.5, 0.1, -0.36, 0.08, -0.25, 0, -0.28, -0.08, -0.25, -0.1, -0.36, -0.08, -0.5); line(g, GOLD, 0.018, 0, -0.46, 0, -0.3); line(g, GOLD, 0.018, -0.045, -0.4, 0.045, -0.4); }
     line(g, '#2f1f16', 0.05, -0.125, -0.54, 0, -0.52, 0.125, -0.54); box(g, GOLD, -0.005, -0.55, 0.05, 0.055); box(g, '#2f1f16', 0.01, -0.535, 0.02, 0.025); ell(g, -0.09, -0.48, 0.042, 0.05, '#5f3f27'); ell(g, -0.09, -0.505, 0.042, 0.022, '#80593a');
   });
-  if (armor) part(() => { for (const k of [-1, 1]) { const c = mail ? plate[k < 0 ? 0 : 1] : k < 0 ? '#96683f' : '#6c4527'; ell(g, k * 0.155, S + 0.035, 0.08, 0.062, c, k * 0.4); bend(g, mail ? GOLD : '#4a301c', 0.016, k * 0.155 - 0.07, S + 0.06, k * 0.155, S + 0.1, k * 0.155 + 0.07, S + 0.06); } });
+  if (armor) part(() => { for (const k of [-1, 1]) { const c = mail ? plate[k < 0 ? 0 : 1] : k < 0 ? pale(hide[1], 0.12) : dark(hide[1], 0.12), fur = hide && hide[3]; ell(g, k * 0.155, S + 0.035, 0.08, 0.062, c, k * 0.4); if (fur) for (let n = 0; n < 5; n++) line(g, n % 2 ? fur : dark(fur, 0.3), 0.032, k * 0.155 - 0.07 + n * 0.035, S + 0.005 - (n % 3) * 0.012, k * 0.155 - 0.085 + n * 0.043, S + 0.075); bend(g, mail ? GOLD : dark(hide[0], 0.3), 0.016, k * 0.155 - 0.07, S + 0.06, k * 0.155, S + 0.1, k * 0.155 + 0.07, S + 0.06); } });
   if (up) { cape(0.02, 0.2); if (pack) bag(0, -0.72); else if (arms) shield(0, -0.66); if (arms && hit === null) hilt(0.13, -0.86, 0.6); }
   // a collar with its clasp
   part(() => { curve(g, dark(cloak, 0.12), -0.15, S + 0.06, -0.12, S - 0.07, 0, S - 0.07, 0.12, S - 0.07, 0.14, S + 0.05, 0, S + 0.13, -0.15, S + 0.06); if (!up) ell(g, 0.05, S + 0.06, 0.03, 0.03, GOLD); });
@@ -159,7 +163,7 @@ export function chips(g, x, y, since, tones, seed = 0) {
 }
 
 // Two bones to a leg, so that it bends when it swings.
-const leg = (g, c, x, y, swing, wide, hoof) => { const lift = Math.max(0, swing) * 0.35; line(g, c, wide * 1.5, x, y - 0.04, x + swing * 0.12 + 0.01, y * 0.82); line(g, c, wide, x, y, x + swing * 0.35 + 0.02, y * 0.5); line(g, c, wide * 0.72, x + swing * 0.35 + 0.02, y * 0.5, x + swing, -0.035 - lift * 0.2); line(g, hoof, wide * 0.85, x + swing, -0.03 - lift * 0.2, x + swing + 0.016, -0.02 - lift * 0.2); };
+export const leg = (g, c, x, y, swing, wide, hoof) => { const lift = Math.max(0, swing) * 0.35; line(g, c, wide * 1.5, x, y - 0.04, x + swing * 0.12 + 0.01, y * 0.82); line(g, c, wide, x, y, x + swing * 0.35 + 0.02, y * 0.5); line(g, c, wide * 0.72, x + swing * 0.35 + 0.02, y * 0.5, x + swing, -0.035 - lift * 0.2); line(g, hoof, wide * 0.85, x + swing, -0.03 - lift * 0.2, x + swing + 0.016, -0.02 - lift * 0.2); };
 
 function horse(g, k, a) {
   const fine = k === 'courser', c = fine ? '#d9d3c8' : '#5e3b26', mane = fine ? '#8f8a86' : '#1f1512', gait = (o) => Math.sin(a + o) * 0.19, b = -Math.abs(Math.sin(a)) * 0.03, cloth = fine ? '#8e1f22' : '#2f4a7c';
@@ -183,8 +187,9 @@ function horse(g, k, a) {
 // ---- beasts and goblins
 export function beastOf(a, t, px) {
   const goblin = !!a.camp, fast = !!(a.foe || a.run || (goblin && a.job !== 'guard')), beat = a.dead || CALM ? 0 : round((t * (goblin ? (fast ? 13 : 4) : fast ? 14 : 4) + a.id) / 6.2832), angle = (beat / BEATS) * 6.2832;
-  if (!goblin) return picture(`${a.k} ${fast} ${!!a.foe} ${!!a.dead} ${beat}`, px, [1, 1.95, 2, 2.15], (g) => BEASTS[a.k] ? animal(g, a, fast, angle) : null, { foot: [0.62, 0.17] });
+  if (!goblin) return picture(`${a.k} ${fast} ${!!a.foe} ${!!a.dead} ${beat}`, px, [1.2, 1.95, 2.4, 2.15], (g) => animal(g, a, fast, angle), { foot: WILD[a.k] ? [0.8, 0.22] : [0.62, 0.17] });
   const strike = a.foe ? round(t * 1.5 + a.id * 0.37) : 0, sack = !!a.sack, big = a.id % 3 === 0;
+  if (a.k !== 'goblin') return folkOf(a, fast, beat, angle, strike, a.foe ? blow(0, strike / BEATS / RATE).turn : null, px);
   return picture(`goblin ${fast} ${sack} ${big} ${a.hat} ${beat} ${a.foe ? strike : ''}`, px, [1.1, 1.85, 2.2, 2.05], (g) => { if (big) g.scale(1.1, 1.1); goblinOf(g, a, fast, angle, a.foe ? blow(0, strike / BEATS / RATE).turn : null, big); }, { foot: [0.42, 0.14] });
 }
 const tuft = (g, c, w, pts) => { for (const [x, y, u, v] of pts) line(g, c, w, x, y, x + u, y + v); };
@@ -238,16 +243,18 @@ const BEASTS = {
 function animal(g, a, fast, angle) {
   const far = fast ? 0.17 : 0.05, still = (o) => (a.dead ? 0 : Math.sin(angle + o) * far);
   if (a.dead) { g.translate(0, -0.02); g.scale(1, 0.5); }
-  BEASTS[a.k](g, a, still, a.dead ? 0 : Math.sin(angle) * 0.015, still(0));
+  (BEASTS[a.k] ?? WILD[a.k])(g, a, still, a.dead ? 0 : Math.sin(angle) * 0.015, still(0));
 }
 
+// What a raider carries home.
+export function sackOn(g) { part(() => { curve(g, '#7d5731', -0.36, -0.3, -0.72, -0.62, -0.38, -0.92, -0.1, -0.98, -0.08, -0.62, -0.08, -0.26, -0.36, -0.3); curve(g, '#a0764a', -0.44, -0.46, -0.56, -0.66, -0.36, -0.82, -0.28, -0.64, -0.44, -0.46); line(g, '#c9a24a', 0.04, -0.2, -0.92, -0.06, -0.8); poly(g, '#5a3f26', -0.42, -0.42, -0.32, -0.44, -0.31, -0.34, -0.4, -0.33); for (const [x, y] of [[-0.18, -0.95], [-0.25, -0.93], [-0.12, -0.96]]) ell(g, x, y, 0.035, 0.02, '#ffcf4a'); }); }
 // Bent low, all ears, nose and teeth. With something stolen on its back, it is running home.
 function goblinOf(g, a, run, angle, turn, big) {
   const step = Math.sin(angle) * (run ? 1 : 0.25), skin = '#71883f', deep = '#415428', rag = big ? '#6b2420' : '#4a3350', bone = '#e8dab4';
   g.translate(0, -Math.abs(step) * 0.035); g.rotate(0.06);
   const arm = (x, y, turn2, held, back) => part(() => { g.save(); g.translate(x, y); g.rotate(turn2); line(g, back ? deep : skin, 0.075, 0, 0, 0.17, 0.03, 0.31, 0); line(g, back ? '#33231b' : '#5b3d28', 0.09, 0.2, 0.025, 0.26, 0.012); if (held) { g.save(); g.translate(0.32, 0); held(); g.restore(); } ell(g, 0.33, 0, 0.05, 0.048, back ? deep : skin); g.restore(); });
   arm(-0.02, -0.62, a.sack ? -1.1 : 1.1 - step * 0.4, null, true);
-  if (a.sack) part(() => { curve(g, '#7d5731', -0.36, -0.3, -0.72, -0.62, -0.38, -0.92, -0.1, -0.98, -0.08, -0.62, -0.08, -0.26, -0.36, -0.3); curve(g, '#a0764a', -0.44, -0.46, -0.56, -0.66, -0.36, -0.82, -0.28, -0.64, -0.44, -0.46); line(g, '#c9a24a', 0.04, -0.2, -0.92, -0.06, -0.8); poly(g, '#5a3f26', -0.42, -0.42, -0.32, -0.44, -0.31, -0.34, -0.4, -0.33); for (const [x, y] of [[-0.18, -0.95], [-0.25, -0.93], [-0.12, -0.96]]) ell(g, x, y, 0.035, 0.02, '#ffcf4a'); });
+  if (a.sack) sackOn(g);
   for (const k of [-1, 1]) part(() => { const f = step * k * 0.14, c = k < 0 ? deep : dark(skin, 0.12); line(g, c, 0.09, k * 0.06 - 0.04, -0.32, k * 0.07 + 0.05 + f * 0.5, -0.17, k * 0.06 + f - 0.02, -0.04); poly(g, c, k * 0.06 + f - 0.07, -0.05, k * 0.06 + f + 0.05, -0.06, k * 0.06 + f + 0.14, 0, k * 0.06 + f - 0.06, 0.005); });
   part(() => {
     curve(g, rag, -0.18, -0.58, -0.1, -0.76, 0.1, -0.72, 0.22, -0.6, 0.18, -0.42, 0.2, -0.26, 0.14, -0.2, -0.02, -0.26, -0.2, -0.2, -0.24, -0.42, -0.18, -0.58); poly(g, dark(rag, 0.4), -0.2, -0.24, -0.15, -0.12, -0.1, -0.22, -0.04, -0.11, 0.02, -0.22, 0.09, -0.12, 0.15, -0.22, 0.14, -0.32, -0.19, -0.32);

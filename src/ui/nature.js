@@ -1,5 +1,6 @@
 // What grows and lies in the wild: trees, rocks, ore, herbs and fish. One unit is one tile, and
 // the origin is where the thing meets the ground.
+import { SIZE } from '../sim/data.js';
 import { HILL } from '../sim/world.js';
 import { bend, clamp, curve, dark, dice, ell, fade, hash, INK, line, pale, picture, poly, rim, CALM } from './paint.js';
 
@@ -70,7 +71,7 @@ const TREES = {
   },
 };
 export function treeOf(w, i) {
-  const h = hash(i), near = hash((i % 120 >> 3) * 31 + (Math.floor(i / 120) >> 3) * 977 + 3) % 10, q = h % 100;
+  const h = hash(i), near = hash((i % SIZE >> 3) * 31 + (Math.floor(i / SIZE) >> 3) * 977 + 3) % 10, q = h % 100;
   if (q === 7) return 'ember';
   if (w.ground[i] === HILL) return q < 78 ? 'pine' : 'silver';
   return near < 3 ? (q < 80 ? 'pine' : 'silver') : near < 5 ? (q < 55 ? 'silver' : q < 80 ? 'elder' : 'oak') : q < 58 ? 'oak' : q < 84 ? 'elder' : 'pine';

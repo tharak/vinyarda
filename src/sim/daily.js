@@ -2,6 +2,7 @@
 // The rich are asked, more and more often, to turn on their neighbours.
 import * as D from './data.js';
 import { rand, pick, between, at, inside, dist, heightAt, ruined, WATER } from './world.js';
+import { couldBeat } from './lairs.js';
 import * as S from './sim.js';
 
 const { ITEMS, RAW, RECIPES, DAY } = D;
@@ -39,10 +40,11 @@ export function dailySecond(w) {
 
 // Something catches the scent of whoever has too much.
 function stalk(w, s) {
-  if (w.animals.length > D.ANIMAL_CAP + 20) return;
+  if (w.animals.length > D.ANIMAL_CAP + 80) return;
   const a = rand(w) * 6.28, x = s.x + Math.cos(a) * 13, y = s.y + Math.sin(a) * 13;
   if (!inside(x, y) || w.ground[at(x, y)] === WATER || w.zone[at(x, y)]) return;
-  w.animals.push({ id: w.nextId++, k: 'wolf', x, y, hp: D.ANIMALS.wolf.hp, dir: 1, until: 0, tx: x, ty: y, foe: s.id, leash: 20, hitAt: 0 });
+  const k = s.shadow > 0.5 && rand(w) < 0.5 ? 'warg' : 'wolf';
+  w.animals.push({ id: w.nextId++, k, x, y, hp: D.ANIMALS[k].hp, dir: 1, until: 0, tx: x, ty: y, foe: s.id, leash: 20, hitAt: 0 });
 }
 
 function deal(w, s) {
@@ -59,9 +61,10 @@ function deal(w, s) {
 const amount = (id) => Math.max(1, Math.round(D.DAILY_WORK / ITEMS[id].value));
 function honestQuest(w, s, list) {
   const q = (k, more) => ({ k, got: 0, pay: D.DAILY_PAY, ...more });
-  const raw = pick(w, Object.keys(RAW).filter((id) => s.skills[RAW[id].prof] >= RAW[id].req && (!RAW[id].tool || S.power(s, RAW[id].tool))));
+  const raw = pick(w, Object.keys(RAW).filter((id) => !D.RACES[RAW[id].from] && s.skills[RAW[id].prof] >= RAW[id].req && (!RAW[id].tool || S.power(s, RAW[id].tool))));
   const made = pick(w, Object.keys(RECIPES).filter((id) => s.skills[RECIPES[id].prof] >= RECIPES[id].req && ITEMS[id].value <= D.DAILY_WORK * 1.5));
-  const beast = pick(w, w.camps.length ? ['boar', 'wolf', 'goblin'] : ['boar', 'wolf']);
+  // Something they have a chance against: of the lairs only those they know of.
+  const beast = pick(w, ['boar', 'wolf', ...['bear', 'warg'].filter((k) => couldBeat(s, k, 1)), ...new Set(w.camps.filter((c) => (s.mind || c.seen[s.id]) && couldBeat(s, c.race, 2)).map((c) => c.race))]);
   const all = [q('gather', { id: raw, want: amount(raw) }), q('craft', { id: made, want: amount(made) }), q('give', { want: D.DAILY_WORK }), q('hunt', { id: beast, want: beast === 'boar' ? 2 : 1 })];
   return pick(w, all.filter((o) => !list.some((p) => p.k === o.k)));
 }

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { SIZE, DAY, ITEMS, MARKUP, NODES, VEINS } from '../src/sim/data.js';
 import { makeLand, drawZones, heightAt } from '../src/sim/world.js';
 import * as S from '../src/sim/sim.js';
+import { asOld } from './old.js';
 
 test('no city square starts out in a lake', () => {
   for (const seed of [44, 82, 196, 235]) { const w = S.createWorld(seed); assert.ok(S.dryAround(w, w.markets[0].x, w.markets[0].y), `seed ${seed}`); }
@@ -78,12 +79,12 @@ test('a saved world loads and carries on exactly as it would have', () => {
 });
 
 test('a save from the first version, with stewards, still loads', () => {
-  const old = JSON.parse(S.saveWorld(S.createWorld(5)));
-  old.v = 1; delete old.roads; delete old.bids; delete old.econ.burned.mounts; delete old.econ.burned.chests; delete old.camps; delete old.campAt; delete old.econ.made.daily;
+  const old = asOld(S.createWorld(5), 1);
+  delete old.roads; delete old.bids; delete old.econ.burned.mounts; delete old.econ.burned.chests; delete old.camps; delete old.campAt; delete old.econ.made.daily;
   for (const m of old.markets) m.tax = 0.1;
   for (const s of old.settlers) { s.lockers = { [old.markets[0].id]: { wood: 9 } }; delete s.chests; delete s.upgrades; delete s.mount; delete s.travel; delete s.paving; delete s.shadow; delete s.daily; }
   const w = S.loadWorld(JSON.stringify(old));
   assert.equal(S.chest(w.settlers[0], w.markets[0]).wood, 9, 'what was in the locker is in the chest');
   for (let n = 0; n < 1500; n++) S.step(w);
-  assert.equal(w.v, 14); assert.ok(w.settlers.every((s) => Number.isFinite(s.x) && Number.isFinite(s.coins)));
+  assert.equal(w.v, 15); assert.ok(w.settlers.every((s) => Number.isFinite(s.x) && Number.isFinite(s.coins)));
 });

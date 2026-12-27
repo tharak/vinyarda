@@ -3,7 +3,7 @@
 import { ITEMS, NODES, PROFESSIONS } from '../sim/data.js';
 import { icon, sign } from './icons.js';
 
-export const CRAFT_SIGN = { woodcutting: 'copper_axe', mining: 'copper_pick', herbalism: 'herb', skinning: 'copper_knife', fishing: 'rod', carpentry: 'plank', masonry: 'block', smithing: 'hammer', leatherworking: 'leather', cooking: 'stew', alchemy: 'salve', stealing: 'hand' };
+export const CRAFT_SIGN = { woodcutting: 'copper_axe', mining: 'copper_pick', herbalism: 'herb', skinning: 'copper_knife', fishing: 'rod', carpentry: 'plank', masonry: 'block', smithing: 'hammer', jewelry: 'gold_ring', leatherworking: 'leather', cooking: 'stew', alchemy: 'salve', stealing: 'hand' };
 const idOf = Object.fromEntries(Object.values(ITEMS).map((i) => [i.name.toLowerCase(), i.id])), craftOf = Object.fromEntries(Object.entries(PROFESSIONS).map(([k, n]) => [n, CRAFT_SIGN[k]]));
 const thing = (name) => idOf[name] ?? 'sack', node = (name) => NODES.find((n) => n?.name.toLowerCase() === name)?.gives ?? 'hand';
 
@@ -26,8 +26,9 @@ const WHY = [
   [/Keep nothing|You keep nothing|none left/, 'chest:0 ban'],
   [/blocks new markets|stay inside the zone|inside a city’s zone\.$|has no zone/, 'ring ban'],
   [/market square|all the markets/, 'castle ban'],
-  [/goblins of/, 'skull ban'],
-  [/goblin has its hands/, 'goblin hand chest'],
+  [/Too close to the \w+ of/, 'skull ban'],
+  [/^One (\w+) has its hands/, (m) => `${m[1]} hand chest`],
+  [/The dead want nothing/, 'skeleton ban'],
   [/treasure (of|from)|Your treasure lies|the treasure/, 'chest ban'],
   [/a road here/, 'road ban'],
   [/close to (a|another) building|Build a house|There is no such building/, 'house ban'],

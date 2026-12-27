@@ -2,9 +2,9 @@
 // anyone, player or simulated settler, does anything in it. Nothing here knows
 // about the screen, so the same file could run on a server.
 import * as D from './data.js';
-import { rand, pick, between, at, inside, dist, makeLand, reachOf, ruined, heightAt, drawZones, zoneAt, marketOf, findNode, findRoute, castFrom, groundSpeed, WATER, HILL, FOREST } from './world.js';
+import { rand, pick, between, at, inside, dist, makeLand, reachOf, ruined, heightAt, drawZones, zoneAt, marketOf, findNode, findRoute, castFrom, groundSpeed, WATER, HILL, FOREST, WAS, SHIFT } from './world.js';
 import { think, makeMind } from './bots.js';
-import { goblinSecond, stepGoblin, felled, struck, warm, bond, lairsFor } from './goblins.js';
+import { lairSecond, stepFolk, felled, struck, warm, bond, lairsFor } from './lairs.js';
 import { dailySecond, did } from './daily.js';
 
 const { baseOf, stolenId } = D;
@@ -16,10 +16,11 @@ const nameFor = (n) => { const k = n - 1 + NAMES.length, again = Math.floor(k / 
 
 // ---------------------------------------------------------------- creation
 
+const VERSION = 15;
 export function createWorld(seed = 1, { settlers = D.SETTLERS, player = true } = {}) {
   const land = makeLand(seed);
   const w = {
-    v: 13, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
+    v: VERSION, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
     markets: [], buildings: [], settlers: [], animals: [], drops: [], quests: [], listings: [], bids: [], roads: [], camps: [], campAt: D.LAIR_FIRST,
     econ: { made: { sales: 0, cityQuests: 0, daily: 0 }, burned: { shop: 0, tax: 0, mounts: 0, chests: 0, left: 0 }, index: 1, traded: 0, days: [] },
     feed: [], deaths: 0, clock: 0,
@@ -123,8 +124,7 @@ export function loadWorld(text) {
   if (old) rest.v = 5;
   const bare = rest.v === 5;   // before everyone's treasure had a place of its own
   if (bare) { rest.v = 6; for (const s of rest.settlers) s.piles = {}; }
-  const dull = rest.v === 6;   // before there were fish
-  if (dull) { rest.v = 7; for (const s of rest.settlers) s.skills.fishing = 1; }
+  if (rest.v === 6) { rest.v = 7; for (const s of rest.settlers) s.skills.fishing = 1; }   // before there were fish
   if (rest.v === 7) {   // when 23 others played along, and some crafts needed a forge or a tannery
     rest.v = 8; rest.econ.burned.left = 0;
     takeDown(rest); thinOut(rest);
@@ -134,21 +134,42 @@ export function loadWorld(text) {
   if (rest.v === 10) { rest.v = 11; for (const s of rest.settlers) s.log = []; }   // before treasures had a log
   if (rest.v === 11) { rest.v = 12; for (const s of rest.settlers) s.queue = []; }   // before crafts could be queued
   if (rest.v === 12) rest.v = 13;   // when there were metal bars
-  const few = rest.v === 13;   // when there was only copper and iron, and things could be taken apart again
-  if (few) { rest.v = 14; for (const s of rest.settlers) { delete s.skills.recycling; if (s.task?.k === 'recycle') s.task = null; } }
-  if (rest.v !== 14) throw new Error('A save from another version');
+  if (rest.v === 13) { rest.v = 14; for (const s of rest.settlers) { delete s.skills.recycling; if (s.task?.k === 'recycle') s.task = null; } }   // when things could be taken apart again
+  const small = rest.v === 14;   // when the world was smaller, goblins had it to themselves, and jewelry was smiths' work
+  if (small) {
+    rest.v = 15; moveIn(rest);
+    for (const s of rest.settlers) s.skills.jewelry = s.skills.smithing;
+    for (const c of rest.camps) c.race = 'goblin';
+  }
+  if (rest.v !== VERSION) throw new Error('A save from another version');
   attachLand(rest, makeLand(rest.seed));
   if (old) { tidySquares(rest); attachLand(rest, makeLand(rest.seed)); }
-  rest.left = unpack(left).map((n, i) => (rest.kind[i] ? n : 0));
-  if (few) rest.kind.forEach((k, i) => { if (D.VEINS[k]) rest.left[i] = NODES[k].amount; });
-  if (few) for (const s of rest.settlers) for (const p of Object.values(s.piles)) if (D.VEINS[rest.kind[at(p.x, p.y)]]) rest.left[at(p.x, p.y)] = 0;
-  if (dull) rest.kind.forEach((k, i) => { if (NODES[k]?.water) rest.left[i] = NODES[k].amount; });
-  for (let i = 0; i < spent.length; i += 2) rest.spentAt[spent[i]] = spent[i + 1];
+  // How much is left everywhere. In a save from the smaller world, whatever was not there yet is whole.
+  const were = unpack(left);
+  if (!small) rest.left = were.map((n, i) => (rest.kind[i] ? n : 0));
+  else {
+    were.forEach((n, i) => { const k = rest.kind[moved(i)]; if (n && k) rest.left[moved(i)] = Math.min(n, NODES[k].amount); });
+    for (const s of rest.settlers) for (const p of Object.values(s.piles)) rest.left[at(p.x, p.y)] = 0;
+  }
+  for (let i = 0; i < spent.length; i += 2) { const j = small ? moved(spent[i]) : spent[i]; rest.spentAt[j] = spent[i + 1]; if (rest.kind[j]) rest.left[j] = 0; }
   for (const m of rest.markets) if (m.reach) m.reach = Math.max(D.REACH_BASE, m.reach - ((m.reach - D.REACH_BASE) % D.RING));   // from before zones grew by whole rings
   refreshZones(rest);
   if (bare) for (const s of rest.settlers) keepPiles(rest, s);
   for (const s of rest.settlers) keepLog(rest, s);
   return rest;
+}
+
+// The world has grown on every side, so everything in it now lies further from the corner.
+const moved = (i) => (Math.floor(i / WAS) + SHIFT) * SIZE + (i % WAS) + SHIFT;
+function moveIn(w) {
+  w.roads = w.roads.map(moved);
+  for (const s of w.settlers) { s.task = null; if (s.mind) s.mind.trip = null; }
+  for (const a of w.animals) for (const k of ['via', 'aim', 'eye']) delete a[k];
+  (function walk(o) {
+    if (!o || typeof o !== 'object') return;
+    for (const [a, b] of [['x', 'y'], ['tx', 'ty']]) if (Number.isFinite(o[a]) && Number.isFinite(o[b])) { o[a] += SHIFT; o[b] += SHIFT; }
+    for (const v of Object.values(o)) walk(v);
+  })([w.markets, w.buildings, w.settlers, w.animals, w.drops, w.camps]);
 }
 
 // Metal bars are gone. Each turns back into the two pieces of ore it was made of.
@@ -203,7 +224,7 @@ function thinOut(w) {
     if (s.mind) Object.assign(s.mind, { trip: null, goal: null });
   }
   // Fewer settlers, fewer lairs. The ones the player has had to do with stay longest.
-  const known = (c) => (me ? Math.abs(c.bond[me.id] ?? 0) * 2 + (c.seen[me.id] ? 1 : 0) : 0), away = [...w.camps].sort((a, b) => known(b) - known(a)).slice(lairsFor(w));
+  const known = (c) => (me ? Math.abs(c.bond[me.id] ?? 0) * 2 + (c.seen[me.id] ? 1 : 0) : 0), away = [...w.camps].sort((a, b) => known(b) - known(a)).slice(lairsFor(w));   // they were all goblins then
   for (const c of away) w.econ.burned.left += c.coins + w.animals.reduce((a, o) => a + (o.camp === c.id ? o.coins ?? 0 : 0), 0);
   w.animals = w.animals.filter((a) => !away.some((c) => c.id === a.camp));
   w.camps = w.camps.filter((c) => !away.includes(c));
@@ -517,19 +538,20 @@ const ACTS = {
     s.task = { k: 'fight', id, prey: false, reach: 1.25 };
   },
   loot(w, s, { id }) { const b = byId(w.drops, id); if (!b) return 'It is gone.'; s.task = { k: 'loot', id, x: b.x, y: b.y, reach: 1 }; },
-  // The chest in a goblin lair. It is quicker to clear the lair first, but nobody has to.
+  // The chest in a lair. It is quicker to clear the lair first, but nobody has to.
   open(w, s, { id }) { const c = byId(w.camps, id); if (!c) return 'It is gone.'; s.task = { k: 'open', id, x: c.x, y: c.y + 0.4, reach: 1.1, t: 0 }; },
-  // A gift for the goblins of a lair, at the lair or to one you meet.
+  // A gift for the folk of a lair, at the lair or to one you meet.
   offer(w, s, { camp, id, n }) {
     const c = byId(w.camps, camp);
     if (!c) return 'They are gone.';
     if (dist(c, s) > D.GIFT_RANGE && !w.animals.some((a) => a.camp === c.id && dist(a, s) < 5)) return 'Go closer to them.';
     if (!whole(n) || count(s.inv, id) < n) return 'You are not carrying that many.';
-    const before = bond(c, s);
-    put(s.inv, id, -n); put(c.hoard, id, n); warm(c, s, (ITEMS[id].value * n) / D.BOND_COST);
+    const R = D.RACES[c.race], before = bond(c, s);
+    if (!R.cost) return 'The dead want nothing.';
+    put(s.inv, id, -n); put(c.hoard, id, n); warm(c, s, (ITEMS[id].value * n) / R.cost);
     if (bond(c, s) >= D.AT_PEACE) for (const a of w.animals) if (a.camp === c.id && a.foe === s.id) { a.foe = null; a.hurtAt = -99; }
-    const said = [[D.FRIENDS, `${c.name} calls you a friend. Its goblins will leave your chests alone.`], [D.AT_PEACE, `The goblins of ${c.name} will start no fights with you.`]].find(([k]) => before < k && bond(c, s) >= k);
-    if (said && !s.mind) say(w, said[1], s.id, 'goblin_glad heart');
+    const said = [[D.FRIENDS, `${c.name} calls you a friend.${R.raids ? ` Its ${R.many} will leave your chests alone.` : ''}`], [D.AT_PEACE, `The ${R.many} of ${c.name} will start no fights with you.`]].find(([k]) => before < k && bond(c, s) >= k);
+    if (said && !s.mind) say(w, said[1], s.id, `${c.race}_glad heart`);
   },
   craft(w, s, { id, n = 1 }) {
     const m = cityAt(w, s), why = cannotCraft(w, s, id, m);
@@ -754,7 +776,8 @@ const ACTS = {
     x = Math.floor(x) + 0.5; y = Math.floor(y) + 0.5;
     const why = cannotPile(w, s, m, x, y);
     if (why) return why;
-    if (w.animals.some((a) => a.camp && a.mark === s.id && a.city === m.id && dist(a, p) < 1.5)) return 'A goblin has its hands in it.';
+    const thief = w.animals.find((a) => a.camp && a.mark === s.id && a.city === m.id && dist(a, p) < 1.5);
+    if (thief) return `One ${thief.k} has its hands in it.`;
     p.x = x; p.y = y;
   },
   settle(w, s) { const m = need(w, s); if (!m) return FAR; s.home = m.id; },
@@ -806,7 +829,7 @@ export function cannotBuild(w, s, k, x, y) {
   if (k === 'market') {
     for (const o of w.markets) if (heightAt(o, x, y) > -D.FOUND_MARGIN) return `Too close to ${o.name}. Its reach, plus ${D.FOUND_MARGIN} tiles, blocks new markets.`;
     const c = w.camps.find((o) => dist(o, { x, y }) < 9);
-    if (c) return `Too close to the goblins of ${c.name}.`;
+    if (c) return `Too close to the ${D.RACES[c.race].many} of ${c.name}.`;
     if (!dryAround(w, x, y)) return 'A market needs dry land all around it.';
     if (w.markets.length >= 40) return 'The world has all the markets it can hold.';
   } else {
@@ -831,7 +854,7 @@ export function step(w, dt = 0.1) {
     if (s.mind && w.t >= s.mind.next) { s.mind.next = w.t + 0.4 + rand(w) * 0.3; think(w, s, act); }
     stepSettler(w, s, dt);
   }
-  for (const a of w.animals) if (a.camp) stepGoblin(w, a, dt); else stepAnimal(w, a, dt);
+  for (const a of w.animals) if (a.camp) stepFolk(w, a, dt); else stepAnimal(w, a, dt);
   w.animals = w.animals.filter((a) => !a.dead || (a.left > 0 && w.t < a.gone));
   w.drops = w.drops.filter((d) => w.t < d.gone && Object.keys(d.inv).length);
   w.clock += dt;
@@ -896,10 +919,13 @@ function stepSettler(w, s, dt) {
     }
     case 'skin': {
       if (filled(w, s)) break;
-      if ((T.t += dt) < swingTime(s, 'hide')) break;
+      const K = ANIMALS[mark.k], tough = K.hide ?? 'hide', able = s.skills.skinning >= RAW[tough].req, hide = able ? tough : 'hide';
+      if ((T.t += dt) < swingTime(s, tough)) break;
       T.t = 0; mark.left--;
-      const id = rand(w) < 0.5 ? 'hide' : 'meat';
-      put(s.inv, id, 1); did(w, s, 'gather', id); s.got = { id, t: w.t }; learn(w, s, 'skinning', 1);
+      if (!able && !T.told) { T.told = true; if (!s.mind) say(w, `You spoil the hide. ${ITEMS[tough].name} needs Skinning ${RAW[tough].req}. You have ${s.skills.skinning}.`, s.id, `hide arrow ${tough} ban copper_knife:${s.skills.skinning}/${RAW[tough].req}`); }
+      const id = rand(w) < RAW[tough].drop ? hide : K.meat === false ? null : 'meat';
+      if (id) { put(s.inv, id, 1); did(w, s, 'gather', id); s.got = { id, t: w.t }; }
+      learn(w, s, 'skinning', RAW[hide].req);
       if (mark.left <= 0 && !filled(w, s)) s.task = null;
       break;
     }
@@ -928,7 +954,7 @@ function stepSettler(w, s, dt) {
       s.task = null;
       const before = load(s), coins = c.coins;
       for (const id of Object.keys(c.hoard).sort((p, q) => ITEMS[q].value - ITEMS[p].value)) moveItems(c.hoard, s.inv, id, room(s) - load(s));
-      s.coins += coins; c.coins = 0; c.cleared = !w.animals.some((a) => a.camp === c.id);
+      s.coins += coins; c.coins = 0; c.cleared = !w.animals.some((a) => a.camp === c.id && !a.dead);
       if (load(s) > before || coins) warm(c, s, -0.5);
       if (!s.mind) say(w, `You took ${load(s) - before} items${coins ? ` and ${Math.round(coins)} coins` : ''} from the chest in ${c.name}.${Object.keys(c.hoard).length ? ' There is more, but you cannot carry it.' : ''}`, s.id, `chest arrow satchel:${load(s) - before}${coins ? ` coins:${Math.round(coins)}` : ''}`);
       filled(w, s);
@@ -1010,7 +1036,7 @@ function nextNode(w, s, k) {
   if (n) act(w, s.id, 'gather', { i: n.i });
 }
 
-// Settlers and beasts cannot hurt anyone in a zone. Goblins can, but only if struck first.
+// Settlers and beasts cannot hurt anyone in a zone. Raiders can, but only if struck first.
 export function hurtSettler(w, s, dmg, from) {
   if (safe(w, s) && !from.camp) return;
   s.hp -= dmg * (1 - power(s, 'armor')); s.hurtAt = w.t; s.foe = { id: from.id, prey: !!from.k, t: w.t };
@@ -1027,7 +1053,7 @@ function die(w, s, from) {
   const alive = w.markets.filter((m) => !ruined(m)).sort((a, b) => dist(a, s) - dist(b, s));
   let h = market(w, s.home) ?? w.markets[0];
   if (ruined(h)) h = alive[0] ?? h;
-  const by = from.k ? `a ${ANIMALS[from.k].name.toLowerCase()}` : from.name;
+  const by = from.k ? `${/^[aeiou]/.test(from.k) ? 'an' : 'a'} ${ANIMALS[from.k].name.toLowerCase()}` : from.name;
   if (!from.k) { from.kills++; from.task = null; did(w, from, 'defeat', s.id); }
   if (!s.mind) say(w, `You were killed by ${by}. Everything you carried and wore is where you fell.`, s.id, `${from.k ?? 'person'} skull arrow sack`);
   else if (!from.k) say(w, `${from.name} robbed and killed ${s.name}.`, null, 'person swords skull');
@@ -1051,7 +1077,9 @@ function spawnAnimal(w, first = false) {
     if (near > 7 || rand(w) > 0.3 + near * 0.2) return;
   }
   const away = Math.hypot(w.start.x - x, w.start.y - y), r = rand(w);
-  const k = r < (g === FOREST || g === HILL ? 0.34 : 0.12) && away > 22 ? 'wolf' : r < 0.6 ? 'deer' : r < 0.8 ? 'boar' : 'deer';
+  // Wolves come from some way out, bears from the woods beyond, and wargs from further still.
+  const wild = g === FOREST || g === HILL, fits = ({ away: far = 0, shy = 0, most = 999 }, k) => away > far && !w.markets.some((m) => dist(m, { x, y }) < m.reach + shy) && w.animals.filter((a) => a.k === k).length < most;
+  const lives = (k) => fits(ANIMALS[k], k), k = r < (wild ? 0.34 : 0.12) && lives('wolf') ? (rand(w) < 0.5 && lives('warg') ? 'warg' : 'wolf') : r < 0.6 ? 'deer' : r < 0.8 ? 'boar' : wild && lives('bear') ? 'bear' : 'deer';
   w.animals.push({ id: w.nextId++, k, x, y, hp: ANIMALS[k].hp, dir: 1, until: 0, tx: x, ty: y, foe: null, hitAt: 0 });
 }
 
@@ -1061,28 +1089,27 @@ function hurtAnimal(w, a, dmg, s) {
   if (a.hp > 0 || a.dead) return;
   a.dead = true; a.left = ANIMALS[a.k].swings ?? 0; a.gone = w.t + 150;
   did(w, s, 'hunt', a.k);
-  if (a.camp) { s.task = null; felled(w, a, s); a.coins = 0; }
+  if (a.camp) { if (!a.left) s.task = null; felled(w, a, s); a.coins = 0; }
 }
 function flee(w, a, s) { const l = Math.hypot(a.x - s.x, a.y - s.y) || 1; a.tx = a.x + ((a.x - s.x) / l) * 6 + between(w, -2, 2); a.ty = a.y + ((a.y - s.y) / l) * 6 + between(w, -2, 2); a.until = w.t + 2; a.run = true; }
 
 function stepAnimal(w, a, dt) {
   if (a.dead) return;
-  const K = ANIMALS[a.k];
+  const K = ANIMALS[a.k], shy = a.leash ? 0 : (K.shy ?? 0) * 0.7;   // the wildest turn back long before they reach a city
   if (a.foe) {
     const s = settler(w, a.foe), d = s ? dist(a, s) : 99;
-    if (!s || d > (a.leash ?? 11) || safe(w, s)) a.foe = null;
+    if (!s || d > (a.leash ?? 11) || safe(w, s) || (shy && w.t - (a.hurtAt ?? -99) > 6 && w.markets.some((m) => dist(m, a) < m.reach + shy))) a.foe = null;
     else if (d > 1) return toward(w, a, s.x, s.y, K.speed * dt);
     else { if (w.t - a.hitAt > 1.2) { a.hitAt = w.t; hurtSettler(w, s, K.dmg * between(w, 0.7, 1.3), a); } return; }
   }
   if (w.t >= a.until) {
     a.run = false; a.until = w.t + between(w, 1.5, 5);
-    const near = K.sight && w.settlers.find((s) => dist(s, a) < K.sight && !safe(w, s));
+    const m = w.markets.find((o) => dist(o, a) < o.reach + 1 + shy), near = K.sight && !(m && shy) && w.settlers.find((s) => dist(s, a) < K.sight && !safe(w, s));
     if (near && K.temper === 'flees') flee(w, a, near);
     else if (near && K.temper === 'attacks') { a.foe = near.id; return; }
     else {
       a.tx = a.x + between(w, -3, 3); a.ty = a.y + between(w, -3, 3);
-      const m = w.markets.find((o) => dist(o, a) < o.reach + 1);
-      if (m) { a.tx = a.x + (a.x - m.x); a.ty = a.y + (a.y - m.y); }
+      if (m) { const d = dist(m, a) || 1, far = Math.min(8, d); a.tx = a.x + ((a.x - m.x) / d) * far; a.ty = a.y + ((a.y - m.y) / d) * far; }
     }
     if (!inside(a.tx, a.ty) || w.ground[at(a.tx, a.ty)] === WATER) { a.tx = a.x; a.ty = a.y; }
   }
@@ -1105,13 +1132,13 @@ function everySecond(w) {
   for (const l of [...w.listings]) if (w.t > l.ends) endListing(w, l);
   for (const b of [...w.bids]) if (w.t > b.ends) endBid(w, b);
   // Nothing grows back inside a city.
-  for (let n = 0; n < 160; n++) {
+  for (let n = 0; n < (SIZE * SIZE) / 90; n++) {
     const i = Math.floor(rand(w) * SIZE * SIZE);
     if (w.kind[i] && !w.left[i] && !w.zone[i] && w.t - w.spentAt[i] > D.REGROW && !pileAt(w, (i % SIZE) + 0.5, Math.floor(i / SIZE) + 0.5, 0.7)) w.left[i] = NODES[w.kind[i]].amount;
   }
   for (const s of w.settlers) { keepPiles(w, s); keepLog(w, s); }
   spawnAnimal(w);
-  goblinSecond(w);
+  lairSecond(w);
   dailySecond(w);
   if (Math.floor(w.t / DAY) >= w.econ.days.length) w.econ.days.push(summary(w));
 }
