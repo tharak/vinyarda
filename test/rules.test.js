@@ -888,8 +888,8 @@ test('a treasure keeps a log of what went in, what came out and what was stolen,
   b.skills.carpentry = 5; ok(S.act(w, b.id, 'craft', { id: 'plank', n: 3 })); run(25); assert.deepEqual(b.log.map((e) => [e.k, e.id, e.n]), [['out', 'wood', 10], ['in', 'wood', 20]], 'small steps add up to one line');
   const p = b.piles[m.id]; place(a, p.x + 1, p.y); place(b, m.x - 8, m.y); a.inv = {}; run(70); w.feed.length = 0; ok(lift(w, a, b, 'wood', m, run));
   assert.deepEqual([b.log[0].k, b.log[0].id, b.log[0].n], ['stolen', 'wood', S.load(a)]); assert.ok(!w.feed.some((f) => f.who === b.id));
-  const { page } = await import('../src/ui/panels.js'), ui = { tab: 'pile', sub: { pile: 'log' }, look: b.id, at: m.id, num: String }, log = page(w, b, ui);
-  assert.match(log, /aria-label="Stolen: 2 wood"/); assert.ok(!log.includes(a.name)); assert.ok(!/Stolen:|rows log/.test(page(w, a, ui)), 'it is for its owner only');
+  const { page } = await import('../src/ui/panels.js'), ui = { tab: 'world', sub: { world: 'log' } }, log = page(w, b, ui);
+  assert.match(log, /aria-label="Stolen: 2 wood"/); assert.ok(log.includes(m.name), 'it says where'); assert.ok(!log.includes(a.name)); assert.ok(!/Stolen:|rows log/.test(page(w, a, ui)), 'it is for its owner only');
   const l = S.loadWorld(S.saveWorld(w)); assert.deepEqual(l.settlers.map((s) => s.log), w.settlers.map((s) => s.log)); S.act(l, l.settlers[1].id, 'stop'); assert.equal(l.settlers[1].log.length, b.log.length);
 });
 
@@ -950,11 +950,11 @@ test('skills, items, actions and tabs show their names, not only their pictures'
   says(at('me', 'gear'), 'Iron sword', 'Wear', ...Object.values(D.SLOTS).map((s) => s.name));
   says(at('me', 'bag', { sel: 'stew' }), 'Iron sword', 'Stew', 'Wood', 'Use', 'Put in');
   says(at('market', 'sell', { sel: 'wood' }), 'Wood', 'Plank', 'Give', 'Sell', 'Offer');
-  says(at('pile', 'goods', { sel: 'box:plank' }), 'Plank', 'Wood', 'Take', 'Move');
+  assert.ok(!at('pile').includes('Move'), 'nothing lies here yet'); a.piles[m.id] = { x: m.x + 4.5, y: m.y + 4.5 }; says(at('pile', '', { sel: 'box:plank' }), 'Plank', 'Wood', 'Take', 'Move');
   says(at('quests', 'post', { choosing: true }), 'Post', ...Object.values(ITEMS).map((i) => i.name));
   says(at('build'), 'House', 'Road', 'Lay road', 'Stone block');
   says(at('craft'), ...Object.values(D.PROFESSIONS), ...Object.keys(D.RECIPES).map((id) => ITEMS[id].name));
-  for (const tab of ['me', 'market', 'pile', 'quests', 'world']) for (const [name] of Object.values(tabsOf(a, ui(tab)))) assert.ok(name.length > 2);
+  for (const tab of ['me', 'market', 'pile', 'quests', 'world']) for (const [name] of Object.values(tabsOf(ui(tab)) ?? {})) assert.ok(name.length > 2);
   assert.equal(seen(row('wood:3 hammer:1/45:Blacksmithing ban', 26, true)).trim(), 'Wood 3 Blacksmithing 1/45');
   assert.equal(seen(row('wood:3', 26)).trim(), '3');
 });
@@ -1325,14 +1325,26 @@ test('a save from when a base needed supplies keeps its tower, its band and all 
 });
 
 test('your tower has all on one page, and that of another one card with every way to win it', async () => {
-  const { page, title, describe } = await import('../src/ui/panels.js'), { w, a, c } = atTower(), html = (den = null) => { const ui = { tab: 'tower', sub: {}, den, from: null }; assert.equal(title(w, a, ui).text, c.name); return page(w, a, ui); }, says = (text, ...names) => { for (const n of names) assert.ok(text.includes(n), `${n} is missing in: ${text}`); };
+  const { page, title, describe, roomsOf } = await import('../src/ui/panels.js'), { w, a, c } = atTower(), tabs = (tab = 'tower') => Object.values(roomsOf(w, a, { tab, look: a.id, at: baseAt(w, c)?.id })?.tabs ?? {}).map(([n]) => n), html = (den = null) => { const ui = { tab: 'tower', sub: {}, den }; assert.equal(title(w, a, ui).text, c.name); return page(w, a, ui); }, says = (text, ...names) => { for (const n of names) assert.ok(text.includes(n), `${n} is missing in: ${text}`); };
   arrive(w, c, 'goblin', 5); a.inv = { wood: 9 }; const card = (p = {}) => seen(describe(w, a, { k: 'lair', id: c.id, ...p }).action); says(card(), 'Claim', 'Buy 893', 'Give', 'Open'); assert.ok(!card().includes('Wood')); says(card({ gifts: true }), 'Wood');
   const far = { x: a.x, y: a.y }; a.x += 30; assert.match(card(), /Go 30/); assert.ok(!card().includes('Claim')); Object.assign(a, far);
   w.animals = w.animals.filter((o) => o.camp !== c.id); Object.assign(c, { race: null, level: 0, hoard: {} }); assert.ok(!card().includes('Buy')); ok(S.act(w, a.id, 'claim', { id: c.id }));
-  says(seen(html()), 'Build', '0/12', ...D.STAGES.slice(1).map((s) => s.name)); assert.ok(!seen(html()).includes('Treasure'));
-  buildUp(w, a, c); place(a, c.x, c.y + 1); a.inv = {}; says(seen(html()), 'Treasure', 'Stone block'); arm(a); says(seen(html()), 'Kobold', 'Recruit'); ok(S.act(w, a.id, 'recruit', { slot: 0, race: 'kobold' })); settled(w, c); c.hoard = { wood: 3 };
+  says(seen(html()), 'Build', '0/12', ...D.STAGES.slice(1).map((s) => s.name)); assert.deepEqual(tabs(), [], 'a ruin has nothing else to show');
+  buildUp(w, a, c); place(a, c.x, c.y + 1); a.inv = {}; assert.deepEqual(tabs(), ['Tower', 'Treasure']); says(seen(html()), c.name, 'Stone block'); arm(a); says(seen(html()), 'Kobold', 'Recruit'); ok(S.act(w, a.id, 'recruit', { slot: 0, race: 'kobold' })); settled(w, c); c.hoard = { wood: 3 };
   says(seen(html(0)), 'Send away', '3/3', 'Call', 'Larder', '3 Wood', 'Take'); says(seen(html(5)), 'Castle', '0/300'); assert.ok(!seen(html(5)).includes(' Build '), 'only the next level can be built');
-  buildUp(w, a, c, 2); place(a, c.x, c.y + 1); says(seen(html()), 'Trade', 'Quests');
+  buildUp(w, a, c, 2); place(a, c.x, c.y + 1); for (const tab of ['tower', 'pile', 'market', 'quests']) assert.deepEqual(tabs(tab), ['Tower', 'Treasure', 'Trade', 'Quests']);
+});
+
+test('a city is one view with a tab for each of its pages, and the chest in it grows level by level', async () => {
+  const { page, roomsOf } = await import('../src/ui/panels.js'), { w, a, b, m, run } = pair(), at = (tab, more = {}) => ({ tab, sub: {}, look: a.id, at: m.id, den: null, ...more }), tabs = (...o) => Object.values(roomsOf(w, a, at(...o))?.tabs ?? {}).map(([n]) => n), all = ['City', 'Treasure', 'Trade', 'Quests', 'Build'], treasure = (den = null) => page(w, a, at('pile', { den }));
+  place(a, m.x, m.y + 1); for (const tab of ['city', 'pile', 'market', 'quests', 'build']) assert.deepEqual(tabs(tab), all);
+  assert.deepEqual(tabs('world'), []); assert.deepEqual(tabs('pile', { look: b.id }), [], 'what others keep is a page of its own'); a.out = 1; assert.deepEqual(tabs('pile'), [], 'a city has no place for an outcast'); a.out = 0;
+  // Every chest there is stands in the treasure, and tapping one shows what it takes.
+  for (const c of D.CHESTS.slice(1)) assert.ok(seen(treasure()).includes(c.name)); assert.ok(!/<h3>/.test(treasure()), 'none is open at first'); assert.match(treasure(0), /data-go="build"/); assert.match(treasure(4), /Tower|Keep/);
+  w.buildings.push({ id: w.nextId++, k: 'house', x: m.x + 5, y: m.y + 5, owner: a.id, market: m.id, look: 1, born: 0 }); a.home = m.id;
+  assert.match(treasure(1), /data-do="upgrade"[^>]* disabled/); assert.match(treasure(1), /data-ask="plank"/); a.chests[m.id] = { ...D.CHESTS[2].in }; a.coins = 600;
+  assert.match(treasure(), /<h3>Bound chest<\/h3>/, 'one you could have now is open to look at'); assert.ok(!/data-do="upgrade"[^>]* disabled/.test(treasure())); ok(S.act(w, a.id, 'upgrade', { m: m.id })); run(1); assert.equal(S.chestLevel(w, a, m), 2);
+  assert.ok(!/data-do="upgrade"/.test(treasure()), 'nothing to have right now'); assert.match(treasure(2), /No city keeps a treasure as great as this/); assert.ok(!/data-ask/.test(treasure(2)));
 });
 
 test('the buttons offer a tower, its folk and its next stage when you stand there', async () => {

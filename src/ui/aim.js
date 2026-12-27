@@ -59,7 +59,7 @@ export function handy(w, me, first, most = 3) {
   const makes = Object.keys(RECIPES).filter((id) => canQueue(w, me, id, home) > 0), make = (ids) => ids.slice(0, Math.max(0, most - list.length)).forEach((id) => add('Make', id, { send: ['queue', { id, n: 1 }] }));
   if (yard) make(makes.filter((id) => parts.includes(id)));   // what a house still needs
   for (const q of here.filter((q) => q.quest !== first?.quest).slice(0, 2)) list.push(q);
-  if (next && !cannotUpgrade(w, me, mine)) add('Upgrade', 'chest', { pile: first.pile, sub: 'chest' });
+  if (next && !cannotUpgrade(w, me, mine)) add('Upgrade', `chest${chestLevel(w, me, mine) + 1}`, { pile: first.pile });
   const stow = home && load(me) && chestLoad(me, home) < chestRoom(w, me, home) && { send: ['stowAll', { m: home.id }] };
   if (stow && mine) add('Put in', 'satchel', stow, load(me));
   // What this city still needs for its next ring, out of what you carry and could not sell to a quest.

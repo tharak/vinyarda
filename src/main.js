@@ -5,7 +5,7 @@ import { baseAt, towerOf } from './sim/towers.js';
 import { createWorld, step, act, saveWorld, loadWorld, settler, market, cities, doorOf, welcome, pileSpot, load, room, stock, safe, day, level, marketNear, cannotCraft, canQueue, priceFor, swingTime, craftTime } from './sim/sim.js';
 import { makeView, fit, flatten, drawMap } from './ui/draw.js';
 import { skin } from './ui/skin.js';
-import { title, page, tabsOf, subOf, describe, placing, firstSpot, nextStep, num } from './ui/panels.js';
+import { title, page, roomsOf, tabsOf, subOf, describe, placing, firstSpot, nextStep, num } from './ui/panels.js';
 import { closest, handy } from './ui/aim.js';
 import { icon, sign } from './ui/icons.js';
 import { row, spoken } from './ui/say.js';
@@ -58,15 +58,15 @@ const SHUT = '<button class="dismiss" data-dismiss aria-label="Dismiss">✕</but
 function toast(text) { $('toast').innerHTML = spoken(text) + SHUT; $('toast').hidden = false; toastAt = performance.now(); }
 function send(name, args) { const why = act(w, me.id, name, args); if (why) toast(why); refresh(true); return !why; }
 
-// The panel is shut until something is tapped. Some pages stay open only as long as you are near: at a market, at your own
-// door, or beside a tower of yours.
-const by = () => marketNear(w, me), inYard = (c) => !!c && dist(c, me) <= TRADE_RANGE, HERE = { market: by, quests: by, city: by, build: by, home: () => doorOf(w, me), tower: () => inYard(towerOf(w, me)) };
+// The panel is shut until something is tapped. What belongs to a place stays open only as long as you are near: at its
+// market, at your own door, or beside the treasure you look at.
+const by = () => marketNear(w, me), inYard = (c) => !!c && dist(c, me) <= TRADE_RANGE, HERE = { market: by, quests: by, city: by, build: by, tower: () => inYard(towerOf(w, me)), pile: () => beside(settler(w, ui.look), ui.at, 3.4) };
 function open(tab, sub) {
   ui.tab = tab; if (sub) ui.sub[tab] = sub;
-  ui.visit = ui.pick = ui.sel = ui.slot = ui.den = ui.from = null; $('panel').hidden = false; $('panel').className = tab === 'craft' ? 'wide' : ''; $('page').scrollTop = 0; refresh(true);
+  ui.visit = ui.pick = ui.sel = ui.slot = ui.den = null; $('panel').hidden = false; $('panel').className = tab === 'craft' ? 'wide' : ''; $('page').scrollTop = 0; refresh(true);
 }
 function close() { ui.tab = null; ui.cover = 0; $('panel').hidden = true; }
-const toggle = (tab, sub) => (ui.tab === tab && (!sub || subOf(me, ui) === sub) ? close() : open(tab, sub));
+const toggle = (tab, sub) => (ui.tab === tab && (!sub || subOf(ui) === sub) ? close() : open(tab, sub));
 function visit(m, k) {
   const [dx, dy] = SQUARE[k].at;
   if (marketNear(w, me) === m) { if (doorOf(w, me) !== m.id && dist(me, { x: m.x + dx, y: m.y + dy }) > 1.6) send('go', { x: m.x + dx, y: m.y + dy }); return open(k); }
@@ -81,13 +81,19 @@ function toTower(c, den = null) {
 // A tower that has just become yours shows how far its zone reaches first, and then its page. A ruin has none to show.
 let won = 0;
 const welcomeHome = () => { const c = towerOf(w, me); if (c.level) won = performance.now() + 1000; else toTower(c); };
-// To the door of your house, or of your tower.
-function goHome(b, id = b.market, tab = 'home') {
-  if (doorOf(w, me) === id) return open(tab);
-  if (send('go', { x: b.x, y: b.y + 1.3 })) ui.visit = { near: () => doorOf(w, me) === id, then: () => open(tab), task: me.task };
+// To the door of your house, where your treasure comes first, or of your tower.
+function goHome(b, id = b.market, tab = 'pile') {
+  const then = () => (tab === 'pile' ? visitPile(me, id) : open(tab));
+  if (doorOf(w, me) === id) return then();
+  if (send('go', { x: b.x, y: b.y + 1.3 })) ui.visit = { near: () => doorOf(w, me) === id, then, task: me.task };
 }
-// A treasure is used where it lies, yours and everyone else's. Yours also from your door.
-const beside = (s, m, r = 1.9) => (s === me && doorOf(w, me) === m) || (!!s?.piles[m] && dist(me, s.piles[m]) < r);
+// From one page about a place to another. If it cannot be used from where you stand, you walk there first.
+function enter(k) {
+  const { m } = roomsOf(w, me, ui), c = towerOf(w, me);
+  if (k === 'pile') visitPile(me, m.id); else if (k === 'tower') toTower(c); else if (marketNear(w, me) === m) open(k); else if (m.tower) goHome(c, m.id, k); else visit(m, k);
+}
+// A treasure is used where it lies, yours and everyone else's. Yours also from the market, and from your door.
+const beside = (s, m, r = 1.9) => (s === me && marketNear(w, me)?.id === m) || (!!s?.piles[m] && dist(me, s.piles[m]) < r);
 function visitPile(s, m) {
   const then = () => { Object.assign(ui, { look: s.id, at: m, want: null, bidN: null, bidPrice: null }); open('pile'); }, p = s.piles[m];
   if (beside(s, m)) return then();
@@ -112,28 +118,30 @@ function pace(n) { ui.speed = n; refresh(true); }
 
 const field = (v) => (typeof v === 'string' && v[0] === '#' ? Number($(v.slice(1))?.value) : v);
 let felt = -1e9;   // when a button beside the thumb was last pressed
+let onMap = false;   // whether the last press began on the map: a page that it opens under the finger is not pressed by it
+addEventListener('pointerdown', (e) => { onMap = e.target === V.canvas; }, true);
 document.addEventListener('click', (e) => {
+  if (e.detail && onMap) return;
   if (e.detail && performance.now() - felt < 700) return void (felt = -1e9);   // that press was already dealt with
   if (e.target.closest('#feed p')) return void e.target.closest('#feed p').remove();
   if (e.target.closest('#toast')) { $('toast').hidden = true; toastAt = 0; return; }
   const b = e.target.closest('button');
   if (!b) return;
-  const d = b.dataset, from = b.closest('#page') && ['home', 'tower'].includes(ui.tab) ? ui.tab : null;   // what opens from there leads back there
+  const d = b.dataset;
   if ('dismiss' in d) { me.hush = nextStep(w, me)?.text; return void refresh(true); }   // the hint
   if (d.do) {
     const args = Object.fromEntries(Object.entries(JSON.parse(d.args)).map(([k, v]) => [k, field(v)]));
     if (send(d.do, args)) { if (['give', 'sell', 'list', 'stow', 'fetch'].includes(d.do)) ui.qty = ui.price = null; if (d.do === 'equip' || d.do === 'unequip') ui.sel = null; if (['attack', 'hunt', 'open'].includes(d.do)) ui.pick = null; if (['claim', 'hire'].includes(d.do)) welcomeHome(); }
     if (d.do === 'go') close();
     refresh(true);
-  } else if (d.open) { toggle(d.open, d.sub); ui.from = from; refresh(true); }
-  else if ('mine' in d) { visitPile(me, doorOf(w, me)); if (ui.tab === 'pile') { ui.from = from; refresh(true); } }
-  else if (b.id === 'back') open(ui.from);
+  } else if (d.open) toggle(d.open, d.sub);
+  else if (d.go) enter(d.go);
   else if ('gifts' in d) { ui.pick.gifts = !ui.pick.gifts; refresh(true); }
   else if (d.tab) { ui.sub[ui.tab] = d.tab; ui.sel = ui.slot = null; $('page').scrollTop = 0; refresh(true); }
   else if ('fast' in d) pace(ui.speed > 1 ? 1 : FAST);
   else if (b.id === 'act') action();
   else if (d.quick) help(+d.quick);
-  else if (d.den) { ui.den = +d.den; refresh(true); }
+  else if (d.den) { ui.den = ui.tab === 'pile' && ui.den === +d.den ? -1 : +d.den; refresh(true); }
   else if (d.slot) { ui.slot = ui.slot === d.slot ? null : d.slot; refresh(true); $('fits')?.scrollIntoView({ block: 'nearest' }); }
   else if (d.make) { ui.item = d.make; open('craft'); ui.item = d.make; refresh(true); ($(`n-${d.make}`) ?? document.querySelector('.adds .hit'))?.scrollIntoView({ block: 'center', inline: 'center' }); }
   else if (b.id === 'shut') close();
@@ -302,7 +310,7 @@ function action() {
   still = true; stick.from = [stick.dx, stick.dy];
   if (o.own) return toTower(towerOf(w, me));
   if (o.pick) { close(); ui.pick = o.pick; if (me.task?.k === 'walk') send('stop'); return refresh(true); }
-  if (o.home) { if (me.task?.k === 'walk') send('stop'); return open('home'); }
+  if (o.home) { if (me.task?.k === 'walk') send('stop'); return visitPile(me, doorOf(w, me)); }
   if (o.visit) return visit(...o.visit);
   if (o.pile) return visitPile(...o.pile);
   close(); ui.pick = null;
@@ -326,7 +334,7 @@ function suggest() {
 function help(k) {
   const o = quick[k];
   if (!o || performance.now() - (document.querySelector(`[data-quick="${k}"]`).since ?? -1e9) < 300) return;
-  if (o.pile) { ui.sub.pile = o.sub; return visitPile(...o.pile); }
+  if (o.pile) return visitPile(...o.pile);
   if (send(...o.send) && o.send[0] === 'claim') welcomeHome();
   refresh(true);
 }
@@ -405,7 +413,7 @@ function refresh(now = false) {
   heard();
   if (ui.visit?.near()) ui.visit.then();
   else if (ui.visit && me.task !== ui.visit.task) ui.visit = null;
-  if ((HERE[ui.tab] && !HERE[ui.tab]()) || (ui.tab === 'pile' && !beside(settler(w, ui.look), ui.at, 3.4))) close();
+  if (HERE[ui.tab] && !HERE[ui.tab]()) close();
   const step = ui.tab || ui.placing ? null : nextStep(w, me), hint = step && step.text !== me.hush ? step.html + SHUT : '';   // one you dismissed stays away
   show('hint', hint, () => hint).hidden = !hint;
   const p = ui.placing ? placing(w, me, ui.placing) : ui.pick && describe(w, me, ui.pick), html = p ? `${p.title ? `<b>${p.title}</b>` : ''}<p class="facts">${p.facts}</p>${p.action ?? ''}` : '';
@@ -417,14 +425,17 @@ function refresh(now = false) {
   ui.cover = innerWidth < 760 ? $('panel').offsetHeight : 0;   // how much of the map the page hides
   // Leave the panel alone while someone is typing in it or pressing on it.
   if (!now && (held || ($('page').contains(document.activeElement) && typing()))) return;
-  const h = title(w, me, ui), tall = tabsOf(me, ui); set('title', h.text); $('title').classList.toggle('sr', !h.named || !!tall); show('about', h.about ?? '', () => h.about ?? ''); show('mark', h.sign ?? '', () => (h.sign ? sign(h.sign, 30) : '')).hidden = !!tall || !h.sign;
-  const tabs = tabsOf(me, ui), sub = subOf(me, ui), buttons = tabs ? Object.entries(tabs).map(([k, [n, s]]) => `<button data-tab="${k}" aria-pressed="${k === sub}" aria-label="${n}">${sign(s, 21)}<span>${n}</span></button>`).join('') : '';
-  show('tabs', buttons, () => buttons); $('back').hidden = !ui.from || !HERE[ui.from]();
+  // The pages of a place, or else the parts of this page, stand in the bar. If there are both, the parts come below it.
+  const h = title(w, me, ui), all = roomsOf(w, me, ui)?.tabs, parts = tabsOf(ui), sub = subOf(ui), tall = all ?? parts;
+  const list = (o, key, at, size) => Object.entries(o ?? {}).map(([k, [n, s, count]]) => `<button data-${key}="${k}" aria-pressed="${k === at}">${sign(s, size)}<span>${n}</span>${count ? `<i>${count}</i>` : ''}</button>`).join('');
+  const top = all ? list(all, 'go', ui.tab, 26) : list(parts, 'tab', sub, 26), below = all ? list(parts, 'tab', sub, 19) : '';
+  set('title', h.text); $('title').classList.toggle('sr', !!tall); const about = tall ? '' : h.about ?? ''; show('about', about, () => about); show('mark', h.sign ?? '', () => (h.sign ? sign(h.sign, 30) : '')).hidden = !!tall || !h.sign;
+  show('tabs', top, () => top); show('subs', below, () => below);
   if (ui.tab === 'craft') ui.wide = $('page').clientWidth - (innerWidth < 760 ? 14 : 22);   // the room the tree has
   const body = page(w, me, ui);
   if (body !== last) {
-    const f = $('page').contains(document.activeElement) ? document.activeElement.id : null, top = $('page').scrollTop, inner = $('page').querySelector('.tree')?.scrollTop;
-    last = body; $('page').innerHTML = body; $('page').scrollTop = top;
+    const f = $('page').contains(document.activeElement) ? document.activeElement.id : null, high = $('page').scrollTop, inner = $('page').querySelector('.tree')?.scrollTop;
+    last = body; $('page').innerHTML = body; $('page').scrollTop = high;
     if (inner) { const o = $('page').querySelector('.tree'); if (o) o.scrollTop = inner; }
     if (f) $(f)?.focus({ preventScroll: true });
   }

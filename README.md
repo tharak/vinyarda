@@ -21,7 +21,7 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 | Your character: gear, bag, today's quests | Your portrait, or tap yourself | G |
 | Bag | The bag button | B |
 | Craft, anywhere | The anvil button. It turns gold when you can make something | C |
-| Map | Tap the small map | M |
+| Map, places, coins, and the log of your treasure | Tap the small map | M |
 | Attack a settler | Tap them, then Attack | |
 | Read what a picture means | Rest the mouse on it, or hold a finger on it | |
 | Send a message away | Tap it or its ✕. It leaves by itself after six seconds | |
@@ -62,17 +62,19 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **The square.** Every city has the same five places around its cross, and each opens one page: market, notice board, builder's yard, town hall and lookout. They are for those who have no house there yet. Your character and the map open from anywhere. Nothing else can be built on the square.
 
-**Your house does everything the square does.** At its door you find your treasure, the market, the quests, building, the state of the city and the map. You can take a house down and get back all it was built from.
+**A city is one view.** The city itself, your treasure, trade, quests and building are tabs beside each other, and so are your tower, its treasure, trade and quests. Tapping the market, the notice board or your treasure opens the same view at the right tab. If a page cannot be used from where you stand, you walk there first.
+
+**Your house does everything the square does.** At its door every tab works without a step. You can take a house down and get back all it was built from.
 
 **Treasure.** What each settler owns in a city lies there as a pile of coins of its own, with its worth written under it: the goods kept there and, in the city they call home, their coins. It appears with the first of either and grows with its worth. Its owner can move it to any free spot inside the zone, as often as they like, and can put things in and take them out beside it as well as at the market. Close to where you work saves walking. It is also closer for raiders, who go to the pile itself, and of two alike prefer the nearer one. If the zone shrinks, the pile stays where it is.
 
 **Levels.** Everyone's level shows over their head. Professions raise it, a level for every 10 points in all. Other settlers judge by it whom to rob and whom to run from.
 
-**Chests.** Everyone's goods in each city go in a chest, starting as a borrowed box with room for 80. A house there makes it a wooden chest for 280. Six upgrades follow, up to 4,000, and each uses up goods from nearly every craft and from 500 to 80,000 coins. A city holds nothing greater than the first of them, the bound chest for 500. The strongbox and the iron coffer can only be had at a tower of your own, and the greatest three only once it has a keep. Every place's chest is upgraded separately.
+**Chests.** Everyone's goods in each city go in a chest, starting as a borrowed box with room for 80. A house there makes it a wooden chest for 280. The levels stand side by side in your treasure, and tapping one shows what it takes. Six upgrades follow, up to 4,000, and each uses up goods from nearly every craft and from 500 to 80,000 coins. A city holds nothing greater than the first of them, the bound chest for 500. The strongbox and the iron coffer can only be had at a tower of your own, and the greatest three only once it has a keep. Every place's chest is upgraded separately.
 
 **Chests are open to look into.** Anyone beside one, or at that market, can offer coins for what is inside. The coins are set aside, and the owner accepts or declines from anywhere. Whoever stands beside it can also try to steal.
 
-**Stealing.** You can steal from a treasure, or pick the pocket of whoever you catch up with, inside a zone too. Skill in Stealing makes your hands quicker and lets them hold more. Dear things are harder to get away with, and it is harder still while the owner stands by or has just been stolen from. If it goes wrong you get nothing. Coins cannot be stolen. Nobody is told that they were robbed: it stands in the log of their treasure, next to what went in and out, and the log does not know who it was.
+**Stealing.** You can steal from a treasure, or pick the pocket of whoever you catch up with, inside a zone too. Skill in Stealing makes your hands quicker and lets them hold more. Dear things are harder to get away with, and it is harder still while the owner stands by or has just been stolen from. If it goes wrong you get nothing. Coins cannot be stolen. Nobody is told that they were robbed: it stands in their log, next to the map, with all that went in and out, and the log does not know who it was.
 
 **Stolen goods are marked** with whose they were, wherever they end up, and so is anything made from them. They are as good as any other, but honest hands get only half the price for them, and pay only half for them at the market. Notice boards will not take them. What is yours you can take back in the same way, and it is no longer marked once you hold it.
 
@@ -121,7 +123,7 @@ As many of its monsters as there is room for then serve you. Once built, a tower
 
 From level 1 on it is your base: your home moves there, coins and all. The zone keeps beasts out, but it gives no peace. Before the castle stands, other settlers can fight in there, which is why its border glows like embers.
 
-All of it is on one page. The six levels stand side by side, each with the place for monsters that it opens, and tapping one shows what it takes or who serves there. Above them are your treasure, trade and quests, and below them the larder.
+The six levels stand side by side, each with the place for monsters that it opens, and tapping one shows what it takes or who serves there. Below them is the larder.
 
 **Places for monsters.** Every level opens one place, and in each lives a pack of one race. The place of level 1 takes kobolds, that of level 2 takes goblins as well, and so on up to the dragon at level 6. A pack is three kobolds, goblins or skeletons, two orcs, one troll or one dragon. They come for one of two reasons:
 
