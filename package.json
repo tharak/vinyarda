@@ -7,7 +7,7 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "start": "node tools/serve.mjs",
-    "test": "node --test test/rules.test.js test/world.test.js test/source.test.js",
+    "test": "node --test test/rules.test.js test/world.test.js test/source.test.js test/deep.test.js",
     "simulate": "node tools/simulate.mjs"
   }
 }

@@ -202,7 +202,7 @@ const PAGES = {
     },
   },
 
-  menu: (w, me, ui) => `<div class="acts"><button id="help" aria-label="How to play">${art('ask', 24)}<span>How to play</span></button></div>
+  menu: (w, me, ui) => `<div class="acts"><button id="help" aria-label="How to play">${art('ask', 24)}<span>How to play</span></button><button id="depth" aria-label="${ui.deep ? 'The world is shown in 3D. Tap for the flat view, which asks less of your device' : 'The world is shown flat. Tap to see it in 3D'}">${art(ui.deep ? 'eye' : 'map', 24)}<span>${ui.deep ? 'Flat view' : '3D view'}</span></button></div>
     <div class="acts"><span class="field" role="group" aria-label="World number. The same number always gives the same land">${art('map', 24)}<input id="seed" type="number" inputmode="numeric" min="1" value="${ui.seed ?? w.seed}" aria-label="World number"></span><button id="reset-button" class="steal" aria-label="Start over">${art('again', 21)}<span>Start over</span></button></div>`,
 };
 

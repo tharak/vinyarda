@@ -2,12 +2,12 @@
 // shoots up, and a wave runs out and pushes the border before it. Losing a ring is a quieter affair.
 import { SIZE, SUPPLIES } from '../sim/data.js';
 import { goalOf, ruined } from '../sim/world.js';
-import { CALM, clamp, ease, ell, hash, INK, lay, sheet } from './paint.js';
+import { CALM, clamp, ease, ell, hash, INK, sheet } from './paint.js';
 import { stamp } from './icons.js';
 
 export const SUPPLY_SIGN = { timber: 'wood', stone: 'stone', food: 'meat', goods: 'goods' };
 const kinds = Object.keys(SUPPLIES), TONE = ['#e0a35a', '#d9d4c8', '#ef8a6a', '#e8a04a'];
-const GATHER = 1, PUSH = [1.55, 2.75], LONG = 4.3, QUIET = 1.1;   // seconds
+export const GATHER = 1, PUSH = [1.55, 2.75], LONG = 4.3, QUIET = 1.1;   // seconds
 const back = (v) => { const t = clamp(v) - 1; return 1 + 2.4 * t ** 3 + 1.4 * t ** 2; };   // a little too far, then settles
 
 // ---- the ground a zone covers, one dot a tile
@@ -15,7 +15,7 @@ const GOLD = [255, 226, 150];
 export function paintTint(w, V) {
   V.tint ??= sheet(SIZE, SIZE); V.dots = V.tint.getContext('2d').createImageData(SIZE, SIZE);
   for (let i = 0; i < w.zone.length; i++) if (w.zone[i]) V.dots.data.set([...GOLD, 80], i * 4);
-  V.tint.getContext('2d').putImageData(V.dots, 0, 0);
+  V.tint.getContext('2d').putImageData(V.dots, 0, 0); V.tinted = (V.tinted ?? 0) + 1;
 }
 
 // How far the zone of the market n reaches from it in one direction.
@@ -44,7 +44,7 @@ export function advance(V, w, me, t) {
   const W = V.wave; if (!W) return;
   const T = t - W.t, over = T >= W.long;
   for (const e of V.edges) if (e.moves) {
-    const path = new Path2D(); e.line.forEach((p, i) => { const q = over ? p : spotOf(p, e.moves[i], T); path.lineTo(q.x, q.y); }); e.path = path;
+    e.now = over ? e.line : e.line.map((p, i) => spotOf(p, e.moves[i], T)); const path = e.path = new Path2D(); for (const q of e.now) path.lineTo(q.x, q.y);
     for (const q of e.posts) Object.assign(q, over ? e.home[e.posts.indexOf(q)] : spotOf(e.home[e.posts.indexOf(q)], e.moves[q.i], T));
     if (over) e.moves = null;
   }
@@ -53,7 +53,7 @@ export function advance(V, w, me, t) {
     const p = pushed(q.o, T), front = q.o.from + (q.o.to - q.o.from) * p, on = clamp(front - q.d + 0.9), lit = q.gain ? on * (1 - ease(PUSH[0] + 0.5, LONG - 0.3, T)) : 0;
     V.dots.data.set([255, 226 + 24 * lit, 150 + 60 * lit, 80 * on + 175 * lit], q.i * 4);
   }
-  V.tint.getContext('2d').putImageData(V.dots, 0, 0);
+  V.tint.getContext('2d').putImageData(V.dots, 0, 0); V.tinted = (V.tinted ?? 0) + 1;
 }
 
 // Which city to look at while it grows, how firmly, and how much further away. Only for those who are there.
@@ -96,10 +96,14 @@ export function blaze(g, V, t, glow) {
       g.globalAlpha = Math.sin(f * 3.1416); ell(g, u, v, 0.05, 0.075, n % 3 ? '#ffe9a0' : '#a8ffe6');
     }
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-    if (T < GATHER + 0.1) for (let k = 0; k < 4; k++) for (let n = 0; n < 5; n++) {   // timber, stone, food and goods, each in a little swarm
-      const f = clamp((T - 0.12 * n * 0.6 - k * 0.05) / (GATHER * 0.66)); if (f <= 0 || f >= 1) continue;
-      const e = f * f, a = -1.5708 + (k - 1.5) * 0.9 + e * 4 + n * 0.16, r = 2.5 * (1 - e) + 0.05, c = stamp(SUPPLY_SIGN[kinds[k]], 48), s = 0.62 * (1 - e * 0.55); if (c) g.drawImage(c, x + Math.cos(a) * r - s / 2, y - 1.4 + Math.sin(a) * r * 0.8 - s / 2, s, s);
-    }
+    swarm(g, T, x, y - 1.4, 1);
+  }
+}
+// Timber, stone, food and goods, each in a little swarm. one: how large a tile is.
+export function swarm(g, T, x, y, one) {
+  if (T < GATHER + 0.1) for (let k = 0; k < 4; k++) for (let n = 0; n < 5; n++) {
+    const f = clamp((T - 0.12 * n * 0.6 - k * 0.05) / (GATHER * 0.66)); if (f <= 0 || f >= 1) continue;
+    const e = f * f, a = -1.5708 + (k - 1.5) * 0.9 + e * 4 + n * 0.16, r = (2.5 * (1 - e) + 0.05) * one, c = stamp(SUPPLY_SIGN[kinds[k]], 48), s = 0.62 * (1 - e * 0.55) * one; if (c) g.drawImage(c, x + Math.cos(a) * r - s / 2, y + Math.sin(a) * r * 0.8 - s / 2, s, s);
   }
 }
 

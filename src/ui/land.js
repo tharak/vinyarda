@@ -60,6 +60,9 @@ function sample(L, X, Y, colour = true) {
   at.r /= sum || 1; at.g /= sum || 1; at.b /= sum || 1;
   return at;
 }
+// The same for the 3D ground: how wet it is, how far out at sea, and how much of each kind of land is in it.
+export function probe(L, x, y) { sample(L, x, y, false); return { wet: at.wet, deep: at.deep, hill: at.hill, share }; }
+export { noise, PAD, WIDE, WATER };
 const tint = (c, t) => { at.r += (c[0] - at.r) * t; at.g += (c[1] - at.g) * t; at.b += (c[2] - at.b) * t; };
 
 // Colour, light and shade for a piece of the map. Sunlight comes from the upper left.

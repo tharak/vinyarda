@@ -1,8 +1,8 @@
 // Ties the world to the page: the clock, the controls, the panel and the save.
 import { SIZE, hideOf, NODES, ITEMS, RECIPES, ANIMALS, BUILDINGS, SQUARE, HP, DAY } from './sim/data.js';
-import { at, inside, dist, marketOf, ruined } from './sim/world.js';
+import { at, dist, marketOf, ruined } from './sim/world.js';
 import { createWorld, step, act, saveWorld, loadWorld, settler, market, pileSpot, load, room, stock, safe, day, level, marketNear, cannotCraft, canQueue, priceFor, swingTime, craftTime } from './sim/sim.js';
-import { makeView, fit, drawFrame, drawMap } from './ui/draw.js';
+import { makeView, fit, flatten, drawMap } from './ui/draw.js';
 import { skin } from './ui/skin.js';
 import { title, page, tabsOf, subOf, describe, placing, firstSpot, nextStep, num } from './ui/panels.js';
 import { closest, handy } from './ui/aim.js';
@@ -27,6 +27,26 @@ for (const e of document.querySelectorAll('[data-pic]')) e.innerHTML = row(e.dat
 const V = makeView($('world')), mini = $('mini');
 new ResizeObserver(() => fit(V)).observe($('world'));
 fit(V);
+
+// The world in depth is fetched on its own. Where it cannot be shown, or is not wanted, the flat one stays.
+const VIEW = 'vinyarda/view', viewKept = () => { try { return localStorage.getItem(VIEW); } catch { return null; } }, keepView = (v) => { try { localStorage.setItem(VIEW, v); } catch { /* private window */ } };
+let deep = null, broke = 0;
+async function raiseView(on, asked = true) {
+  const known = !asked && viewKept() === 'none'; keepView(on ? 'deep' : 'flat');   // a device that cannot is told so once, and again only when asked
+  if (on && !deep) {
+    V.draw = () => {};   // no flat picture that is gone in a moment
+    try { const { raise } = await import('./ui3d/view.js'); deep = raise(V); } catch (e) { console.warn('No view in depth here:', e.message); flatten(V); keepView('none'); if (!known) toast('This device cannot show the world in 3D. Here is the flat view.'); }
+  } else if (!on && deep) { deep.lower(); deep = null; flatten(V); V.pull = 1; }
+  ui.deep = !!deep; for (const id of ['face', 'doll']) if ($(id)) $(id).shown = null;
+  refresh(true);
+}
+function draw(t, dt) {
+  if (V.tired && deep && !draw.told) { draw.told = true; toast('This is hard work for your device. The flat view is in the menu.'); }
+  try { V.draw(V, w, me, ui, t, dt); } catch (e) {   // never a black screen
+    if (!deep) throw e; const { lost } = deep; if (!lost) console.error(e); deep.lower(); deep = null; ui.deep = false; flatten(V);
+    if (lost && broke++ < 3) setTimeout(() => { if (!deep && viewKept() !== 'flat') raiseView(true, false); }, 500);   // phones take the graphics away from a game in the background, and give them back
+  }
+}
 
 // ---------------------------------------------------------------- commands
 
@@ -116,6 +136,7 @@ document.addEventListener('click', (e) => {
   else if (b.id === 'reset-same') restart(w.seed);
   else if (b.id === 'reset-no') $('reset').hidden = true;
   else if (b.id === 'help') $('intro').hidden = false;
+  else if (b.id === 'depth') raiseView(!deep);
   else if (b.id === 'begin') $('intro').hidden = true;
 });
 document.addEventListener('input', (e) => {
@@ -136,37 +157,36 @@ document.addEventListener('input', (e) => {
 // ---------------------------------------------------------------- the map
 
 function tap(px, py) {
-  const p = V.toWorld(px, py);
   if (ui.placing) {
+    const p = V.toWorld(px, py);
     const at = { x: Math.floor(p.x) + 0.5, y: Math.floor(p.y) + 0.5 }, now = me.piles[ui.placing.m], free = ui.placing.k === 'pile' && pileSpot(w, me, market(w, ui.placing.m), at);
     Object.assign(ui.placing, free && dist(free, at) < 2.3 && dist(free, now) > 0 ? free : at);   // a pile slides to free ground close by
     return refresh(true);
   }
   ui.pick = ui.visit = null;
   close();
-  const near = (list, r, up = 0.4) => { let best = null, top = r; for (const o of list) { const d = Math.hypot(o.x - p.x, o.y - up - p.y); if (d < top) { top = d; best = o; } } return best; };
+  const near = (list, r, up = 0.4) => { let best = null, top = r; for (const o of list) { const d = V.miss(px, py, o.x, o.y, up); if (d < top) { top = d; best = o; } } return best; };
   const other = near(w.settlers.filter((s) => s !== me), 0.6), drop = near(w.drops, 0.7, 0.1), bulk = { orc: 1.3, bear: 1.3, warg: 1.4, troll: 2, dragon: 3 };
   let beast = null, close1 = 0.8;   // the larger they are, the easier to hit
-  for (const a of w.animals) { const z = bulk[a.k] ?? 1, d = Math.hypot(a.x - p.x, a.y - (a.dead ? 0.1 : 0.2 * z * z) - p.y) / z; if (d < close1) { close1 = d; beast = a; } }
+  for (const a of w.animals) { const z = bulk[a.k] ?? 1, d = V.miss(px, py, a.x, a.y, a.dead ? 0.1 : 0.2 * z * z) / z; if (d < close1) { close1 = d; beast = a; } }
   if (beast?.camp && !beast.dead) { ui.pick = { k: 'folk', id: beast.id }; return refresh(true); }
   // On a square its buildings come before people, who crowd round them and cannot be fought there.
-  for (const m of w.markets) for (const [k, o] of Object.entries(SQUARE).sort((a, b) => b[1].y - a[1].y)) {   // the ones in front first
-    const dx = p.x - m.x - o.x, dy = p.y - m.y - o.y;
-    if (k !== 'market' && Math.abs(dx) < { city: 1.6, world: 0.85, build: 1.2, quests: 0.95 }[k] && dy < 0.7 && dy > { city: -3.9, world: -4.4, build: -2.4, quests: -1.8 }[k]) return visit(m, k);
-  }
+  let hall = null, front = Infinity;
+  for (const m of w.markets) for (const [k, o] of Object.entries(SQUARE)) if (k !== 'market') { const d = V.onto(px, py, k, m.x + o.x, m.y + o.y); if (d !== null && d < front) { front = d; hall = [m, k]; } }
+  if (hall) return visit(...hall);
   const pile = near(w.settlers.flatMap((s) => Object.entries(s.piles).map(([m, o]) => ({ s, m: +m, x: o.x, y: o.y }))), 0.75, 0.15);
   if (pile) return visitPile(pile.s, pile.m);
   if (beast) return send('hunt', { id: beast.id });
   if (drop) return send('loot', { id: drop.id });
   const lair = near(w.camps, 1.3, 0.3);
   if (lair) { ui.pick = { k: 'lair', id: lair.id }; return refresh(true); }
-  const off = (o) => (o ? Math.hypot(o.x - p.x, o.y - 0.4 - p.y) : 99);   // whoever is closest to the finger
+  const off = (o) => (o ? V.miss(px, py, o.x, o.y, 0.4) : 99);   // whoever is closest to the finger
   if (off(me) < 0.5 && off(me) <= off(other)) return open('me', 'gear');
   if (other) { ui.pick = { k: 'settler', id: other.id }; return refresh(true); }
   const m = near(w.markets, 1.9, 0.6);
   if (m) return visit(m, 'market');
-  // The crown of a tree covers the tile above it, so the tree in front comes first.
-  for (const [dy, tree] of [[1, true], [0], [0.75], [1.3, true], [1.9, true]]) if (inside(p.x, p.y + dy)) { const i = at(p.x, p.y + dy); if (w.kind[i] && w.left[i] && (!tree || w.kind[i] === 1)) return send('gather', { i }); }
+  const i = V.node(px, py, w), p = V.toWorld(px, py);
+  if (i >= 0) return send('gather', { i });
   const b = near(w.buildings, 1.1, 0.6);
   if (b) { ui.pick = { k: 'building', id: b.id }; return refresh(true); }
   send('go', { x: Math.max(0.5, Math.min(SIZE - 0.5, p.x)), y: Math.max(0.5, Math.min(SIZE - 0.5, p.y)) });
@@ -174,11 +194,40 @@ function tap(px, py) {
 
 let press = null;
 const spot = (e) => { const r = V.canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-V.canvas.addEventListener('pointerdown', (e) => { V.canvas.setPointerCapture(e.pointerId); const [x, y] = spot(e); press = { x, y, t: performance.now(), held: false }; document.activeElement?.blur?.(); });
-V.canvas.addEventListener('pointermove', (e) => { if (press) [press.x, press.y] = spot(e); });
-V.canvas.addEventListener('pointerup', () => { if (press && !press.held) tap(press.x, press.y); else if (press) send('stop'); press = null; });
-V.canvas.addEventListener('pointercancel', () => { press = null; });
-V.canvas.addEventListener('wheel', (e) => { e.preventDefault(); V.zoom = Math.max(0.5, Math.min(1.8, V.zoom * Math.exp(-e.deltaY * 0.001))); }, { passive: false });
+const zoom = (k) => { V.zoom = Math.max(deep ? 0.6 : 0.5, Math.min(deep ? 2.4 : 1.8, V.zoom * k)); };
+// One finger walks and taps. Two of them pull the world closer, or turn it once they twist far enough.
+const fingers = new Map(), gap = () => { const [a, b] = [...fingers.values()]; return { l: Math.hypot(b[0] - a[0], b[1] - a[1]), a: Math.atan2(b[1] - a[1], b[0] - a[0]) }; };
+let pinch = null, drag = null;
+const part = (a) => a - Math.round(a / 6.28319) * 6.28319;   // the short way round
+const north = () => { if (V.yaw && Math.abs(part(V.yaw)) < 0.16) { V.yaw = part(V.yaw); V.turnTo = 0; } };   // close to north is north
+function turn(by) { if (deep) V.turnTo = Math.round(((V.turnTo ?? V.yaw) + by) / 0.7854) * 0.7854; }
+V.canvas.addEventListener('pointerdown', (e) => {
+  V.canvas.setPointerCapture(e.pointerId); const [x, y] = spot(e); document.activeElement?.blur?.();
+  if (e.pointerType === 'mouse' && e.button) { drag = { x, id: e.pointerId }; return; }   // the other buttons turn the world
+  fingers.set(e.pointerId, [x, y]);
+  if (fingers.size > 1) { if (press?.held) send('stop'); press = null; pinch = { ...gap(), zoom: V.zoom, yaw: V.yaw, twisted: false }; return; }
+  press = { x, y, t: performance.now(), held: false };
+});
+V.canvas.addEventListener('pointermove', (e) => {
+  const [x, y] = spot(e);
+  if (drag?.id === e.pointerId && deep) { V.turnTo = null; V.yaw -= (x - drag.x) * 0.006; drag.x = x; return; }
+  if (!fingers.has(e.pointerId)) return;
+  fingers.set(e.pointerId, [x, y]);
+  if (press) [press.x, press.y] = [x, y];
+  if (!pinch || fingers.size < 2) return;
+  const g = gap(), by = part(g.a - pinch.a); V.zoom = pinch.zoom; zoom(g.l / Math.max(30, pinch.l));
+  if (!pinch.twisted && Math.abs(by) > 0.2) { pinch.twisted = true; pinch.yaw = V.yaw + by; }
+  if (pinch.twisted && deep) { V.turnTo = null; V.yaw = pinch.yaw - by; }
+});
+function lift(e, done) {
+  if (drag?.id === e.pointerId) { drag = null; return north(); }
+  if (!fingers.delete(e.pointerId)) return;
+  if (pinch) { if (fingers.size < 2) { if (pinch.twisted) north(); pinch = null; } return; }
+  if (press && done && !press.held) tap(press.x, press.y); else if (press?.held) send('stop'); press = null;
+}
+V.canvas.addEventListener('pointerup', (e) => lift(e, true));
+V.canvas.addEventListener('pointercancel', (e) => lift(e, false));
+V.canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoom(Math.exp(-e.deltaY * 0.001)); }, { passive: false });
 
 const keys = new Set(), WAY = { w: [0, -1], a: [-1, 0], s: [0, 1], d: [1, 0], arrowup: [0, -1], arrowleft: [-1, 0], arrowdown: [0, 1], arrowright: [1, 0] };
 const typing = () => /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName ?? '');
@@ -188,6 +237,7 @@ addEventListener('keydown', (e) => {
   if (typing() || e.ctrlKey || e.metaKey || e.altKey) return;
   if (WAY[k]) { e.preventDefault(); if (!e.repeat) { keys.add(k); still = false; steer(); } }
   else if (k === 'e') { if (!e.repeat) action(); }
+  else if (k === 'q' || k === 'r') turn(k === 'q' ? -0.7854 : 0.7854);
   else if (/^[123]$/.test(k)) { if (!e.repeat) help(k - 1); }
   else if ({ g: 1, b: 1, m: 1, c: 1 }[k]) toggle(...{ g: ['me', 'gear'], b: ['me', 'bag'], m: ['world'], c: ['craft'] }[k]);
   else if (k === 'escape') { ui.placing = null; ui.pick = null; close(); $('intro').hidden = true; refresh(true); }
@@ -216,6 +266,7 @@ const steering = () => !still && (keys.size > 0 || stick.dx !== 0 || stick.dy !=
 function steer() {
   let { dx, dy } = stick;
   for (const k of keys) { dx += WAY[k][0]; dy += WAY[k][1]; }
+  const c = Math.cos(V.yaw), s = Math.sin(V.yaw); [dx, dy] = [dx * c + dy * s, dy * c - dx * s]; steer.yaw = V.yaw;   // away from you stays away, however the world is turned
   if (dx || dy) act(w, me.id, 'walk', { dx, dy }); else if (me.task?.k === 'walk') act(w, me.id, 'stop');
 }
 
@@ -354,6 +405,10 @@ function refresh(now = false) {
 // Your own picture: whole on the page about you, and the head beside your health.
 const SHARP = 170;
 function onto(c, tall, top) {
+  if (V.portrait) {   // a likeness of the figure on the map
+    const look = `${Object.values(me.eq).join()} ${me.id} ${Math.ceil((load(me) / room(me)) * 3)}`; if (c.shown === look) return;
+    const h = Math.round(tall * SHARP); c.shown = look; c.width = c.id === 'face' ? h : Math.round((h * 1.5) / 1.95); c.height = h; return V.portrait(c, w, me, c.id !== 'face');
+  }
   const p = portraitOf(w, me, SHARP), h = Math.round(tall * SHARP), wide = Math.min(p.c.width, Math.round(h * (c.id === 'face' ? 1 : 1.5 / 1.95)));
   if (c.shown === p && c.height === h) return;
   c.shown = p; c.width = wide; c.height = h; c.getContext('2d').drawImage(p.c, (wide - p.c.width) / 2 + (c.id === 'face' ? 4 : 0), -top * SHARP);
@@ -381,8 +436,8 @@ function frame(now) {
   for (let n = 0; owed >= 0.1 && n < 24; n++) { step(w, 0.1); owed -= 0.1; if (alarm()) owed = 0; else if (ui.speed > 1 && !DOING[me.task?.k]?.(me.task)?.fast) { pace(1); owed = 0; } }   // the work is done
   if (owed > 1) owed = 0;
   if (press && now - press.t > 280 && !ui.placing) { press.held = true; const p = V.toWorld(press.x, press.y), dx = p.x - me.x, dy = p.y - me.y; if (Math.hypot(dx, dy) > 0.5) act(w, me.id, 'walk', { dx, dy }); }
-  if (steering() && me.task?.k !== 'walk') steer();
-  drawFrame(V, w, me, ui, now / 1000, dt);
+  if (steering() && (me.task?.k !== 'walk' || steer.yaw !== V.yaw)) steer();
+  draw(now / 1000, dt);
   if (now - words > (V.wave ? 60 : 250)) { words = now; refresh(); if (mini.offsetParent) drawMap(mini, V, w, me, now / 1000); }
   document.body.classList.toggle('show', !!V.show);   // a zone is growing: the pages step aside
   if (toastAt && now - toastAt > (reading($('toast')) ? 9000 : 3500)) { $('toast').hidden = true; toastAt = 0; }
@@ -413,5 +468,6 @@ addEventListener('click', (e) => { if (told) { told = false; e.stopPropagation()
 addEventListener('contextmenu', (e) => { if (!e.target.closest?.('input')) e.preventDefault(); });
 
 refresh(true);
+if (viewKept() !== 'flat') raiseView(true, false);
 requestAnimationFrame(frame);
-window.game = { get world() { return w; }, get me() { return me; }, ui, step, act };   // for the console
+window.game = { get world() { return w; }, get me() { return me; }, get deep() { return deep; }, view: V, ui, step, act };   // for the console

@@ -1,7 +1,7 @@
 // Puts a frame together: ground, roads, shade, then everything that stands on the land from the
 // back to the front, then mist, sunbeams and the light of the hour, and last the words.
 import { SIZE, NODES, BUILDINGS, ANIMALS, SQUARE, hideOf, HP, DAY, THEFT_TIME, baseOf } from '../sim/data.js';
-import { FOREST, HILL, SAND, WATER } from '../sim/world.js';
+import { at, FOREST, HILL, inside, SAND, WATER } from '../sim/world.js';
 import { riding, treasure, level, market, cannotBuild, cannotPile, swingTime, craftTime } from '../sim/sim.js';
 import { CALM, clamp, dice, ease, ell, hash, INK, lay, line, poly, shadeOf, sharp, sheet } from './paint.js';
 import { drawLand, drawRoads, makeLand } from './land.js';
@@ -14,9 +14,22 @@ import { blow, beastOf, chips, drawBench, drawCast, drawHat, fishing, personOf, 
 
 export function makeView(canvas) {
   const V = { canvas, g: canvas.getContext('2d'), zoom: 1, x: 0, y: 0, w: 1, h: 1, tile: 40, px: 45, seen: new Map(), land: null, tint: null, tintAt: -1, edges: [], shade: null, light: null };
-  V.toWorld = (px, py) => ({ x: V.x + (px - V.w / 2) / V.tile, y: V.y + (py - V.h / 2) / V.tile });
-  return V;
+  return Object.assign(V, FLAT(V));
 }
+// What the page asks of a view. The view in depth answers the same questions in its own way.
+const DOORS = { city: [1.6, 3.9], world: [0.85, 4.4], build: [1.2, 2.4], quests: [0.95, 1.8] };
+const FLAT = (V) => ({
+  draw: drawFrame, yaw: 0, tall: TALL, foot: 1.2, seat: 1.68, portrait: null,
+  // A point of the land under the finger, or above it at a height.
+  toWorld: (px, py, up = 0) => ({ x: V.x + (px - V.w / 2) / V.tile, y: V.y + (py - V.h / 2) / V.tile + up }),
+  at: (x, y, up = 0) => [V.w / 2 + (x - V.x) * V.tile, V.h / 2 + (y - up - V.y) * V.tile],
+  miss: (px, py, x, y, up) => { const p = V.toWorld(px, py, up); return Math.hypot(x - p.x, y - p.y); },   // how far off, in tiles
+  // Buildings and the like: the smaller the number, the further in front. Null when missed.
+  onto: (px, py, k, x, y) => { const p = V.toWorld(px, py), [wide, tall] = DOORS[k], dy = p.y - y; return Math.abs(p.x - x) < wide && dy < 0.7 && dy > -tall ? -y : null; },
+  // The crown of a tree covers the tile above it, so the tree in front comes first.
+  node: (px, py, w) => { const p = V.toWorld(px, py); for (const [dy, tree] of [[1, true], [0], [0.75], [1.3, true], [1.9, true]]) if (inside(p.x, p.y + dy)) { const i = at(p.x, p.y + dy); if (w.kind[i] && w.left[i] && (!tree || w.kind[i] === 1)) return i; } return -1; },
+});
+export const flatten = (V) => Object.assign(V, FLAT(V));
 
 export function fit(V) {
   const r = V.canvas.getBoundingClientRect(), d = Math.min(V.most ??= 2, devicePixelRatio || 1);
@@ -49,13 +62,13 @@ function edgesOf(w) {
     const step = all / Math.max(1, Math.round(all / 3.4)), posts = [{ ...p[0], i: 0 }]; let gone = 0;
     for (let i = 1; i < p.length; i++) { const l = Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y); while (gone + l >= step * posts.length - 1e-6 && l > 0) { const f = (step * posts.length - gone) / l; posts.push({ x: p[i - 1].x + (p[i].x - p[i - 1].x) * f, y: p[i - 1].y + (p[i].y - p[i - 1].y) * f, i }); } gone += l; }
     const path = new Path2D(); p.forEach((o) => path.lineTo(o.x, o.y));
-    lines.push({ path, posts, line: p, home: posts.map((o) => ({ ...o })) });
+    lines.push({ path, posts, line: p, now: p, home: posts.map((o) => ({ ...o })) });
   }
   return lines;
 }
 
 // What an older people left in the wild. It lies where nothing grows, and gives way to roads and cities.
-function relicsOf(w) {
+export function relicsOf(w) {
   const all = [], n = 9;
   for (let by = 0; by < SIZE; by += n) for (let bx = 0; bx < SIZE; bx += n) {
     const r = dice(by * 131 + bx * 17 + 5); if (r() > 0.72) continue;
@@ -73,7 +86,7 @@ function relicsOf(w) {
 // ---------------------------------------------------------------- the hour of the day
 
 // A day begins in the morning and ends with a night. The sun goes from one side to the other.
-function sky(w) {
+export function sky(w) {
   const f = (w.t % DAY) / DAY, night = ease(0.68, 0.79, f) * (1 - ease(0.9, 0.985, f)), gold = clamp(ease(0.54, 0.66, f) * (1 - ease(0.7, 0.8, f)) + ease(0.9, 0.96, f) + (f < 0.1 ? 1 - ease(0, 0.1, f) : 0));
   const to = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
   return { night, lean: night > 0.5 ? 0.5 : -0.85 + 1.85 * clamp((f + 0.04) / 0.72), gold, depth: 0.42 - 0.2 * night, tone: to(to([255, 255, 255], [255, 196, 140], gold * 0.72), [76, 86, 142], night * 0.95) };
@@ -95,7 +108,7 @@ function clouds(g) {   // soft shapes that repeat, thrown on the land as shade
 
 // ---------------------------------------------------------------- a frame
 
-function smoothed(V, o, dt) {
+export function smoothed(V, o, dt) {
   const p = V.seen.get(o.id);
   if (!p || Math.hypot(p.x - o.x, p.y - o.y) > 3) { const n = { x: o.x, y: o.y, up: 0 }; V.seen.set(o.id, n); return n; }
   const k = 1 - Math.exp(-dt * 16), dx = o.x - p.x, dy = o.y - p.y;
@@ -103,18 +116,23 @@ function smoothed(V, o, dt) {
   p.x += dx * k; p.y += dy * k;
   return p;
 }
-const SPLINTERS = { 1: ['#d6ae78', '#8a6848', '#5a7d3c'], 2: ['#c9c2b6', '#87827d', '#ffe9b8'], 3: ['#ffe2ad', '#f39a45', '#7f7469'], 4: ['#f0fbff', '#9ec4dc', '#6b6878'], 5: ['#7b9040', '#d9c2ff', '#2c5636'] };
+export const SPLINTERS = { 1: ['#d6ae78', '#8a6848', '#5a7d3c'], 2: ['#c9c2b6', '#87827d', '#ffe9b8'], 3: ['#ffe2ad', '#f39a45', '#7f7469'], 4: ['#f0fbff', '#9ec4dc', '#6b6878'], 5: ['#7b9040', '#d9c2ff', '#2c5636'] };
 
-export function drawFrame(V, w, me, ui, t, dt) {
-  const { g } = V;
+// What both views keep up with: a new world, zones that move, the city that grows. Says where to look then.
+export function keepUp(V, w, me, ui, t) {
   if (V.world !== w) { V.world = w; V.land = makeLand(w); V.relics = relicsOf(w); V.seen.clear(); V.tintAt = -1; V.zones = V.wave = V.fills = null; V.pull = 1; V.away = false; }
   if (!V.wave && (Math.abs(w.t - V.tintAt) > 0.9 || V.tintAt < 0)) {
     V.tintAt = w.t; if (V.seen.size > 800) V.seen.clear();
     if (!V.zones || w.zone.some((z, i) => z !== V.zones[i])) { const old = V.zones, was = V.reaches; V.zones = w.zone.slice(); V.reaches = new Map(w.markets.map((m) => [m.id, m.reach])); V.edges = edgesOf(w); if (old) begin(V, w, old, was, t); else paintTint(w, V); }
   }
   advance(V, w, me, t);
+  return ui.placing ? null : gaze(V, me, t);
+}
+
+export function drawFrame(V, w, me, ui, t, dt) {
+  const { g } = V, G = keepUp(V, w, me, ui, t);
   // While the city you are in grows, you see all of it.
-  const whole = (V.w < 520 ? 34 : 42) * V.zoom, G = ui.placing ? null : gaze(V, me, t), far = G ? Math.min(1, Math.max(0.4, (Math.min(V.w, V.h * 0.8) / 2 / (G.reach + 1.6)) / whole)) : 1;
+  const whole = (V.w < 520 ? 34 : 42) * V.zoom, far = G ? Math.min(1, Math.max(0.4, (Math.min(V.w, V.h * 0.8) / 2 / (G.reach + 1.6)) / whole)) : 1;
   V.show = !!G?.busy; V.pull = G ? 1 + (far - 1) * G.on : 1; V.tile = whole * V.pull; V.px = sharp(whole * V.dpr, V.zoom !== 1);
   // A device that cannot keep up gets a world with less going on in the air, and then a coarser picture.
   V.slow = (V.slow ?? 0) + (clamp(dt, 0, 0.1) - (V.slow ?? 0)) * 0.02; if (V.slow > 0.03) V.plain = true; else if (V.slow < 0.019) V.plain = false;
@@ -228,7 +246,7 @@ export function drawFrame(V, w, me, ui, t, dt) {
   drawLabels(V, w, me, ui, t, seen, piles, dt);
 }
 
-const woods = (w, x, y) => { let n = 0; for (let b = Math.max(0, y - 2); b <= Math.min(SIZE - 1, y + 2); b++) for (let a = Math.max(0, x - 2); a <= Math.min(SIZE - 1, x + 2); a++) { const i = b * SIZE + a; if (w.kind[i] === 1 && w.left[i]) n++; } return n > 3; };
+export const woods = (w, x, y) => { let n = 0; for (let b = Math.max(0, y - 2); b <= Math.min(SIZE - 1, y + 2); b++) for (let a = Math.max(0, x - 2); a <= Math.min(SIZE - 1, x + 2); a++) { const i = b * SIZE + a; if (w.kind[i] === 1 && w.left[i]) n++; } return n > 3; };
 // The stone in the market breathes light, and sparks rise from it.
 function ward(g, t, id) {
   const v = CALM ? 0.5 : 0.5 + Math.sin(t * 1.4 + id) * 0.5; g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.3 + v * 0.25; g.drawImage(glowOf('ward'), -1, -2.6, 2, 2);
@@ -268,8 +286,8 @@ function look(V, eye, spot, dt, cover) {
 }
 
 // What floats above the land: gauges, signs and numbers, and no words.
-function drawLabels(V, w, me, ui, t, seen, piles, dt) {
-  const { g } = V, at = (x, y) => [V.w / 2 + (x - V.x) * V.tile, V.h / 2 + (y - V.y) * V.tile];
+export function drawLabels(V, w, me, ui, t, seen, piles, dt) {
+  const { g, at } = V;
   g.setTransform(V.dpr, 0, 0, V.dpr, 0, 0);
   g.textAlign = 'center'; g.lineJoin = 'round';
   const word = (s, x, y, size, c = '#f8ecca', edge = INK) => { g.font = `800 ${size + 1}px 'Alegreya Sans', sans-serif`; g.strokeStyle = edge; g.lineWidth = 3.5; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); };
@@ -279,13 +297,13 @@ function drawLabels(V, w, me, ui, t, seen, piles, dt) {
   if (!V.show) for (const m of w.markets) if (Math.hypot(m.x - me.x, m.y - me.y) < 8) for (const [k, o] of Object.entries(SQUARE)) if (k !== 'market') sign(o.sign, ...at(m.x + o.x, m.y + o.y + 0.34), 26);
   for (const { s, p, value } of piles) if (s === me || (value >= 1 && Math.hypot(p.x - me.x, p.y - me.y) < 7)) { const [x, y] = at(p.x, p.y + 0.52); word(ui.num(value), x, y + (s === me ? 4 : 1), s === me ? 16 : 13, '#ffd97a'); }
   for (const s of w.settlers) if (seen(s)) {
-    const p = V.seen.get(s.id) ?? s, [x, y] = at(p.x, p.y - (s.moving && riding(w, s) ? 1.68 : 1.2) - (s.eq.vanity ? 0.24 : 0));
+    const p = V.seen.get(s.id) ?? s, [x, y] = at(p.x, p.y, (s.moving && riding(w, s) ? V.seat : V.foot) + (s.eq.vanity ? 0.24 : 0));
     word(String(level(s)), x, y - (s === me ? 6 : 0), 13, ui.pick?.id === s.id ? '#ffffff' : '#ffd97a');   // the level everyone can see
     if (s.hp < HP - 1) bar(x, y - (s === me ? 24 : 18), s.hp / HP, '#d6402f');
     if (s.got && w.t - s.got.t < 0.9 && s === me) { const up = y - 26 - (w.t - s.got.t) * 26; word('+1', x - 13, up + 5, 15, '#ffd97a'); sign(baseOf(s.got.id), x + 11, up, 26); }
   }
-  for (const a of w.animals) if (!a.dead && a.hp < ANIMALS[a.k].hp && seen(a)) { const [x, y] = at(a.x, a.y - (TALL[a.k] ?? 1.25)); bar(x, y, a.hp / ANIMALS[a.k].hp, '#d6402f'); }
-  for (const m of w.markets) if (seen(m, 4)) gauges(g, V, m, ...at(m.x, m.y - 2.95), 13, t, dt);
+  for (const a of w.animals) if (!a.dead && a.hp < ANIMALS[a.k].hp && seen(a)) { const [x, y] = at(a.x, a.y, V.tall[a.k] ?? 1.25); bar(x, y, a.hp / ANIMALS[a.k].hp, '#d6402f'); }
+  for (const m of w.markets) if (seen(m, 4)) gauges(g, V, m, ...at(m.x, m.y, 2.95), 13, t, dt);
   const T = me.task;
   if (T && T.t > 0 && !me.moving) {
     const full = T.k === 'gather' ? swingTime(me, NODES[w.kind[T.i]]?.gives ?? 'wood') : T.k === 'skin' ? swingTime(me, hideOf(w.animals.find((a) => a.id === T.id))) : T.k === 'craft' ? craftTime(me, T.id) : T.k === 'build' ? BUILDINGS[T.b].time : T.k === 'open' ? 3 : T.k === 'steal' ? THEFT_TIME : 1;
@@ -331,6 +349,10 @@ export function drawMap(canvas, V, w, me, t = 0) {
   for (const c of w.camps) if (c.seen[me.id]) { const x = c.x * k, y = c.y * k; sign(x, y, z * 0.8, '#efe0b6', [-0.7, -0.4, 0, -0.8, 0.7, -0.4, 0.6, 0.3, 0.32, 0.4, 0.3, 0.75, -0.3, 0.75, -0.32, 0.4, -0.6, 0.3], [-0.62, -0.5, -1.15, -1.1, -0.95, -0.3], [0.62, -0.5, 1.15, -1.1, 0.95, -0.3]); for (const q of [-1, 1]) ell(g, x + q * z * 0.24, y - z * 0.05, z * 0.15, z * 0.17, INK); }   // a horned skull
   for (const m of w.markets) sign(m.x * k, m.y * k, z, m.reach === 0 ? '#8a8078' : '#a3231b', [-0.9, 0.7, -0.9, -0.7, -0.55, -0.7, -0.55, -0.4, -0.2, -0.4, -0.2, -1.0, 0.2, -1.0, 0.2, -0.4, 0.55, -0.4, 0.55, -0.7, 0.9, -0.7, 0.9, 0.7, 0.22, 0.7, 0.22, 0.2, 0, 0, -0.22, 0.2, -0.22, 0.7]);
   ping(g, V, k, t);
+  if (V.yaw) {   // which way you look, once the world is turned
+    const r = Math.max(6, wide / 40), a = -V.yaw - Math.PI / 2, at = (t, d) => [me.x * k + Math.cos(t) * r * d, me.y * k + Math.sin(t) * r * d], tip = [...at(a, 3.7), ...at(a + 0.75, 1.5), ...at(a - 0.75, 1.5)];
+    g.strokeStyle = INK; g.lineWidth = r * 0.7; g.lineJoin = 'round'; g.beginPath(); for (let i = 0; i < 6; i += 2) g.lineTo(tip[i], tip[i + 1]); g.closePath(); g.stroke(); poly(g, '#ffdf8f', ...tip);
+  }
   for (const [c, l] of [[INK, 5], ['#ffdf8f', 2.4]]) { g.strokeStyle = c; g.lineWidth = l * (big ? 1.3 : 1); g.beginPath(); g.arc(me.x * k, me.y * k, Math.max(6, wide / 40), 0, 7); g.stroke(); }
   if (me.fell && w.t - me.fell.t < 300) { g.strokeStyle = '#c3281b'; g.lineWidth = Math.max(2.5, wide / 110); const x = me.fell.x * k, y = me.fell.y * k, r = Math.max(4, wide / 50); g.beginPath(); g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r); g.lineTo(x - r, y + r); g.stroke(); }
   if (big) {   // a wind rose where the sea is

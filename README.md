@@ -26,7 +26,11 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 | Read what a picture means | Rest the mouse on it, or hold a finger on it | |
 | Send a message away | Tap it or its ✕. It leaves by itself after six seconds | |
 | Rules, start over | The menu under the small map | |
-| Zoom | Wheel | |
+| Come closer or go further away | Wheel, or two fingers | |
+| Turn the world | Drag with the right button, or twist two fingers | Q, R |
+| Change between 3D and the flat view | The menu under the small map | |
+
+The world is shown in 3D, seen from above. Where that is not possible you get the flat view, and the menu lets you choose it yourself, which helps on an old phone. However you turn the world, up on the stick is always away from you. An arrow on the small map shows which way you look.
 
 Skills, items, actions and tabs show their names beside their pictures. Everything else is a picture or a number, and explains itself when you hold it.
 
@@ -124,17 +128,18 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 | `src/ui/say.js` | Which pictures and names stand for which message |
 | `src/ui/wave.js` | A zone growing: gauges, light, waves and the border moving out |
 | `src/ui/aim.js` | What the buttons on the right do: the closest thing for the red one, and the best offers for the small ones |
-| `src/ui/draw.js` | The picture of the world, layer by layer, with sun, shade and night. All of it is drawn by code, there are no image files: `land.js` paints ground, water and roads, `nature.js` trees, rocks and crystals, `town.js` the keep, houses, treasure, rune stones and old ruins, `folk.js` people, beasts and goblins, `foes.js` the other races and their lairs, `paint.js` holds the brushes |
+| `src/ui3d/` | The world in 3D. `view.js` holds the camera, the light of the hour, the taps and what stands where. `ground.js` makes hills, shores and water, `nature.js`, `town.js` and `figures.js` model everything on them from simple shapes that `clay.js` provides, `light.js` lets lamps and fires glow, `air.js` does smoke and sparks. There are no model files |
+| `src/ui/draw.js` | The flat view, and what both views share. It is drawn layer by layer, with sun, shade and night. All of it is drawn by code, there are no image files: `land.js` paints ground, water and roads, `nature.js` trees, rocks and crystals, `town.js` the keep, houses, treasure, rune stones and old ruins, `folk.js` people, beasts and goblins, `foes.js` the other races and their lairs, `paint.js` holds the brushes |
 | `src/ui/skin.js` | Draws the oak and the vellum behind the panels when the game starts |
 | `src/main.js` | Clock, controls and saving |
 
 `src/sim/` never touches the page and runs in Node, so a server could run it as it is, with players sending the same commands over the network.
 
 ```
-npm test                     # the rules, the zones, and eight days of a world running by itself
+npm test                     # the rules, the zones, eight days of a world running by itself, and every 3D model
 npm run simulate -- 40 1 2   # 40 days of worlds 1 and 2 with 120 settlers, one line a day
 ```
 
-`vendor/` holds the Grenze Gotisch and Alegreya Sans fonts (OFL), with their licences.
+`vendor/` holds the Grenze Gotisch and Alegreya Sans fonts (OFL) and `three.js` (MIT), each with its licence. `three.js` is release 188 of [three](https://www.npmjs.com/package/three), cut down to the parts the game uses and made into one file with esbuild. It is only fetched for the 3D view.
 
 Every push to `main` runs the tests and, if they pass, publishes the site (`.github/workflows/pages.yml`). In the repository settings, Pages must have GitHub Actions as its source.

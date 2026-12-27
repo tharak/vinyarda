@@ -26,8 +26,8 @@ main { flex: 1; min-height: 0; position: relative; display: flex; flex-direction
 #stage { flex: 1; min-height: 0; position: relative; overflow: hidden; background: #102e46; }
 /* The light falls off towards the edges, and everything else lies above that. */
 #stage::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse 75% 78% at 50% 48%, transparent 55%, #0d071a80 100%); }
-#stage > :not(#world) { z-index: 2; }
-#world { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: pointer; }
+#stage > :not(#world, #deep) { z-index: 2; }
+#world, #deep { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: pointer; }
 /* Around the map: who you are, where things are, and what your thumbs need. The middle stays free. */
 #side { position: absolute; left: 12px; top: 12px; width: 250px; display: grid; gap: 8px; justify-items: start; pointer-events: none; }
 #hint, #feed p, #toast, #work, #tip { border: 1px solid #a97f33; border-radius: 3px; background: linear-gradient(#ffffff0f, #00000040), var(--oak), #38241a; box-shadow: 0 0 0 2px #120a0a, 0 3px 8px #0008; color: var(--pale); text-shadow: 0 1px 1px #000; }
@@ -235,4 +235,4 @@ th, td { padding: 6px 4px; text-align: right; border-bottom: 1px solid var(--lin
 @media (max-height: 700px) { #how li { min-height: 44px; padding: 2px 12px; } #how i { width: 40px; height: 40px; } .over > div { gap: 8px; } }
 @media (max-height: 480px) and (min-width: 640px) { .doll > div { gap: 4px; } .doll .cell { height: 45px; } .doll figure { height: 241px; } #doll { height: 238px; } #intro > div { max-width: 780px; } #how { grid-template-columns: 1fr 1fr; } [data-quick='1'] { right: 224px; bottom: 36px; } }
 /* The smallest phones: the names stay, and some of their pictures go. */
-@media (max-width: 359px) { #tabs button { padding: 0 7px; } #tabs button .sign { display: none; } #doing { gap: 5px; } #doing > span { gap: 4px; } #doing .say { font-size: 14px; } #how li:has(i) span[data-pic], #page .crafts:not(.one) .bar .sign { display: none; } #how li b { width: auto; margin-left: 0; } #how li:not(:has(i)) { display: grid; gap: 4px; padding: 5px 12px; } }
+@media (max-width: 359px) { #hint { max-width: 100%; font-size: 13px; } #hint .says { flex-wrap: wrap; } #tabs button { padding: 0 7px; } #tabs button .sign { display: none; } #doing { gap: 5px; } #doing > span { gap: 4px; } #doing .say { font-size: 14px; } #how li:has(i) span[data-pic], #page .crafts:not(.one) .bar .sign { display: none; } #how li b { width: auto; margin-left: 0; } #how li:not(:has(i)) { display: grid; gap: 4px; padding: 5px 12px; } }
