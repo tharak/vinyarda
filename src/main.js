@@ -5,7 +5,7 @@ import { createWorld, step, act, saveWorld, loadWorld, settler, market, pileSpot
 import { makeView, fit, drawFrame, drawMap } from './ui/draw.js';
 import { skin } from './ui/skin.js';
 import { title, page, tabsOf, subOf, describe, placing, firstSpot, nextStep, num } from './ui/panels.js';
-import { closest, handy, BADGE } from './ui/aim.js';
+import { closest, handy } from './ui/aim.js';
 import { icon, sign } from './ui/icons.js';
 import { row, spoken } from './ui/say.js';
 import { portraitOf } from './ui/folk.js';
@@ -23,7 +23,7 @@ const saved = read();
 try { if (!saved) throw 0; start(loadWorld(saved)); } catch { start(createWorld(fresh())); $('intro').hidden = false; }
 
 skin();
-for (const e of document.querySelectorAll('[data-pic]')) e.innerHTML = row(e.dataset.pic, e.closest('#how') ? 38 : 30);
+for (const e of document.querySelectorAll('[data-pic]')) e.innerHTML = row(e.dataset.pic, e.closest('#how') ? (innerWidth < 600 ? 27 : 38) : 30);
 const V = makeView($('world')), mini = $('mini');
 new ResizeObserver(() => fit(V)).observe($('world'));
 fit(V);
@@ -241,7 +241,7 @@ function suggest() {
     if (o && old && keyOf(o) !== keyOf(old)) b.since = performance.now();
     if (b.dataset.v === look) return;
     b.dataset.v = look; b.hidden = !o;
-    if (o) { b.innerHTML = `${sign(o.icon, 36)}<span class="badge">${sign(BADGE[o.verb], 20)}</span>${o.n > 1 ? `<i>${o.n > 99 ? '99+' : o.n}</i>` : ''}<kbd>${k + 1}</kbd>`; b.setAttribute('aria-label', `${o.verb}${o.n > 1 ? ` ${o.n}` : ''} ${ITEMS[o.icon] ? low(o.icon) : ''}`.trim()); }
+    if (o) { b.innerHTML = `${sign(o.icon, 32)}<b>${o.verb}</b>${o.n > 1 ? `<i>${o.n > 99 ? '99+' : o.n}</i>` : ''}<kbd>${k + 1}</kbd>`; b.setAttribute('aria-label', `${o.verb}${o.n > 1 ? ` ${o.n}` : ''} ${ITEMS[o.icon] ? low(o.icon) : ''}`.trim()); }
   });
 }
 function help(k) {
@@ -256,22 +256,22 @@ function help(k) {
 const low = (id) => ITEMS[id].name.toLowerCase(), more = (n) => (n > 1 ? `, ${n} to go` : '');
 // What you are at: a picture, what else to show, how far along it is, whether time may run faster for it, and the words.
 const DOING = {
-  gather(T) { const n = NODES[w.kind[T.i]]; if (!n) return null; const id = n.gives; return { text: `${n.water ? 'Fishing for' : 'Gathering'} ${low(id)}, ${w.left[T.i]} left here`, icon: id, pics: id === 'pike' ? `bait:${stock(me, null, 'bait')}` : '', f: me.moving ? 0 : T.t / swingTime(me, id), fast: true }; },
-  skin: (T) => ({ text: 'Skinning', icon: 'hide', f: T.t / swingTime(me, 'hide'), fast: true }),
-  craft(T) { const rest = me.queue.filter((q) => q.id !== T.id).slice(0, 4); return { text: `Making ${low(T.id)}${more(T.n)}`, icon: T.id, n: T.n, pics: rest.map((q) => q.id).join(' '), f: T.t / craftTime(me, T.id), fast: true, queue: true }; },
-  recycle: (T) => ({ text: `Taking apart ${low(T.id)}${more(T.n)}`, icon: T.id, n: T.n, pics: 'recycle', f: T.t / recycleTime(me, T.id), fast: true }),
+  gather(T) { const n = NODES[w.kind[T.i]]; if (!n) return null; const id = n.gives; return { say: `${n.water ? 'Fishing for' : 'Gathering'} ${low(id)}`, text: `${n.water ? 'Fishing for' : 'Gathering'} ${low(id)}, ${w.left[T.i]} left here`, icon: id, pics: id === 'pike' ? `bait:${stock(me, null, 'bait')}` : '', f: me.moving ? 0 : T.t / swingTime(me, id), fast: true }; },
+  skin: (T) => ({ say: 'Skinning', text: 'Skinning', icon: 'hide', f: T.t / swingTime(me, 'hide'), fast: true }),
+  craft(T) { const rest = me.queue.filter((q) => q.id !== T.id).slice(0, 4); return { say: `Making ${low(T.id)}`, text: `Making ${low(T.id)}${more(T.n)}`, icon: T.id, n: T.n, pics: rest.map((q) => q.id).join(' '), f: T.t / craftTime(me, T.id), fast: true, queue: true }; },
+  recycle: (T) => ({ say: 'Taking apart', text: `Taking apart ${low(T.id)}${more(T.n)}`, icon: T.id, n: T.n, f: T.t / recycleTime(me, T.id), fast: true }),
   haul: (T) => homewards(T, market(w, T.m)?.name),
   // Any other walk into a city with a full bag is a way home too.
   go: (T) => (load(me) >= room(me) && marketOf(w, T.x, T.y) ? homewards(T, marketOf(w, T.x, T.y).name) : null),
-  fight(T) { const a = T.prey && w.animals.find((o) => o.id === T.id); return { text: T.prey ? `Hunting a ${ANIMALS[a?.k ?? 'deer'].name.toLowerCase()}` : `Fighting ${settler(w, T.id).name}`, icon: 'swords', pics: T.prey ? a?.k ?? 'deer' : 'person' }; },
-  build: (T) => ({ text: `Building a ${BUILDINGS[T.b].name.toLowerCase()}`, icon: T.b === 'house' ? 'house' : 'castle', f: me.moving ? 0 : T.t / BUILDINGS[T.b].time }),
-  open: () => ({ text: 'Opening the chest', icon: 'chest' }), loot: () => ({ text: 'Fetching a dropped bag', icon: 'sack' }), steal: (T) => ({ text: T.m ? 'Reaching into a treasure' : 'Reaching into a bag', icon: 'hand' }),
+  fight(T) { const a = T.prey && w.animals.find((o) => o.id === T.id); const what = ANIMALS[a?.k ?? 'deer'].name.toLowerCase(), who = !T.prey && settler(w, T.id).name; return { say: who ? `Fighting ${who}` : `Hunting ${what}`, text: who ? `Fighting ${who}` : `Hunting a ${what}`, icon: 'swords', pics: T.prey ? a?.k ?? 'deer' : 'person' }; },
+  build: (T) => ({ say: 'Building', text: `Building a ${BUILDINGS[T.b].name.toLowerCase()}`, icon: T.b === 'house' ? 'house' : 'castle', f: me.moving ? 0 : T.t / BUILDINGS[T.b].time }),
+  open: () => ({ say: 'Opening the chest', text: 'Opening the chest', icon: 'chest' }), loot: () => ({ say: 'Fetching a bag', text: 'Fetching a dropped bag', icon: 'sack' }), steal: (T) => ({ say: 'Stealing', text: T.m ? 'Reaching into a treasure' : 'Reaching into a bag', icon: 'hand' }),
 };
-const homewards = (T, name) => ({ text: `Your bag is full. Taking it to ${name}`, icon: 'sack', pics: `arrow chest boot:${Math.round(dist(me, T))}`, fast: true });
+const homewards = (T, name) => ({ say: 'Taking it home', text: `Your bag is full. Taking it to ${name}`, icon: 'sack', pics: `arrow chest boot:${Math.round(dist(me, T))}`, fast: true });
 function doing() {
   const now = DOING[me.task?.k]?.(me.task);
   if (now) return now;
-  if (me.paving) return { text: 'Laying road as you walk', icon: 'road', pics: `block:${stock(me, null, 'block')} plank:${stock(me, null, 'plank')}` };
+  if (me.paving) return { say: 'Laying road', text: 'Laying road as you walk', icon: 'road', pics: `block:${stock(me, null, 'block')} plank:${stock(me, null, 'plank')}` };
   return me.queue.length && !me.task ? { text: cannotCraft(w, me, me.queue[0].id) ?? '', icon: me.queue[0].id, why: true, queue: true } : null;
 }
 // News: at most three at a time, for a few seconds each, whatever the speed of the world. A tap sends one away.
@@ -311,13 +311,13 @@ function refresh(now = false) {
   $('work').hidden = !at?.text;
   if (at?.text) {
     show('work-icon', at.icon, () => icon(at.icon, 36)).setAttribute('aria-label', at.text);
-    show('doing', `${at.n ?? ''} ${at.pics ?? ''} ${at.why ? at.text : ''}`, () => `${at.n > 1 ? `<b>×${at.n}</b>` : ''}${at.why ? spoken(at.text) : row(at.pics ?? '', 24)}`);
+    show('doing', `${at.say ?? ''} ${at.n ?? ''} ${at.pics ?? ''} ${at.why ? at.text : ''}`, () => `${at.say ? `<b class="say">${at.say}</b>` : ''}${at.n > 1 ? `<b>×${at.n}</b>` : ''}${at.why ? spoken(at.text) : row(at.pics ?? '', 24)}`);
     $('work-bar').style.width = `${Math.min(1, at.f ?? 0) * 100}%`;
-    $('faster').hidden = !at.fast; $('faster').setAttribute('aria-pressed', ui.speed > 1); $('faster').setAttribute('aria-label', ui.speed > 1 ? 'Slow down' : 'Speed up'); $('drop-queue').hidden = !at.queue;
+    $('faster').hidden = !at.fast; $('faster').setAttribute('aria-pressed', ui.speed > 1); $('faster').setAttribute('aria-label', ui.speed > 1 ? 'Slow down' : 'Speed up'); set('pace', ui.speed > 1 ? 'Slow down' : 'Speed up'); $('drop-queue').hidden = !at.queue;
   }
   ui.aim = ui.placing || ui.tab ? null : closest(w, me);
-  const o = ui.aim ?? (ui.tab ? closest(w, me) : null), badge = o?.badge ?? BADGE[o?.verb], sight = o ? `${o.verb} ${o.icon} ${o.n ?? ''} ${badge} ${!!o.off}` : '';
-  if ($('act').dataset.v !== sight) { $('act').dataset.v = sight; $('act-icon').innerHTML = sign(o?.icon ?? 'hand', 54) + (o?.n > 1 ? `<i>${o.n}</i>` : ''); $('act-badge').innerHTML = badge ? sign(badge, 28) : ''; $('act-badge').hidden = !badge; $('act').classList.toggle('none', !o || !!o.off); $('act').setAttribute('aria-label', o ? `${o.verb}${o.quest ? ` ${o.n} ${low(o.icon)}` : ITEMS[o.badge] ? ` ${low(o.badge)}` : ANIMALS[o.badge] ? ` a ${ANIMALS[o.badge].name.toLowerCase()}` : ''}${o.off ? '. You lack the tool or the skill' : ''}` : 'Nothing close'); }
+  const o = ui.aim ?? (ui.tab ? closest(w, me) : null), badge = o?.badge, sight = o ? `${o.verb} ${o.icon} ${o.n ?? ''} ${badge} ${!!o.off}` : '';
+  if ($('act').dataset.v !== sight) { $('act').dataset.v = sight; $('act-icon').innerHTML = sign(o?.icon ?? 'hand', 46) + (o?.n > 1 ? `<i>${o.n}</i>` : ''); set('act-verb', o?.verb ?? ''); $('act-badge').innerHTML = badge ? sign(badge, 24) : ''; $('act-badge').hidden = !badge; $('act').classList.toggle('none', !o || !!o.off); $('act').setAttribute('aria-label', o ? `${o.verb}${o.quest ? ` ${o.n} ${low(o.icon)}` : ITEMS[o.badge] ? ` ${low(o.badge)}` : ANIMALS[o.badge] ? ` a ${ANIMALS[o.badge].name.toLowerCase()}` : ''}${o.off ? '. You lack the tool or the skill' : ''}` : 'Nothing close'); }
   $('craft-button').classList.toggle('can', Object.keys(RECIPES).some((id) => canQueue(w, me, id) > 0));
   suggest();
   drawFace();
@@ -336,8 +336,8 @@ function refresh(now = false) {
   ui.cover = innerWidth < 760 ? $('panel').offsetHeight : 0;   // how much of the map the page hides
   // Leave the panel alone while someone is typing in it or pressing on it.
   if (!now && (held || ($('page').contains(document.activeElement) && typing()))) return;
-  const h = title(w, me, ui), tall = tabsOf(me, ui); set('title', h.text); $('title').classList.toggle('sr', !h.named); show('about', h.about ?? '', () => h.about ?? ''); show('mark', h.sign ?? '', () => (h.sign ? sign(h.sign, 30) : '')).hidden = !!tall || !h.sign;
-  const tabs = tabsOf(me, ui), sub = subOf(me, ui), buttons = tabs ? Object.entries(tabs).map(([k, [n, s]]) => `<button data-tab="${k}" aria-pressed="${k === sub}" aria-label="${n}">${sign(s, 26)}</button>`).join('') : '';
+  const h = title(w, me, ui), tall = tabsOf(me, ui); set('title', h.text); $('title').classList.toggle('sr', !h.named || !!tall); show('about', h.about ?? '', () => h.about ?? ''); show('mark', h.sign ?? '', () => (h.sign ? sign(h.sign, 30) : '')).hidden = !!tall || !h.sign;
+  const tabs = tabsOf(me, ui), sub = subOf(me, ui), buttons = tabs ? Object.entries(tabs).map(([k, [n, s]]) => `<button data-tab="${k}" aria-pressed="${k === sub}" aria-label="${n}">${sign(s, 21)}<span>${n}</span></button>`).join('') : '';
   show('tabs', buttons, () => buttons);
   if (ui.tab === 'craft') ui.wide = $('page').clientWidth - 20;   // the room the tree has
   const body = page(w, me, ui);
@@ -367,7 +367,7 @@ function alarm() {
   const attack = me.hurtAt - hurt > 10, isFull = load(me) >= room(me), filled = isFull && !full;
   hurt = me.hurtAt; full = isFull;
   if (ui.speed <= 1 || !(attack || filled)) return false;
-  pace(1); if (attack || me.task?.k !== 'haul') toast(attack ? 'You are under attack. Time runs at its normal speed again.' : 'Your bag is full.');   // on the way home you are told already
+  pace(1); if (attack) toast('You are under attack. Time runs at its normal speed again.');   // of a full bag the news tells
   return true;
 }
 
@@ -389,7 +389,7 @@ function frame(now) {
 }
 addEventListener('pagehide', write);
 document.addEventListener('visibilitychange', () => { if (document.hidden) write(); });
-$('craft-icon').innerHTML = sign('anvil', 34); $('bag-icon').innerHTML = sign('pack', 34); $('faster').innerHTML = sign('fast', 26);
+$('craft-icon').innerHTML = sign('anvil', 34); $('bag-icon').innerHTML = sign('pack', 34); $('faster').insertAdjacentHTML('afterbegin', sign('fast', 20));
 
 // ---------------------------------------------------------------- what a picture means
 // The mouse resting on one, or a finger held on it, brings up its words. Such a press does nothing else.

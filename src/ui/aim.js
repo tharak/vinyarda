@@ -8,9 +8,6 @@ const VERB = { wood: 'Chop', herb: 'Pick', trout: 'Fish', pike: 'Fish' };
 const TOOL = { axe: 'copper_axe', pick: 'copper_pick', knife: 'copper_knife', weapon: 'copper_sword', rod: 'rod' };   // the picture of a crude one
 const PLACE = { market: ['Trade', 'coins'], quests: ['Quests', 'scroll'], build: ['Build', 'house'], city: ['City', 'castle'], world: ['Map', 'map'] };
 
-// The small sign on a button: what the thing on it is for.
-export const BADGE = { Heal: 'heart', Wear: 'helm', Deliver: 'scroll', Upgrade: 'up', 'Put in': 'chest', Give: 'castle', Offer: 'goblin', Make: 'anvil' };
-
 // Returns null or { verb, icon, at, d } with one of send (a command), visit, pile or pick. The icon is the thing you
 // would use for it, `tool` its slot and `badge` what you would use it on. `off` means that you lack the tool or the skill, and `send` will say so.
 // `at` is the thing itself, or the spot to stand on. `mark` and `wide` say where to draw a ring instead.

@@ -24,14 +24,14 @@
     </div>
     <div id="dock">
       <div id="card" hidden></div>
-      <div id="work" hidden><span id="work-icon" role="img"></span><span class="bar"><i id="work-bar"></i><span id="doing"></span></span><button id="faster" class="fast" data-fast aria-pressed="false" aria-label="Speed up"></button><button id="drop-queue" data-do="unqueue" data-args="{}" aria-label="Clear the queue">✕</button></div>
+      <div id="work" hidden><span id="work-icon" role="img"></span><span class="bar"><i id="work-bar"></i><span id="doing"></span></span><button id="faster" class="fast" data-fast aria-pressed="false" aria-label="Speed up"><small id="pace">Speed up</small></button><button id="drop-queue" data-do="unqueue" data-args="{}" aria-label="Clear the queue">✕</button></div>
     </div>
     <div id="stick" aria-hidden="true"><i id="knob"></i></div>
     <div id="pad">
-      <button id="craft-button" data-open="craft" aria-label="Craft"><span id="craft-icon"></span></button>
+      <button id="craft-button" data-open="craft" aria-label="Craft"><span id="craft-icon"></span><b class="tag">Craft</b></button>
       <button id="bag-button" data-open="me" data-sub="bag" aria-label="Your bag"><span id="bag-icon"></span><span id="load">0/30</span></button>
       <button class="quick" data-quick="0" hidden></button><button class="quick" data-quick="1" hidden></button><button class="quick" data-quick="2" hidden></button>
-      <button id="act" aria-label="Nothing close"><span id="act-icon"></span><span id="act-badge" class="badge"></span><kbd>E</kbd></button>
+      <button id="act" aria-label="Nothing close"><span id="act-icon"></span><b id="act-verb"></b><span id="act-badge" class="badge"></span><kbd>E</kbd></button>
     </div>
     <p id="toast" role="status" hidden></p>
   </div>
@@ -48,15 +48,15 @@
   <div>
     <h1 id="intro-title">Vinyarda</h1>
     <ol id="how">
-      <li role="img" aria-label="Walk with the stick, the arrow keys or WASD, or tap the ground."><i class="stick-pic"></i><span data-pic="arrow boot"></span></li>
-      <li role="img" aria-label="The red button, or E, does whatever is closest: chop, fish, fight, deliver, or open the building you stand at. The small ones offer what else makes sense there."><i class="act-pic" data-pic="copper_axe"></i><span data-pic="arrow tree arrow wood"></span></li>
-      <li role="img" aria-label="The anvil button, or C, opens everything you can make, anywhere, from what you carry."><i class="craft-pic" data-pic="anvil"></i><span data-pic="arrow plank copper_axe bag"></span></li>
-      <li role="img" aria-label="The market is the heart of the city. Bring it timber, stone, food, and metal or hides. Once it has all it needs of the four, the zone grows. Upkeep never stops: when people leave, the city falls to ruin."><span data-pic="wood stone meat goods arrow ring"></span></li>
-      <li role="img" aria-label="Inside the zone settlers cannot fight each other, and houses can be built. One coin is one second of work: the market buys at that price and sells at ten times it."><span data-pic="ring arrow shield house coins"></span></li>
-      <li class="bad" role="img" aria-label="Outside, wolves bite and settlers may rob you. Die, and you lose all you carry and wear. Goblins raid cities for their lairs. They fear numbers, and gifts win them over."><span data-pic="wolf swords goblin arrow skull arrow sack"></span></li>
-      <li role="img" aria-label="Hold a finger or the mouse on any picture, and it tells you what it is."><span data-pic="hand arrow ask"></span><b>Hold any picture to read it</b></li>
+      <li role="img" aria-label="Walk with the stick, the arrow keys or WASD, or tap the ground."><i class="stick-pic"></i><span data-pic="arrow boot"></span><b>Walk</b></li>
+      <li role="img" aria-label="The red button, or E, does whatever is closest: chop, fish, fight, deliver, or open the building you stand at. The small ones offer what else makes sense there."><i class="act-pic" data-pic="copper_axe"></i><span data-pic="arrow tree arrow wood"></span><b>Do what is closest</b></li>
+      <li role="img" aria-label="The anvil button, or C, opens everything you can make, anywhere, from what you carry."><i class="craft-pic" data-pic="anvil"></i><span data-pic="arrow plank copper_axe bag"></span><b>Craft</b></li>
+      <li role="img" aria-label="The market is the heart of the city. Bring it timber, stone, food, and metal or hides. Once it has all it needs of the four, the zone grows. Upkeep never stops: when people leave, the city falls to ruin."><span data-pic="wood stone meat goods arrow ring"></span><b>Grow the city</b></li>
+      <li role="img" aria-label="Inside the zone settlers cannot fight each other, and houses can be built. One coin is one second of work: the market buys at that price and sells at ten times it."><span data-pic="ring arrow shield house coins"></span><b>Safe inside</b></li>
+      <li class="bad" role="img" aria-label="Outside, wolves bite and settlers may rob you. Die, and you lose all you carry and wear. Goblins raid cities for their lairs. They fear numbers, and gifts win them over."><span data-pic="wolf swords goblin arrow skull"></span><b>Danger outside</b></li>
+      <li role="img" aria-label="Hold a finger or the mouse on any picture, and it tells you what it is."><span data-pic="hand arrow ask"></span><b>Hold a picture to read more</b></li>
     </ol>
-    <button id="begin" aria-label="Begin"><span data-pic="arrow"></span></button>
+    <button id="begin" >Begin</button>
   </div>
 </div>
 <p id="tip" aria-hidden="true" hidden></p>

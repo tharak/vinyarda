@@ -1,4 +1,5 @@
-// What the game has to say, in pictures and numbers. Whoever wants the words holds a finger on them.
+// What the game has to say, in pictures and numbers, with the names of items and skills beside theirs.
+// Whoever wants the whole sentence holds a finger on it.
 import { ITEMS, NODES, PROFESSIONS } from '../sim/data.js';
 import { icon, sign } from './icons.js';
 
@@ -8,7 +9,7 @@ const thing = (name) => idOf[name] ?? 'sack', node = (name) => NODES.find((n) =>
 
 // Why something cannot be done: the words to look for, and the pictures that stand for them.
 const WHY = [
-  [/needs (\w+) (\d+)\. You have (\d+)/, (m) => `${craftOf[m[1]]}:${m[3]}/${m[2]} ban`],
+  [/needs (\w+) (\d+)\. You have (\d+)/, (m) => `${craftOf[m[1]]}:${m[3]}/${m[2]}:${m[1]} ban`],
   [/^You need (\d+) coins|needs (\d+) coins set aside/, (m) => `coins:${m[1] ?? m[2]} ban`],
   [/^You need (\d+) (.+?)( on top.*)?\.$/, (m) => `${thing(m[2])}:${m[1]} ban`],
   [/^You have no (.+) to take apart/, (m) => `${thing(m[1])}:0 ban`],
@@ -58,6 +59,7 @@ export function picsOf(text) {
   text = text.replace(/^You stop\. /, ''); for (const [words, pic] of WHY) { const m = words.exec(text); if (m) return typeof pic === 'string' ? pic : pic(m); } return null; }
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-// A row of pictures out of "wood:3 arrow castle". Items lie in a slot, signs do not.
-export const row = (pic, size = 26) => pic.split(' ').filter(Boolean).map((o) => { const [id, n] = o.split(':'); return `<span>${ITEMS[id] ? icon(id, size) : sign(id, id === 'arrow' ? size * 0.7 : size)}${n ? `<b>${n}</b>` : ''}</span>`; }).join('');
-export function spoken(text, pic = picsOf(text)) { return pic ? `<span class="says" role="img" aria-label="${esc(text)}">${row(pic)}</span>` : esc(text); }
+// A row of pictures out of "wood:3 arrow castle", with or without names. A third part is a name of its own, as in
+// "hammer:1/5:Blacksmithing". Items lie in a slot, signs do not.
+export const row = (pic, size = 26, names = false) => pic.split(' ').filter(Boolean).map((o) => { const [id, n, word] = o.split(':'), name = names && (word ?? ITEMS[id]?.name); return `<span>${ITEMS[id] ? icon(id, size) : sign(id, id === 'arrow' ? size * 0.7 : size)}${name ? `<em>${name}</em>` : ''}${n ? `<b>${n}</b>` : ''}</span>`; }).join('');
+export function spoken(text, pic = picsOf(text)) { return pic ? `<span class="says" role="img" aria-label="${esc(text)}">${row(pic, 26, true)}</span>` : esc(text); }

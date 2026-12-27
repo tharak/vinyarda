@@ -22,13 +22,13 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 | Bag | The bag button | B |
 | Craft, anywhere | The anvil button. It turns gold when you can make something | C |
 | Map | Tap the small map | M |
-| Attack a settler | Tap them, then the swords | |
+| Attack a settler | Tap them, then Attack | |
 | Read what a picture means | Rest the mouse on it, or hold a finger on it | |
 | Send a message away | Tap it or its ✕. It leaves by itself after six seconds | |
 | Rules, start over | The menu under the small map | |
 | Zoom | Wheel | |
 
-The game shows pictures and numbers and hardly any words. Only what you tap says its name.
+Skills, items, actions and tabs show their names beside their pictures. Everything else is a picture or a number, and explains itself when you hold it.
 
 The red button always shows what it would do: chop, mine, fish, hunt, loot, open the building or treasure you stand at, or hit back at whoever attacks you. A ring on the ground marks what it means. It never picks a fight with another settler by itself. Its picture is the item it uses, such as your axe beside a tree or the stone that a quest on the notice board asks for.
 
@@ -103,7 +103,7 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 | `src/sim/world.js` | Terrain, resources, zones and finding the way |
 | `src/sim/bots.js` | How the simulated settlers decide |
 | `src/ui/` | The pages that open over the map. `tree.js` lays the craft tree out from the recipes, `icons.js` draws the items |
-| `src/ui/say.js` | Which pictures stand for which message |
+| `src/ui/say.js` | Which pictures and names stand for which message |
 | `src/ui/wave.js` | A zone growing: gauges, light, waves and the border moving out |
 | `src/ui/aim.js` | What the buttons on the right do: the closest thing for the red one, and the best offers for the small ones |
 | `src/ui/draw.js` | The picture of the world, layer by layer, with sun, shade and night. All of it is drawn by code, there are no image files: `land.js` paints ground, water and roads, `nature.js` trees, rocks and crystals, `town.js` the keep, houses, treasure, rune stones and old ruins, `folk.js` people, beasts and goblins, `paint.js` holds the brushes |

@@ -918,3 +918,23 @@ test('a day of news: every message has pictures, all of them drawn', async () =>
   assert.ok(seen.size >= 3, `${seen.size} messages`);
   for (const [text, pic] of seen) { assert.ok(pic, text); for (const p of pic.split(' ')) assert.ok(drawn(p.split(':')[0]), `${p} for "${text}"`); }
 });
+
+// What can be read on a page without holding anything.
+const seen = (html) => html.replace(/<[^>]*>/g, ' ').replace(/&#(\d+);/g, (_, c) => String.fromCharCode(c)).replace(/\s+/g, ' ');
+test('skills, items, actions and tabs show their names, not only their pictures', async () => {
+  const { page, tabsOf } = await import('../src/ui/panels.js'), { row } = await import('../src/ui/say.js'), { w, a, m } = pair();
+  Object.assign(a.inv, { iron_sword: 1, stew: 2, wood: 9 }); a.chests[m.id] = { plank: 4 };
+  const ui = (tab, sub, more = {}) => ({ tab, sub: { [tab]: sub }, look: a.id, at: m.id, speed: 1, wide: 390, ...more }), at = (...o) => seen(page(w, a, ui(...o)));
+  const says = (text, ...names) => { for (const n of names) assert.ok(text.includes(n), `${n} is missing in: ${text.slice(0, 200)}`); };
+  says(at('me', 'skills'), ...Object.values(D.PROFESSIONS));
+  says(at('me', 'gear'), 'Iron sword', 'Wear', ...Object.values(D.SLOTS).map((s) => s.name));
+  says(at('me', 'bag', { sel: 'stew' }), 'Iron sword', 'Stew', 'Wood', 'Use', 'Put in');
+  says(at('market', 'sell', { sel: 'wood' }), 'Wood', 'Plank', 'Give', 'Sell', 'Offer');
+  says(at('pile', 'goods', { sel: 'box:plank' }), 'Plank', 'Wood', 'Take', 'Move');
+  says(at('quests', 'post', { choosing: true }), 'Post', ...Object.values(ITEMS).map((i) => i.name));
+  says(at('build'), 'House', 'Road', 'Lay road', 'Stone block');
+  says(at('craft'), ...Object.values(ITEMS).map((i) => i.name));
+  for (const tab of ['me', 'market', 'pile', 'quests', 'world']) for (const [name] of Object.values(tabsOf(a, ui(tab)))) assert.ok(name.length > 2);
+  assert.equal(seen(row('wood:3 hammer:1/45:Blacksmithing ban', 26, true)).trim(), 'Wood 3 Blacksmithing 1/45');
+  assert.equal(seen(row('wood:3', 26)).trim(), '3');
+});
