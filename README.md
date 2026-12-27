@@ -16,16 +16,21 @@ Then open http://localhost:8080. You need Node 20 or newer and nothing else: the
 
 | | Mouse or touch | Keyboard |
 |---|---|---|
-| Walk | Tap the ground, or press and hold | WASD, arrows |
-| Gather, hunt, loot | Tap it | E for the nearest |
-| Trade, quests, build | Tap its building on the square | |
-| Craft, anywhere | The Craft button | C |
-| Bag, map | Tap yourself, tap the small map | B, M |
-| Start over | Reset world, beside Rules | |
+| Walk | The stick, or tap the ground | WASD, arrows |
+| Act on the closest thing | The red button, or tap the thing itself | E |
+| Your character: gear, bag, skills, today's quests | Your portrait, or tap yourself | G |
+| Bag | The bag button | B |
+| Craft, anywhere | The hammer button | C |
+| Map | Tap the small map | M |
 | Attack a settler | Tap them, then Attack | |
+| Rules, start over | The menu under the small map | |
 | Zoom | Wheel | |
 
-At 4× or 16×, the speed goes back to 1× when an attack on you begins or your bag fills up.
+The red button always says what it would do: chop, mine, fish, hunt, loot, open the building or treasure you stand at, or hit back at whoever attacks you. A ring on the ground marks what it means. It never picks a fight with another settler by itself. Its picture is the item it uses, such as your axe beside a tree or the stone that a quest on the notice board asks for.
+
+Up to three small buttons beside it change with the place too. They deliver to quests, give the city what it runs short of, put your bag in your treasure, wear a better tool from your bag, heal you, offer goblins a gift, or make something from what you carry. What the place asks for comes first. On a keyboard they are 1, 2 and 3.
+
+While you gather, craft or take things apart, a Speed up button makes time run 8 times as fast. It goes back to normal by itself when the work ends, when an attack on you begins, or when your bag fills up.
 
 When gathering, skinning or looting fills your bag, you walk to your treasure in the nearest city and put everything in. Do anything else on the way and the trip is off.
 
@@ -47,7 +52,7 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **Mounts.** Any living city sells a riding horse (60% faster, 3,000 coins) and a swift courser (100% faster, 50,000 coins). A mount is never lost. You ride once you are under way, and not while swimming, laying road or just after being hurt.
 
-**The square.** Every city has the same five places around its cross, and each opens one page: market, notice board, builder's yard, town hall and lookout. You must be there to use them. Your bag and the map open from anywhere. Nothing else can be built on the square.
+**The square.** Every city has the same five places around its cross, and each opens one page: market, notice board, builder's yard, town hall and lookout. You must be there to use them. Your character and the map open from anywhere. Nothing else can be built on the square.
 
 **Treasure.** What each settler owns in a city lies there as a pile of coins of its own, with its worth written under it: the goods kept there and, in the city they call home, their coins. It appears with the first of either and grows with its worth. Its owner can move it to any free spot inside the zone, as often as they like, and can put things in and take them out beside it as well as at the market. Close to where you work saves walking. It is also closer for goblins, who go to the pile itself, and of two alike prefer the nearer one. If the zone shrinks, the pile stays where it is.
 
@@ -79,6 +84,8 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 
 **Crafting needs no building.** Anything can be made anywhere, from what you carry, as long as you have the skill. Beside a market or your own treasure, what you keep there counts too. Working things up on the spot also saves room: two wood make one plank. The Craft button opens a tree of every item in the game: raw materials at the root, and what is made of them on the branches. Gold means you can make it now, faded means it needs more skill. Tap an item to light up everything that goes into it.
 
+**The craft queue.** You can line up as many as 12 different things. Later ones may use what earlier ones make. The queue waits while you walk, gather or fight, and goes on when you stand still. If a part is missing it says which. Tap something in the queue to take it out.
+
 **Recycling.** Anything you can wear or wield can be taken apart again, by whoever has as much skill in Recycling as it took to make. It takes half as long as making it, and each part comes back with a chance that grows from 30% to 70%. That is never worth as much as the thing itself, but it saves buying the parts from the market at 10×. Take apart what you have outgrown, or what goblins left behind.
 
 **Thirteen professions, all open to everyone.** Each goes to 100 and takes time. Copper and iron occur in different regions.
@@ -92,6 +99,7 @@ When gathering, skinning or looting fills your bag, you walk to your treasure in
 | `src/sim/world.js` | Terrain, resources, zones and finding the way |
 | `src/sim/bots.js` | How the simulated settlers decide |
 | `src/ui/` | The pages that open over the map. `tree.js` lays the craft tree out from the recipes, `icons.js` draws the items |
+| `src/ui/aim.js` | What the buttons on the right do: the closest thing for the red one, and the best offers for the small ones |
 | `src/ui/draw.js` | The picture of the world, layer by layer, with sun, shade and night. All of it is drawn by code, there are no image files: `land.js` paints ground, water and roads, `nature.js` trees, rocks and crystals, `town.js` the keep, houses, treasure, rune stones and old ruins, `folk.js` people, beasts and goblins, `paint.js` holds the brushes |
 | `src/ui/skin.js` | Draws the oak and the vellum behind the panels when the game starts |
 | `src/main.js` | Clock, controls and saving |

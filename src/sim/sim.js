@@ -19,7 +19,7 @@ const nameFor = (n) => { const k = n - 1 + NAMES.length, again = Math.floor(k / 
 export function createWorld(seed = 1, { settlers = D.SETTLERS, player = true } = {}) {
   const land = makeLand(seed);
   const w = {
-    v: 11, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
+    v: 12, seed, rng: (seed * 2654435761) >>> 0, t: 0, nextId: 1,
     markets: [], buildings: [], settlers: [], animals: [], drops: [], quests: [], listings: [], bids: [], roads: [], camps: [], campAt: D.LAIR_FIRST,
     econ: { made: { sales: 0, cityQuests: 0, daily: 0 }, burned: { shop: 0, tax: 0, mounts: 0, chests: 0, left: 0 }, index: 1, traded: 0, days: [] },
     feed: [], deaths: 0, clock: 0,
@@ -83,7 +83,7 @@ function addMarket(w, x, y, founder) {
 }
 
 function addSettler(w, x, y, name, home) {
-  const s = { id: w.nextId++, name, x, y, hp: D.HP, coins: 0, inv: {}, eq: {}, chests: {}, upgrades: {}, piles: {}, skills: {}, home, task: null, hurtAt: -99, hitAt: 0, healAt: -99, kills: 0, deaths: 0, dir: 1, moving: false, mount: null, travel: 0, paving: false, shadow: 0, daily: null, thefts: 0, robbedAt: -9999, log: [] };
+  const s = { id: w.nextId++, name, x, y, hp: D.HP, coins: 0, inv: {}, eq: {}, chests: {}, upgrades: {}, piles: {}, skills: {}, home, task: null, hurtAt: -99, hitAt: 0, healAt: -99, kills: 0, deaths: 0, dir: 1, moving: false, mount: null, travel: 0, paving: false, shadow: 0, daily: null, thefts: 0, robbedAt: -9999, log: [], queue: [] };
   for (const p of Object.keys(D.PROFESSIONS)) s.skills[p] = 1;
   w.settlers.push(s);
   return s;
@@ -130,7 +130,8 @@ export function loadWorld(text) {
   if (rest.v === 8) { rest.v = 9; for (const s of rest.settlers) s.skills.recycling = 1; }   // before anything could be taken apart
   if (rest.v === 9) { rest.v = 10; for (const s of rest.settlers) { s.skills.stealing = 1; s.thefts = 0; s.robbedAt = -9999; } }   // before anyone stole
   if (rest.v === 10) { rest.v = 11; for (const s of rest.settlers) s.log = []; }   // before treasures had a log
-  if (rest.v !== 11) throw new Error('A save from another version');
+  if (rest.v === 11) { rest.v = 12; for (const s of rest.settlers) s.queue = []; }   // before crafts could be queued
+  if (rest.v !== 12) throw new Error('A save from another version');
   attachLand(rest, makeLand(rest.seed));
   if (old) { tidySquares(rest); attachLand(rest, makeLand(rest.seed)); }
   rest.left = unpack(left).map((n, i) => (rest.kind[i] ? n : 0));
@@ -369,6 +370,28 @@ export function cannotCraft(w, s, id, m = cityAt(w, s)) {
   return !m && load(s) - used + (r.makes ?? 1) > room(s) ? 'Your bag is too full for that.' : null;
 }
 
+// ---- the craft queue. s.queue is what a settler means to make, first things first, the one in
+// hand included. It waits while they do anything else, and goes on when they stand idle.
+// What there will be of a thing once all of that is made.
+const ahead = (s, m, id) => s.queue.reduce((a, q) => a + ((q.id === id ? RECIPES[id].makes ?? 1 : 0) - (RECIPES[q.id].in[id] ?? 0)) * q.n, stock(s, m, id));
+// How many of this could be made after that.
+export function canQueue(w, s, id, m = cityAt(w, s)) {
+  const r = RECIPES[id];
+  return !r || s.skills[r.prof] < r.req ? 0 : Math.max(0, Math.min(...Object.entries(r.in).map(([k, q]) => Math.floor(ahead(s, m, k) / q))));
+}
+// Why no more of this can be queued, or null if it can.
+export function cannotQueue(w, s, id, m = cityAt(w, s)) {
+  if (!s.queue.length || !RECIPES[id] || s.skills[RECIPES[id].prof] < RECIPES[id].req) return cannotCraft(w, s, id, m);
+  const short = Object.entries(RECIPES[id].in).find(([k, q]) => ahead(s, m, k) < q);
+  if (short) return `You need ${short[1]} ${low(short[0])} on top of what your queue uses.`;
+  return s.queue.length >= D.QUEUE && s.queue.at(-1).id !== id ? 'Your queue is full.' : null;
+}
+// Take up the first thing in the queue that can be made here and now.
+function nextCraft(w, s) {
+  const m = cityAt(w, s), q = s.queue.find((o) => !cannotCraft(w, s, o.id, m));
+  if (q) s.task = { k: 'craft', id: q.id, n: q.n, t: 0, m: m?.id ?? null, queued: true };
+}
+
 export function say(w, text, who = null) { w.feed.push({ t: w.t, text, who }); if (w.feed.length > 60) w.feed.shift(); }
 
 export const mint = (w, s, why, n) => { s.coins += n; w.econ.made[why] += n; };
@@ -463,6 +486,20 @@ const ACTS = {
     const m = cityAt(w, s), why = cannotCraft(w, s, id, m);
     if (why) return why;
     s.task = { k: 'craft', id, n: whole(n) ? n : 1, t: 0, m: m?.id ?? null };
+  },
+  // Add to the queue: as many as there will be parts for, if that is fewer.
+  queue(w, s, { id, n = 1 }) {
+    if (!whole(n)) return 'Choose how many.';
+    const m = cityAt(w, s), why = cannotQueue(w, s, id, m), last = s.queue.at(-1);
+    if (why) return why;
+    n = Math.min(n, canQueue(w, s, id, m));
+    if (last?.id === id) last.n += n; else s.queue.push({ id, n });
+    if (s.task?.k !== 'craft') nextCraft(w, s);
+  },
+  // Take one line out of the queue or, without a number, all of it.
+  unqueue(w, s, { i }) {
+    const out = i === undefined ? s.queue.splice(0) : s.queue.splice(i, 1);
+    if (s.task?.queued && out.some((q) => q.id === s.task.id)) s.task = null;
   },
   recycle(w, s, { id, n = 1 }) {
     if (!whole(n)) return 'Choose how many.';
@@ -764,7 +801,7 @@ function stepSettler(w, s, dt) {
   if (!s.moving) s.travel = 0;   // stood still for the whole of the last step
   s.moving = false;
   if (w.t - s.hurtAt > 8 && s.hp < D.HP) s.hp = Math.min(D.HP, s.hp + dt * (safe(w, s) ? 2 : 0.8));
-  if (!T) return;
+  if (!T) { if (s.queue.length) nextCraft(w, s); return; }
   const pace = speedOf(w, s) * dt;
   if (T.k === 'walk') { s.moving = true; s.travel += dt; if (s.paving) pave(w, s); const l = Math.hypot(T.dx, T.dy); return toward(w, s, s.x + (T.dx / l) * 9, s.y + (T.dy / l) * 9, pace); }
 
@@ -849,13 +886,15 @@ function stepSettler(w, s, dt) {
     }
     case 'craft': {
       const r = RECIPES[T.id], m = T.m ? cityAt(w, s, s, T.m) : null, why = cannotCraft(w, s, T.id, m);
-      if (why) { s.task = null; if (!s.mind) say(w, `You stop. ${why}`, s.id); break; }
+      if (T.queued) T.n = s.queue.find((q) => q.id === T.id)?.n ?? 0;
+      if (why || !T.n) { s.task = null; if (!s.mind && !T.queued) say(w, `You stop. ${why}`, s.id); break; }
       if ((T.t += dt) < craftTime(s, T.id)) break;
       T.t = 0;
       const whose = {};
       for (const [k, q] of Object.entries(r.in)) useUp(s, m, k, q, whose);
       receive(w, s, m, madeOf(T.id, whose), r.makes ?? 1); did(w, s, 'craft', T.id, r.makes ?? 1); s.got = { id: T.id, t: w.t }; learn(w, s, r.prof, r.req);
-      if (--T.n <= 0) s.task = null;
+      if (T.queued) { const i = s.queue.findIndex((q) => q.id === T.id); if (--s.queue[i].n <= 0) s.queue.splice(i, 1); }
+      if (--T.n <= 0) { s.task = null; if (s.queue.length) nextCraft(w, s); }
       break;
     }
     case 'steal': {
@@ -935,7 +974,7 @@ function nextNode(w, s, k) {
 export function hurtSettler(w, s, dmg, from) {
   if (safe(w, s) && !from.camp) return;
   s.hp -= dmg * (1 - power(s, 'armor')); s.hurtAt = w.t; s.foe = { id: from.id, prey: !!from.k, t: w.t };
-  if (!s.mind && !s.task) act(w, s.id, from.k ? 'hunt' : 'attack', { id: from.id });
+  if (!s.mind && (!s.task || s.task.queued)) act(w, s.id, from.k ? 'hunt' : 'attack', { id: from.id });
   if (s.hp <= 0) die(w, s, from);
 }
 
@@ -953,7 +992,7 @@ function die(w, s, from) {
   if (!s.mind) say(w, `You were killed by ${by}. Everything you carried and wore is where you fell.`, s.id);
   else if (!from.k) say(w, `${from.name} robbed and killed ${s.name}.`);
   s.fell = { x: s.x, y: s.y, t: w.t };
-  Object.assign(s, { inv: {}, eq: {}, hp: D.HP, task: null, paving: false, x: h.x + between(w, -2, 2), y: h.y + 1.5, deaths: s.deaths + 1 });
+  Object.assign(s, { inv: {}, eq: {}, queue: [], hp: D.HP, task: null, paving: false, x: h.x + between(w, -2, 2), y: h.y + 1.5, deaths: s.deaths + 1 });
   if (s.mind) { s.mind.trip = null; s.mind.next = w.t + 5; }
   w.deaths++;
 }

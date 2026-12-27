@@ -61,12 +61,28 @@ const DRAWN = {
   copper_crown: () => P('M4 25 3 9l7 7 6-10 6 10 7-7-1 16z', COPPER[0]) + R(4, 22, 24, 5, COPPER[1], 1) + many([[3, 8], [16, 5.4], [29, 8]], (x, y) => O(x, y, 2, COPPER[2])) + many([[10, '#1d9aa8'], [16, '#d6402f'], [22, '#1d9aa8']], (x, c) => O(x, 24.5, 1.5, c)),
   antlered_hood: () => L('M10 13Q4 9 5 2M6 8 2 6M22 13q6-4 5-11M26 8l4-2', '#e2d3b4', 2.4) + P('M6 28Q4 10 16 9q12 1 10 19z', '#7d5229') + P('M10 28q-1-12 6-13 7 1 6 13z', '#3a2a20') + L('M8 24q0-10 8-12 8 2 8 12', '#c98d55', 1.4),
 };
+// Signs for places and for the buttons on the map.
+const GOLD = '#d9a83c', SHINE = '#ffe08a';
+const SIGNS = {
+  coins: () => O(20, 23, 9, '#a06c1c', 4.6) + O(20, 20.5, 9, GOLD, 4.6) + O(12, 16, 9, '#a06c1c', 4.6) + O(12, 13.5, 9, GOLD, 4.6) + O(12, 13, 5.6, SHINE, 2.6) + L('M13.5 21q3 3 6 3', SHINE, 1.4),
+  scroll: () => P('M8 5h17q-3 3-2 7l2 15H11Q9 13 8 5z', '#ead7a4') + O(8, 7, 3, '#c9ac6c') + O(25, 26, 3, '#c9ac6c') + L('M13 11h7M13.6 15h7M14.2 19h5', '#7a5a35', 1.6) + O(19, 24, 3, '#a92a1f'),
+  hammer: () => L('M8 28 19 11', DARK, 3.6) + P('M12 7 18 2l11 9-5 6z', IRON[1]) + P('M12 7 18 2l3 2.4-6 5z', IRON[2]),
+  castle: () => P('M4 28V9h4v3h3V9h3V4h4v5h3v3h3V9h4v19z', '#a7a3a6') + P('M4 28V9h4v3h3v16z', '#c9c5c4') + P('M13 28v-6q0-4 3-4t3 4v6z', '#3a2a20') + P('M16 4V1l6 1.6L16 4z', '#c3281b'),
+  map: () => P('M3 8l8-3 9 3 9-3v19l-9 3-9-3-8 3z', '#ead7a4') + P('M11 5l9 3v19l-9-3z', '#d2b77c') + L('M6 21q4-7 9-3t9-7', '#a92a1f', 1.8) + L('M22 9l4 4M26 9l-4 4', '#a92a1f', 1.8),
+  sack: () => P('M12 9Q3 17 5 25q1 3 11 3t11-3Q29 17 20 9z', '#b08a55') + P('M12 9Q3 17 5 25q1 3 7 3-5-9 2-19z', '#d0ac74') + L('M11 9h10', '#6b1711', 2.6) + P('M12 8 9 3l7 2 7-2-3 5z', '#d0ac74'),
+  chest: () => P('M4 14q0-8 6-8h12q6 0 6 8z', '#8a5a34') + R(4, 14, 24, 13, '#734626', 1) + R(4, 13, 24, 3, GOLD) + R(8, 6.4, 3, 20.6, GOLD) + R(21, 6.4, 3, 20.6, GOLD) + R(13.4, 12, 5.2, 7, SHINE, 1) + O(16, 15.4, 1.1, INK),
+  skull: () => L('M7 12Q1 10 3 3M25 12q6-2 4-9', '#c9b27a', 3) + P('M6 13Q6 5 16 5t10 8q0 5-4 7v6H10v-6q-4-2-4-7z', '#e2d3b4') + O(12, 14, 2.8, INK) + O(20, 14, 2.8, INK) + P('M16 17l1.6 3.4h-3.2z', INK) + L('M13.4 23v3M16 23v3M18.6 23v3', INK, 1.2),
+  helm: () => P('M16 2q4 2 3 6-3-2-6 0-1-4 3-6z', '#c3281b') + P('M6 27V15Q6 6 16 6t10 9v12l-6 2V19h-8v10z', IRON[1]) + P('M6 27V15Q6 6 16 6v4Q10 12 10 19v9z', IRON[2]) + R(6, 14.6, 20, 3, GOLD) + R(14.6, 7, 2.8, 14, GOLD),
+  hand: () => P('M9 29q-2-5-5-9-1-3 2-3l4 3V7q0-2 2-2t2 2V4.6q0-2 2-2t2 2V7q0-2 2-2t2 2v3q0-2 2-2t2 2v11q0 5-3 8z', '#e0b48a') + L('M14 8v7M18 8v7M22 10v5', '#a97750', 1.2),
+  fast: () => P('M4 6l11 10L4 26z', GOLD) + P('M16 6l11 10-11 10z', GOLD) + P('M4 6l11 10H4zM16 6l11 10H16z', SHINE),
+};
 export const drawn = (id) => id in DRAWN;
 
 const kept = {};
 // Every icon is drawn twice: first dark and a little wider, which gives it an outline.
 const lined = (s) => `<g stroke="${INK}" stroke-width="2.2" stroke-linejoin="round">${s.replace(/stroke="#\w+" stroke-width="([\d.]+)"/g, (_, w) => `stroke="${INK}" stroke-width="${+w + 2.2}"`)}</g>${s}`;
-export function icon(id, size = 32) {
-  const inner = (kept[id] ??= lined(DRAWN[id]?.() ?? O(16, 16, 11, '#c9b27a')) + (DRAWN[id] ? '' : `<text x="16" y="21" text-anchor="middle" font-size="14" font-weight="700" fill="${INK}">${ITEMS[id].name[0]}</text>`));
-  return `<svg class="item" viewBox="-0.5 -0.5 33 33" width="${size}" height="${size}" aria-hidden="true">${inner}</svg>`;
+export function icon(id, size = 32, cls = 'item') {
+  const inner = (kept[id] ??= lined((DRAWN[id] ?? SIGNS[id])?.() ?? O(16, 16, 11, '#c9b27a')) + (DRAWN[id] || SIGNS[id] ? '' : `<text x="16" y="21" text-anchor="middle" font-size="14" font-weight="700" fill="${INK}">${ITEMS[id].name[0]}</text>`));
+  return `<svg class="${cls}" viewBox="-0.5 -0.5 33 33" width="${size}" height="${size}" aria-hidden="true">${inner}</svg>`;
 }
+export const sign = (id, size = 32) => icon(id, size, 'sign');   // without a slot around it

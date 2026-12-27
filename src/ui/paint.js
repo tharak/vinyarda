@@ -66,12 +66,14 @@ function finish(c, px, { foot, edge = 0.024, light = 1 }, l, t) {
 export function picture(key, px, [l, t, w, h], draw, last = null) {
   if (kept.px !== px || kept.size > 1400) { kept.clear(); kept.px = px; }
   let p = kept.get(key);
-  if (!p) {
-    const c = sheet(w * px, h * px), g = c.getContext('2d');
-    g.scale(px, px); g.translate(l, t); draw(g); if (last) finish(c, px, last, l, t);
-    kept.set(key, p = { c, l, t, w: c.width / px, h: c.height / px, shade: null });
-  }
+  if (!p) kept.set(key, p = paint(px, [l, t, w, h], draw, last));
   return p;
+}
+// The same, for once: nothing is kept.
+export function paint(px, [l, t, w, h], draw, last = null) {
+  const c = sheet(w * px, h * px), g = c.getContext('2d');
+  g.scale(px, px); g.translate(l, t); draw(g); if (last) finish(c, px, last, l, t);
+  return { c, l, t, w: c.width / px, h: c.height / px, shade: null };
 }
 export const lay = (g, p, x = 0, y = 0) => g.drawImage(p.c, x - p.l, y - p.t, p.w, p.h);
 // Its shadow: the same outline in one dark colour, small, which also makes it soft.

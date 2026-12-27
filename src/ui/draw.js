@@ -122,7 +122,7 @@ export function drawFrame(V, w, me, ui, t, dt) {
   V.lag = V.slow > 0.034 ? (V.lag ?? 0) + Math.min(dt, 0.1) : 0; if (V.lag > 2.5 && V.dpr > 1.2) { V.most = V.dpr > 1.5 ? 1.5 : 1.2; V.lag = 0; V.slow = 0.02; fit(V); V.px = sharp(V.tile * V.dpr, V.zoom !== 1); }
   V.beat = (V.beat ?? 0) + 1;
   const eye = smoothed(V, me, dt), S = sky(w), px = V.px, s = V.tile * V.dpr;
-  look(V, eye, ui.placing, dt);
+  look(V, eye, ui.placing, dt, ui.cover);
   const ox = V.ox = Math.round(V.dpr * (V.w / 2 - V.x * V.tile)), oy = V.oy = Math.round(V.dpr * (V.h / 2 - V.y * V.tile)), base = () => g.setTransform(s, 0, 0, s, ox, oy);
   g.imageSmoothingEnabled = true; g.globalAlpha = 1;
   drawLand(V.land, g, V, t);
@@ -185,10 +185,14 @@ export function drawFrame(V, w, me, ui, t, dt) {
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = S.depth; g.drawImage(V.shade, ox - V.cast.ox, oy - V.cast.oy, V.canvas.width, V.canvas.height); g.globalAlpha = 1; base();
 
   if (seen(me)) { const v = CALM ? 0 : Math.sin(t * 3) * 0.02; for (const [c, l] of [['#1b141866', 0.1], ['#ffd97a', 0.045]]) { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.ellipse(eye.x, eye.y + 0.02, 0.42 + v, 0.18 + v * 0.5, 0, 0, 7); g.stroke(); } }
+  if (ui.aim) {   // what the action button would go for
+    const o = ui.aim.mark ?? V.seen.get(ui.aim.at.id) ?? ui.aim.at, v = CALM ? 0 : Math.sin(t * 4) * 0.03, r = ui.aim.wide ?? 0.56;
+    g.lineCap = 'butt'; g.setLineDash([0.2, 0.12]); g.lineDashOffset = CALM ? 0 : -t * 0.25; for (const [c, l] of [['#1b141899', 0.1], ['#ffb27a', 0.05]]) { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.ellipse(o.x, o.y + 0.06, r + v, (r + v) * 0.46, 0, 0, 7); g.stroke(); } g.setLineDash([]);
+  }
   for (const o of all) {
     g.setTransform(s, 0, 0, s, ox + Math.round(o.x * s), oy + Math.round(o.y * s)); if (o.dir < 0) g.scale(-1, 1);
     // nobody gets lost behind a tree or a rock, and you are never lost behind a house
-    const lost = (q) => q.y < o.y - 0.02 && o.y - q.y < o.tall && Math.abs(q.x - o.x) < (o.wide ?? 0.85);
+    const lost = (q) => q.y < o.y - 0.02 && o.y - q.y < o.tall && Math.abs(q.x - o.x) < (o.wide ?? (o.mine ? 1.2 : 0.85));
     g.globalAlpha = o.tall && (o.mine ? lost(eye) : folk.some(lost)) ? 0.42 : 1;
     if (Math.abs(o.sway ?? 0) > 0.002) g.transform(1, 0, -o.sway, 1, 0, 0);
     if (o.p) lay(g, o.p);
@@ -248,9 +252,9 @@ function daylight(V, S, w, t, lamps, [x0, y0, x1, y1], s, ox, oy) {
 
 // The map follows you, except while you choose a spot: then it follows the spot.
 const within = (v, a, b) => Math.max(a, Math.min(b, v));
-function look(V, eye, spot, dt) {
+function look(V, eye, spot, dt, cover) {
   const hw = V.w / V.tile / 2, hh = V.h / V.tile / 2;
-  const x = spot ? within(V.x, spot.x - hw * 0.4, spot.x + hw * 0.4) : eye.x, y = spot ? within(V.y, spot.y - hh * 0.1, spot.y + hh * 0.4) : eye.y - 0.4;
+  const x = spot ? within(V.x, spot.x - hw * 0.4, spot.x + hw * 0.4) : eye.x, y = spot ? within(V.y, spot.y - hh * 0.1, spot.y + hh * 0.4) : eye.y - 0.4 + (V.lift = V.lift ? V.lift + (cover / 2 - V.lift) * (1 - Math.exp(-dt * 9)) : cover ? 0.01 : 0) / V.tile;   // a page over the map moves the middle up
   if (spot) V.away = true;
   if (V.away) {
     const k = 1 - Math.exp(-dt * 7);

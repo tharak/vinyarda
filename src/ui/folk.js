@@ -2,7 +2,7 @@
 // Origin at the feet, facing right; the caller mirrors whoever faces left.
 import { baseOf } from '../sim/data.js';
 import { load, riding, room } from '../sim/sim.js';
-import { bend, box, curve, dark, ease, ell, fade, hash, INK, line, pale, picture, poly, rim, CALM } from './paint.js';
+import { bend, box, curve, dark, ease, ell, fade, hash, INK, line, pale, picture, poly, rim, CALM, paint } from './paint.js';
 
 const CLOAKS = ['#2f5d7c', '#6b4488', '#a86f28', '#3d6b45', '#86364a', '#46539a', '#7d5b33', '#28706a', '#93492a', '#66702f'], MINE = '#b8281f';
 const SKIN = ['#e8bd96', '#cf9668', '#a06a44', '#6f4631', '#dba984'], HAIR = ['#2c1f1a', '#5f3a20', '#1c1718', '#a8762f', '#8f8b86', '#8c3c22'], TROUSERS = ['#4a3b30', '#3b4350', '#57452f', '#433733'];
@@ -56,12 +56,24 @@ function toolOf(w, s) {
 }
 
 const BEATS = 12, part = (f) => rim(0.017, f), round = (v) => ((Math.floor(v * BEATS) % BEATS) + BEATS) % BEATS;
-// How a settler looks and stands right now, as one picture.
-export function personOf(w, s, me, t, up, px) {
+// How a settler looks and stands right now.
+function lookOf(w, s, me, t, up) {
   const h = hash(s.id * 97), ride = s.moving && riding(w, s), hit = working(w, s), angling = fishing(w, s), reach = s.task?.k === 'steal' && s.task.t > 0, full = load(s) / room(s), pack = full > 0.08 || s.eq.bag ? Math.ceil(full * 4) + 1 : 0;
   const pose = ride ? 'ride' : s.moving ? 'walk' : hit ? 'hit' : angling ? 'fish' : reach ? 'reach' : 'stand', beat = CALM ? 0 : round(pose === 'ride' ? (t * 9 + s.id) / 6.283 : pose === 'walk' ? (t * 10.5 + s.id) / 6.283 : pose === 'hit' ? blow(s.id, t).p : pose === 'reach' ? t * 2 : t * 0.3 + s.id * 0.13);
   const [tool, of] = hit ? toolOf(w, s) : [], E = s.eq, look = { cloak: tunicOf(s, me), skin: SKIN[(h >> 5) % 5], hair: HAIR[(h >> 8) % 6], legs: TROUSERS[(h >> 11) % 4], style: (h >> 14) % 5, armor: baseOf(E.armor), hat: baseOf(E.vanity), arms: baseOf(E.weapon), bag: !!E.bag, rod: baseOf(E.rod), mount: ride ? s.mount : null, pack, up, pose, beat, tool, of: baseOf(of) };
+  return { look, ride };
+}
+// That as one picture, drawn once for every look.
+export function personOf(w, s, me, t, up, px) {
+  const { look, ride } = lookOf(w, s, me, t, up);
   return picture(`who ${Object.values(look).join()} ${s.id}`, px, ride ? [1.15, 2.25, 2.4, 2.45] : [1.02, 1.98, 2.3, 2.2], (g) => figure(g, look), { foot: ride ? [0.75, 0.2] : [0.36, 0.14], edge: 0.022 });
+}
+// A large picture of someone standing still, for their own page. Made anew only when they change.
+let still = null;
+export function portraitOf(w, s, px) {
+  const { look } = lookOf(w, { ...s, moving: false, task: null }, true, 0, false), key = `${Object.values(look).join()} ${px}`;
+  if (still?.key !== key) still = { key, p: paint(px, [0.75, 1.75, 1.5, 1.95], (g) => figure(g, look), { foot: [0.36, 0.14], edge: 0.016 }) };
+  return still.p;
 }
 function figure(g, L) {
   g.scale(Z, Z);

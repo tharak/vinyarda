@@ -1,0 +1,85 @@
+// What the buttons by your thumb do: the closest thing, and whatever else makes sense where you stand.
+import { NODES, RAW, RECIPES, ITEMS, SQUARE, SLOTS, BUILDINGS, CHESTS, AT_PEACE, FRIENDS, GIFT_RANGE, HP, baseOf } from '../sim/data.js';
+import { dist, findNode } from '../sim/world.js';
+import { bond } from '../sim/goblins.js';
+import { marketNear, cityAt, power, safe, settler, holding, isHot, load, room, chestLevel, chestLoad, chestRoom, cannotUpgrade, canQueue, gainChance } from '../sim/sim.js';
+
+const VERB = { wood: 'Chop', herb: 'Pick', trout: 'Fish', pike: 'Fish' };
+const TOOL = { axe: 'copper_axe', pick: 'copper_pick', knife: 'copper_knife', weapon: 'copper_sword', rod: 'rod' };   // the picture of a crude one
+const PLACE = { market: ['Trade', 'coins'], quests: ['Quests', 'scroll'], build: ['Build', 'hammer'], city: ['City', 'castle'], world: ['Map', 'map'] };
+
+// Returns null or { verb, icon, at, d } with one of send (a command), visit, pile or pick. The icon is the thing you
+// would use for it, and `tool` its slot. `off` means that you lack the tool or the skill, and `send` will say so.
+// `at` is the thing itself, or the spot to stand on. `mark` and `wide` say where to draw a ring instead.
+export function closest(w, me) {
+  const using = (tool) => ({ tool, icon: baseOf(me.eq[tool]) ?? TOOL[tool] });
+  // Whoever is hurting you comes before anything else.
+  const foe = me.foe && w.t - me.foe.t < 6 && (me.foe.prey ? w.animals.find((a) => a.id === me.foe.id && !a.dead) : settler(w, me.foe.id));
+  if (foe && dist(foe, me) < 8 && (me.foe.prey || !(safe(w, me) || safe(w, foe)))) return { verb: 'Fight', ...using('weapon'), foe: true, at: foe, d: 0, send: [me.foe.prey ? 'hunt' : 'attack', { id: foe.id }] };
+
+  const all = [], add = (at, within, verb, icon, what, near = 0) => { const d = Math.max(0, dist(at, me) - near); if (d < within) all.push({ verb, icon, at, d, ...what }); };
+  for (const o of w.drops) add(o, 5, 'Pick up', 'sack', { send: ['loot', { id: o.id }] });
+  for (const a of w.animals) {
+    const c = a.camp && w.camps.find((o) => o.id === a.camp);
+    if (c && !a.dead && bond(c, me) >= AT_PEACE) continue;   // no blows for friends
+    add(a, 5, a.dead ? 'Skin' : c ? 'Fight' : 'Hunt', '', { ...using(a.dead ? 'knife' : 'weapon'), send: ['hunt', { id: a.id }] });
+  }
+  for (let k = 1; k < NODES.length; k++) {
+    const id = NODES[k].gives, r = RAW[id], n = findNode(w, me.x, me.y, k, 5);
+    if (n) add({ x: n.x, y: n.y }, 5, VERB[id] ?? 'Mine', id, { ...(r.tool ? using(r.tool) : {}), send: ['gather', { i: n.i }], off: me.skills[r.prof] < r.req || (!!r.tool && !power(me, r.tool)) });
+  }
+  for (const c of w.camps) add(c, 3.5, 'Lair', 'skull', { pick: { k: 'lair', id: c.id }, wide: 1.4 }, 0.8);
+  for (const s of w.settlers) for (const [m, p] of Object.entries(s.piles)) add(p, s === me ? 3 : 2, s === me ? 'Treasure' : 'Look', 'chest', { pile: [s, +m], wide: 0.75 }, 0.4);
+  const m = marketNear(w, me);
+  if (m) for (const [k, o] of Object.entries(SQUARE)) add({ x: m.x + o.at[0], y: m.y + o.at[1] }, 2.6, ...PLACE[k], { visit: [m, k], mark: { x: m.x + o.x, y: m.y + o.y + (k === 'market' ? 0.3 : 0) }, wide: { city: 1.6, market: 1.5 }[k] ?? 1.1 }, 0.4);
+  const first = all.sort((a, b) => !!a.off - !!b.off || a.d - b.d)[0] ?? null;
+  // At the notice board, what you can hand in comes before reading it.
+  const q = first?.visit?.[1] === 'quests' && due(w, me, m)[0];
+  return q ? { ...q, at: first.at, d: first.d, mark: first.mark, wide: first.wide } : first;
+}
+
+// The quests here that you can fill with what you have, the best paid first.
+const due = (w, me, m) => (m ? w.quests.filter((q) => q.m === m.id && q.by !== me.id).map((q) => ({ verb: 'Deliver', icon: q.item, n: Math.min(q.want - q.got, holding(me, m, q.item)), each: q.each, quest: q.id })) : [])
+  .filter((q) => q.n > 0).sort((a, b) => b.each * b.n - a.each * a.n).map((q) => ({ ...q, send: ['deliver', { quest: q.quest, n: q.n }] }));
+
+// The small buttons beside it: whatever else makes sense where you stand, each with the item it is about.
+// `first` is what the action button does already. `n` is how many of the item the button is for.
+export function handy(w, me, first, most = 3) {
+  const list = [], add = (verb, icon, what, n = 0) => list.push({ verb, icon, n, ...what }), m = marketNear(w, me), home = cityAt(w, me);
+  const bag = Object.keys(me.inv).filter((id) => !isHot(id)), lack = HP - me.hp, sore = lack > HP * 0.35, fed = w.t - me.healAt >= 8;
+  const cure = sore && fed && bag.filter((id) => ITEMS[id].heal && (ITEMS[id].combat || w.t - me.hurtAt >= 6)).sort((a, b) => Math.abs(ITEMS[a].heal - lack) - Math.abs(ITEMS[b].heal - lack))[0];
+  if (cure) add('Heal', cure, { send: ['use', { id: cure }] }, me.inv[cure]);
+  const better = Object.keys(SLOTS).map((slot) => [slot, bag.filter((id) => ITEMS[id].slot === slot && ITEMS[id].power > power(me, slot)).sort((a, b) => ITEMS[b].power - ITEMS[a].power)[0]]).filter(([, id]) => id).sort(([a], [b]) => (b === first?.tool) - (a === first?.tool));
+  for (const [, id] of better.slice(0, 1)) add('Wear', id, { send: ['equip', { id }] });
+  if (first?.foe) return list.slice(0, most);
+
+  const here = due(w, me, m), mine = first?.pile?.[0] === me && home, next = mine && CHESTS[chestLevel(w, me, mine) + 1], yard = first?.visit?.[1] === 'build';
+  const short = (o = {}) => Object.entries(o).filter(([id, n]) => holding(me, home, id) < n).map(([id]) => id), parts = yard ? short(BUILDINGS.house.in) : next ? short(next.in) : [];
+  const makes = Object.keys(RECIPES).filter((id) => canQueue(w, me, id, home) > 0), make = (ids) => ids.slice(0, Math.max(0, most - list.length)).forEach((id) => add('Make', id, { send: ['queue', { id, n: 1 }] }));
+  if (yard) make(makes.filter((id) => parts.includes(id)));   // what a house still needs
+  for (const q of here.filter((q) => q.quest !== first?.quest).slice(0, 2)) list.push(q);
+  if (next && !cannotUpgrade(w, me, mine)) add('Upgrade', 'chest', { pile: first.pile, sub: 'chest' });
+  const stow = home && load(me) && chestLoad(me, home) < chestRoom(w, me, home) && { send: ['stowAll', { m: home.id }] };
+  if (stow && mine) add('Put in', 'sack', stow, load(me));
+  // What this city runs short of, out of what you carry and could not sell to a quest.
+  if (m) {
+    const mean = Object.values(m.supplies).reduce((a, b) => a + b, 0) / 4, spare = bag.filter((id) => !ITEMS[id].slot && !here.some((q) => q.icon === id)).sort((a, b) => ITEMS[a].value - ITEMS[b].value);
+    const gift = Object.keys(m.supplies).filter((k) => m.supplies[k] <= mean).sort((a, b) => m.supplies[a] - m.supplies[b]).map((k) => spare.find((id) => ITEMS[id].supply === k)).find(Boolean);
+    if (gift) { const n = Math.min(10, me.inv[gift]); add('Give', gift, { send: ['give', { id: gift, n }] }, n); }
+  }
+  if (stow && !mine && load(me) * 2 > room(me)) add('Put in', 'sack', stow, load(me));
+  // A lair that is close takes gifts. Finery pleases goblins, and nobody needs it.
+  const camp = w.camps.find((c) => dist(c, me) <= GIFT_RANGE || w.animals.some((a) => a.camp === c.id && !a.dead && dist(a, me) < 5));
+  const gift = camp && bond(camp, me) < FRIENDS && bag.sort((a, b) => (ITEMS[b].slot === 'vanity') - (ITEMS[a].slot === 'vanity') || me.inv[b] - me.inv[a])[0];
+  if (gift) { const n = Math.min(5, me.inv[gift]); add('Offer', gift, { send: ['offer', { camp: camp.id, id: gift, n }] }, n); }
+
+  // Then what you can make right now: first what is asked for here, then better gear, then what teaches you most.
+  const asked = new Set([...parts, ...(m ? w.quests.filter((q) => q.m === m.id && q.by !== me.id).map((q) => q.item) : []), ...(me.daily?.list ?? []).filter((q) => q.k === 'craft' && q.got < q.want).map((q) => q.id)]);
+  const worth = (id) => {
+    const { slot, power: n, heal } = ITEMS[id], gear = slot && slot !== 'vanity' && n > power(me, slot) && !holding(me, home, id);
+    if (slot && !gear && !asked.has(id)) return 0;
+    return (gear && slot === first?.tool ? 9 : 0) + (asked.has(id) ? 5 : 0) + (gear ? 3 : 0) + (heal && sore ? 4 : 0) + gainChance(me.skills[RECIPES[id].prof], RECIPES[id].req);
+  };
+  make(makes.filter((id) => !list.some((o) => o.verb === 'Make' && o.icon === id)).map((id) => [id, worth(id)]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([id]) => id));
+  return list.slice(0, most);
+}

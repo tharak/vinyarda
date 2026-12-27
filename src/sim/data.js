@@ -80,6 +80,7 @@ export const PROFESSIONS = {
   leatherworking: 'Leatherworking', cooking: 'Cooking', alchemy: 'Alchemy',
   recycling: 'Recycling', stealing: 'Stealing',
 };
+export const QUEUE = 12;   // how many different things a craft queue holds
 // Recycling takes apart anything that can be worn or wielded, in half the time it took to make.
 // Each part comes back with this chance, from no skill at all to Recycling 100. It must stay
 // well below 1, or making things and taking them apart again would be free training.
