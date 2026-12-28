@@ -141,7 +141,8 @@ test('the server lets two pages in, passes on what they do and keeps its files t
     const seen = await b.next((m) => m.c?.some(([id, name]) => id === a.id && name === 'walk')); assert.ok(seen);
     assert.equal((await post('act', { key: KEY(9), name: 'stop', args: {} })).status, 410); assert.equal((await post('join', { name: 'x' })).status, 409);
     assert.equal((await fetch(`${at}/`, { redirect: 'manual' })).headers.get('location'), '/?together');
-    assert.equal((await fetch(`${at}/.git/config`)).status, 404); assert.equal((await fetch(`${at}/src/main.js`)).status, 200);
+    for (const path of ['', 'src/main.js', 'css/style.css', 'vendor/three.js']) assert.equal((await fetch(`${at}/${path}?alone`)).status, 200, `${path} is part of the page`);
+    for (const path of ['.git/config', 'package.json', 'README.md', 'tools/serve.mjs', 'test/old.js', 'src/..%2fpackage.json', 'src']) assert.equal((await fetch(`${at}/${path}`)).status, 404, `${path} is not`);
     a.stop.abort(); assert.ok(await b.next((m) => m.c?.some(([id, name, x]) => id === 0 && name === 'away' && x.id === a.id))); b.stop.abort();
     const done = new Promise((yes) => server.once('exit', yes)); server.kill('SIGTERM'); await done;
     assert.ok(existsSync(file)); assert.equal(JSON.parse(readFileSync(file, 'utf8')).seats.length, 2);

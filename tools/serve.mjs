@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
-import { extname, join, normalize, sep } from 'node:path';
+import { extname, join, normalize, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Host } from '../src/sim/together.js';
 import { createWorld } from '../src/sim/sim.js';
@@ -13,6 +13,8 @@ const root = normalize(join(fileURLToPath(import.meta.url), '../..'));
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.json': 'application/json', '.png': 'image/png' };
 const shared = process.argv.includes('--together'), port = Number(process.env.PORT ?? 8080), address = process.env.HOST ?? (shared ? '0.0.0.0' : '127.0.0.1');
 const kept = process.env.WORLD ?? join(root, 'shared-world.json');
+// All that a page needs, and all that anyone gets. A list of what to refuse would miss the other names a disk knows a file by: /Shared-World.json, on a Mac or on Windows.
+const given = (file) => { const [top, ...rest] = relative(root, file).split(sep); return rest.length ? ['css', 'src', 'vendor'].includes(top) : top === 'index.html'; };
 
 let host = null;
 if (shared) {
@@ -49,7 +51,7 @@ createServer(async (req, res) => {
     if (host && path.startsWith('/together/')) return await together(path, req, res);
     if (host && path === '/' && !url.searchParams.has('together') && !url.searchParams.has('alone')) return void res.writeHead(302, { location: '/?together' }).end();
     const file = normalize(join(root, path === '/' ? 'index.html' : path));
-    if (!file.startsWith(root.endsWith(sep) ? root : root + sep) || file === normalize(kept) || file === normalize(`${kept}.new`) || /[\\/]\.git/.test(file)) throw new Error('not for you');
+    if (!given(file)) throw new Error('not for you');
     const body = await readFile(file);
     res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' }).end(body);
   } catch { if (!res.headersSent) res.writeHead(404); res.end('Not found'); }
