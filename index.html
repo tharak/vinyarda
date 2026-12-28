@@ -61,6 +61,14 @@
     <button id="begin" >Begin</button>
   </div>
 </div>
+<div id="together" class="over" role="dialog" aria-modal="true" aria-labelledby="together-title" hidden>
+  <form>
+    <h2 id="together-title">A world with others in it</h2>
+    <p id="together-text" class="facts">Everyone who opens this page lives in the same world. While you are away, your settler goes on by itself.</p>
+    <label class="field">Your name <input id="together-name" maxlength="14" autocomplete="nickname" required></label>
+    <div class="acts"><button id="together-go">Go in</button><a href="?alone">Play alone instead</a></div>
+  </form>
+</div>
 <p id="tip" aria-hidden="true" hidden></p>
 <script type="module" src="src/main.js"></script>
 </body>

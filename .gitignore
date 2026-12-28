@@ -1,3 +1,5 @@
 node_modules/
 .DS_Store
 *.log
+shared-world.json
+shared-world.json.new

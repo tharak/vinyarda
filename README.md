@@ -4,7 +4,7 @@
 
 A prototype of a settler MMO with no NPCs and no ready-made cities. Players feed a market, and the market makes a city. When they stop, it becomes a ruin that anyone can bring back.
 
-This version is played alone in the browser. The other three settlers are simulated, and use the same commands and rules as you.
+Play it alone in the browser, with three simulated settlers who use the same commands and rules as you. Or run a small shared world, and live in it with up to 11 others.
 
 ## Play
 
@@ -41,6 +41,23 @@ Up to three small buttons beside it change with the place too. They deliver to q
 While you gather, craft or carry a full bag home, the ▶▶ button makes time run 8 times as fast. It goes back to normal by itself when the work ends, when an attack on you begins, or when your bag fills up.
 
 When gathering, skinning or looting fills your bag, you walk to your treasure in the nearest city, or at your base, and put everything in. Do anything else on the way and the trip is off.
+
+## Play together
+
+```
+npm run together
+```
+
+Everyone who opens the address it prints lives in one world. It needs nothing installed either. The published site has no server, so there you play alone.
+
+- **Arriving.** You give a name and start with nothing, in the city that is doing best. A new world has four simulated settlers. There is room for 12 settlers in all: after that, someone new takes over a simulated one, or one whose player has been away for two weeks.
+- **Leaving.** While you are away your settler goes on by itself, by the same rules of thumb as the simulated ones. It can earn, spend, move and be robbed. Come back with the same browser and it is yours again.
+- **Time** is the same for everyone, so nobody can speed it up. It stands still when nobody is there.
+- **The world is kept** in `shared-world.json`, every half minute and when the server stops. The file also holds the keys that say who is who, so do not pass it on. Delete it for a new land.
+- **Settings:** `PORT`, `HOST`, `SEED` for a new land, and `WORLD` for another file.
+- **Beyond your own network** put it behind something that offers https, and let it pass on answers as they come.
+
+The server and every page run the same rules on the same commands, tick by tick, so only commands travel. Every five seconds the pages compare their world with the server's, and fetch it anew if it differs. Commands are checked by the server. But each page holds the whole world, so someone who looks for it can see what the game does not show.
 
 ## The rules
 
@@ -174,9 +191,12 @@ The dead know neither, and follow only those who have been cast out. Whoever ser
 | `src/ui3d/` | The world in 3D. `view.js` holds the camera, the light of the hour, the taps and what stands where. `ground.js` makes hills, shores and water, `nature.js`, `town.js`, `castle.js` and `figures.js` model everything on them from simple shapes that `clay.js` provides, `light.js` lets lamps and fires glow, `air.js` does smoke and sparks. There are no model files |
 | `src/ui/draw.js` | The flat view, and what both views share. It is drawn layer by layer, with sun, shade and night. All of it is drawn by code, there are no image files: `land.js` paints ground, water and roads, `nature.js` trees, rocks and crystals, `town.js` the keep, houses, towers, treasure, rune stones and old ruins, `folk.js` people, beasts and goblins, `foes.js` the other races and how they live, `castle.js` what is built on to a tower, `paint.js` holds the brushes |
 | `src/ui/skin.js` | Draws the oak and the vellum behind the panels when the game starts |
+| `src/sim/together.js` | A shared world: who sits where, which commands belong to which tick, and what is let in |
+| `src/net/link.js` | The page's connection to it |
+| `tools/serve.mjs` | Serves the files, and with `--together` the shared world |
 | `src/main.js` | Clock, controls and saving |
 
-`src/sim/` never touches the page and runs in Node, so a server could run it as it is, with players sending the same commands over the network.
+`src/sim/` never touches the page and runs in Node, which is how the server of a shared world uses it.
 
 ```
 npm test                     # the rules, the zones, eight days of a world running by itself, and every 3D model

@@ -12,18 +12,43 @@ import { row, spoken } from './ui/say.js';
 import { partsOf } from './ui/castle.js';
 import { TOWER_AT } from './ui/foes.js';
 import { portraitOf } from './ui/folk.js';
+import { tick, print, newsFor } from './sim/together.js';
+import { meet } from './net/link.js';
 
 const KEY = 'vinyarda/1', OLD_KEY = 'market-cross/1' /* the game's first name */, $ = (id) => document.getElementById(id);
 const read = () => { try { return localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY); } catch { return null; } };
-const write = () => { try { localStorage.setItem(KEY, saveWorld(w)); } catch { /* private window */ } };
+const write = () => { if (link) return; try { localStorage.setItem(KEY, saveWorld(w)); } catch { /* private window */ } };
 
 const fresh = () => 1 + Math.floor(Math.random() * 9999);   // a land nobody has seen
 const FAST = 8;   // times as fast, while you work
+let toastAt = 0, walked = '', walkedAt = 0, wish = null;
+let link = null, owns = [], heardTo = -1;   // a world shared with others, the commands of yours it has not answered yet, and the last news you got from it
 let w, me, hurt = -99, full = false, known = new WeakSet();   // known: the news already shown
 const ui = { tab: null, sub: {}, visit: null, slot: null, aim: null, cover: 0, num, sel: null, qty: null, price: null, placing: null, pick: null, speed: 1 };
-function start(world) { w = world; known = new WeakSet(w.feed.filter((f) => f.t < w.t - 3)); $('feed').replaceChildren(); me = w.settlers.find((s) => !s.mind); hurt = me.hurtAt; full = load(me) >= room(me); Object.assign(ui, { tab: null, visit: null, slot: null, aim: null, sel: null, qty: null, price: null, placing: null, pick: null, look: null, at: null, want: null, bidN: null, bidPrice: null, ask: undefined, item: null, seed: null, told: w.feed.length ? w.feed.at(-1).t : -1 }); }
-const saved = read();
-try { if (!saved) throw 0; start(loadWorld(saved)); } catch { start(createWorld(fresh())); $('intro').hidden = false; }
+function start(world, mine = null) { w = world; known = new WeakSet(w.feed.filter((f) => f.t < w.t - 3)); $('feed').replaceChildren(); me = mine ? settler(w, mine) : w.settlers.find((s) => !s.mind); hurt = me.hurtAt; full = load(me) >= room(me); Object.assign(ui, { tab: null, visit: null, slot: null, aim: null, sel: null, qty: null, price: null, placing: null, pick: null, look: null, at: null, want: null, bidN: null, bidPrice: null, ask: undefined, item: null, seed: null, told: w.feed.length ? w.feed.at(-1).t : -1 }); }
+if (new URLSearchParams(location.search).has('together')) await goIn();
+else { const saved = read(); try { if (!saved) throw 0; start(loadWorld(saved)); } catch { start(createWorld(fresh())); $('intro').hidden = false; } }
+
+// Into the world of the server this page came from.
+async function goIn() {
+  const NAME = 'vinyarda/name', box = $('together'), field = $('together-name');
+  let called = ''; try { called = localStorage.getItem(NAME) ?? ''; } catch { /* private window */ }
+  const enter = (name) => meet({ name, onLost: (why, over) => { toast(why); if (over) $('toast').dataset.stay = ''; }, onWorld: ({ id, text }) => {
+    const world = loadWorld(text);
+    if (!w) return start(world, id);
+    w = world; me = settler(w, id); known = new WeakSet(w.feed.filter((f) => f.t <= heardTo)); owns = []; ui.visit = null; wish = null; walked = '';   // after a break: the page stays as it was
+  } });
+  field.value = called;
+  for (let why = ''; !link;) {
+    if (why || !called) {
+      box.hidden = false; if (why) $('together-text').textContent = why; field.focus();
+      await new Promise((yes) => { box.querySelector('form').onsubmit = (e) => { e.preventDefault(); yes(); }; });
+      called = field.value.trim(); try { localStorage.setItem(NAME, called); $('intro').hidden = false; } catch { /* asked again next time */ }
+    }
+    try { link = await enter(called); } catch (e) { why = e.final || !(e instanceof TypeError) ? e.message : 'The server does not answer.'; $('intro').hidden = true; }
+  }
+  box.hidden = true; document.body.classList.add('shared');
+}
 
 skin();
 for (const e of document.querySelectorAll('[data-pic]')) e.innerHTML = row(e.dataset.pic, e.closest('#how') ? (innerWidth < 600 ? 27 : 38) : 30);
@@ -53,10 +78,28 @@ function draw(t, dt) {
 
 // ---------------------------------------------------------------- commands
 
-let toastAt = 0;
 const SHUT = '<button class="dismiss" data-dismiss aria-label="Dismiss">✕</button>';
 function toast(text) { $('toast').innerHTML = spoken(text) + SHUT; $('toast').hidden = false; toastAt = performance.now(); }
-function send(name, args) { const why = act(w, me.id, name, args); if (why) toast(why); refresh(true); return !why; }
+// In a shared world the answer comes a moment later, so what depends on it waits for it as `then`.
+function send(name, args = {}, then = null) {
+  if (link) { link.send(name, args); owns.push({ name, then }); walked = ''; wish = null; return true; }
+  const why = act(w, me.id, name, args); if (why) toast(why); else then?.(); refresh(true); return !why;
+}
+function answered(why) {
+  const o = owns.shift(); if (!o) return;
+  if (o.name === 'walk' || o.name === 'stop') { if (ui.visit && !owns.length) ui.visit = null; return; }
+  if (why) { toast(why); ui.visit = null; } else { if (ui.visit) ui.visit.task = me.task; o.then?.(); }
+  refresh(true);
+}
+// Steering says where to go many times a second. Over the network, only as often as it matters.
+function walk(dx, dy) {
+  if (!link) return void act(w, me.id, dx || dy ? 'walk' : 'stop', { dx, dy });
+  const way = `${dx.toFixed(1)} ${dy.toFixed(1)}`, now = performance.now(), stopping = !dx && !dy;
+  if (stopping ? !walked && !wish : way === walked && now - walkedAt < 600) return;
+  if (!stopping && now - walkedAt < 90) { wish = [dx, dy]; return; }
+  wish = null; const name = stopping ? 'stop' : 'walk';
+  link.send(name, stopping ? {} : { dx, dy }); owns.push({ name }); walked = stopping ? '' : way; walkedAt = now;
+}
 
 // The panel is shut until something is tapped. What belongs to a place stays open only as long as you are near: at its
 // market, at your own door, or beside the treasure you look at.
@@ -131,7 +174,7 @@ document.addEventListener('click', (e) => {
   if ('dismiss' in d) { me.hush = nextStep(w, me)?.text; return void refresh(true); }   // the hint
   if (d.do) {
     const args = Object.fromEntries(Object.entries(JSON.parse(d.args)).map(([k, v]) => [k, field(v)]));
-    if (send(d.do, args)) { if (['give', 'sell', 'list', 'stow', 'fetch'].includes(d.do)) ui.qty = ui.price = null; if (d.do === 'equip' || d.do === 'unequip') ui.sel = null; if (['attack', 'hunt', 'open'].includes(d.do)) ui.pick = null; if (['claim', 'hire'].includes(d.do)) welcomeHome(); }
+    if (send(d.do, args, ['claim', 'hire'].includes(d.do) ? welcomeHome : null)) { if (['give', 'sell', 'list', 'stow', 'fetch'].includes(d.do)) ui.qty = ui.price = null; if (d.do === 'equip' || d.do === 'unequip') ui.sel = null; if (['attack', 'hunt', 'open'].includes(d.do)) ui.pick = null; }
     if (d.do === 'go') close();
     refresh(true);
   } else if (d.open) toggle(d.open, d.sub);
@@ -299,7 +342,7 @@ function steer() {
   let { dx, dy } = stick;
   for (const k of keys) { dx += WAY[k][0]; dy += WAY[k][1]; }
   const c = Math.cos(V.yaw), s = Math.sin(V.yaw); [dx, dy] = [dx * c + dy * s, dy * c - dx * s]; steer.yaw = V.yaw;   // away from you stays away, however the world is turned
-  if (dx || dy) act(w, me.id, 'walk', { dx, dy }); else if (me.task?.k === 'walk') act(w, me.id, 'stop');
+  if (dx || dy) walk(dx, dy); else if (link || me.task?.k === 'walk') walk(0, 0);
 }
 
 // The red button does whatever is right for the closest thing, the small ones whatever else makes sense here.
@@ -335,7 +378,7 @@ function help(k) {
   const o = quick[k];
   if (!o || performance.now() - (document.querySelector(`[data-quick="${k}"]`).since ?? -1e9) < 300) return;
   if (o.pile) return visitPile(...o.pile);
-  if (send(...o.send) && o.send[0] === 'claim') welcomeHome();
+  send(o.send[0], o.send[1], o.send[0] === 'claim' ? welcomeHome : null);
   refresh(true);
 }
 
@@ -367,10 +410,11 @@ const LINGER = 6000, reading = (e) => !$('tip').hidden && e.contains(tipOf);
 function heard() {
   const box = $('feed'), now = performance.now();
   for (const f of w.feed) if (!known.has(f)) {
-    known.add(f);
-    [...box.children].find((p) => p.text === f.text)?.remove();   // the same again: only the latest
+    known.add(f); heardTo = Math.max(heardTo, f.t);
+    const text = link ? newsFor(w, me, f) : f.text; if (text === null) continue;
+    [...box.children].find((p) => p.text === text)?.remove();   // the same again: only the latest
     const p = document.createElement('p');
-    p.innerHTML = spoken(f.text, f.pic || undefined) + SHUT; p.className = f.who === me.id ? 'mine' : ''; p.text = f.text; p.at = p.born = now;
+    p.innerHTML = spoken(text, f.pic || undefined) + SHUT; p.className = f.who === me.id ? 'mine' : ''; p.text = text; p.at = p.born = now;
     box.append(p); if (box.children.length > 3) box.firstChild.remove();
   }
   for (const p of [...box.children]) {
@@ -412,7 +456,7 @@ function refresh(now = false) {
   drawFace();
   heard();
   if (ui.visit?.near()) ui.visit.then();
-  else if (ui.visit && me.task !== ui.visit.task) ui.visit = null;
+  else if (ui.visit && !owns.length && me.task !== ui.visit.task) ui.visit = null;
   if (HERE[ui.tab] && !HERE[ui.tab]()) close();
   const step = ui.tab || ui.placing ? null : nextStep(w, me), hint = step && step.text !== me.hush ? step.html + SHUT : '';   // one you dismissed stays away
   show('hint', hint, () => hint).hidden = !hint;
@@ -467,21 +511,33 @@ function alarm() {
   return true;
 }
 
+// The ticks of a shared world, as evenly as they were sent. Whoever is behind hurries.
+function together(dt) {
+  owed = Math.min(0.2, owed + dt);
+  const until = performance.now() + 40;
+  while (link.ticks.length && (owed >= 0.1 || link.ticks.length > 3) && performance.now() < until) {
+    const t = link.ticks.shift(), all = t.c ?? [], said = tick(w, all); owed = Math.max(0, owed - 0.1);
+    all.forEach(([id], k) => { if (id === me.id) answered(said[k]); });
+    if (t.print && t.print !== print(w)) { console.warn('This world went its own way. Fetching it anew.'); link.ticks.length = 0; link.again(); }
+  }
+}
+
 let before = performance.now(), owed = 0, words = 0, saveAt = before;
 function frame(now) {
   requestAnimationFrame(frame);   // first, so that a slip in one frame never stops the game
   const dt = Math.min(0.1, (now - before) / 1000);
   before = now;
-  if ($('intro').hidden && $('reset').hidden) owed += dt * ui.speed;
-  for (let n = 0; owed >= 0.1 && n < 24; n++) { step(w, 0.1); owed -= 0.1; if (alarm()) owed = 0; else if (ui.speed > 1 && !DOING[me.task?.k]?.(me.task)?.fast) { pace(1); owed = 0; } }   // the work is done
+  if (link) together(dt); else if ($('intro').hidden && $('reset').hidden) owed += dt * ui.speed;
+  for (let n = 0; !link && owed >= 0.1 && n < 24; n++) { step(w, 0.1); owed -= 0.1; if (alarm()) owed = 0; else if (ui.speed > 1 && !DOING[me.task?.k]?.(me.task)?.fast) { pace(1); owed = 0; } }   // the work is done
   if (owed > 1) owed = 0;
-  if (press && now - press.t > 280 && !ui.placing) { press.held = true; const p = V.toWorld(press.x, press.y), dx = p.x - me.x, dy = p.y - me.y; if (Math.hypot(dx, dy) > 0.5) act(w, me.id, 'walk', { dx, dy }); }
+  if (press && now - press.t > 280 && !ui.placing) { press.held = true; const p = V.toWorld(press.x, press.y), dx = p.x - me.x, dy = p.y - me.y; if (Math.hypot(dx, dy) > 0.5) walk(dx, dy); }
+  if (wish && now - walkedAt >= 90) walk(...wish);
   if (steering() && (me.task?.k !== 'walk' || steer.yaw !== V.yaw)) steer();
   draw(now / 1000, dt);
   if (now - words > (V.wave ? 60 : 250)) { words = now; refresh(); if (mini.offsetParent) drawMap(mini, V, w, me, now / 1000); }
   document.body.classList.toggle('show', !!V.show);   // a zone is growing: the pages step aside
   if (won && !V.show && performance.now() > won) { won = 0; if (!ui.tab && !me.task && towerOf(w, me)) toTower(towerOf(w, me)); }
-  if (toastAt && now - toastAt > (reading($('toast')) ? 9000 : 3500)) { $('toast').hidden = true; toastAt = 0; }
+  if (toastAt && !('stay' in $('toast').dataset) && now - toastAt > (reading($('toast')) ? 9000 : 3500)) { $('toast').hidden = true; toastAt = 0; }
   if (now - saveAt > 10000) { saveAt = now; write(); }
 }
 addEventListener('pagehide', write);

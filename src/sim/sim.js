@@ -96,6 +96,15 @@ function addSettler(w, x, y, name, home) {
   return s;
 }
 
+// Someone new to a world that is already going on, with nothing, in the city that is doing best.
+export function newcomer(w, name) {
+  const [m] = cities(w).filter((o) => !ruined(o)).concat(cities(w)).sort((a, b) => ruined(a) - ruined(b) || b.reach - a.reach);
+  const a = rand(w) * 6.28, s = addSettler(w, m.x + Math.cos(a) * 3, m.y + Math.sin(a) * 3, name, m.id);
+  s.mind = null; keepPiles(w, s); keepLog(w, s);
+  say(w, `${name} has arrived in ${m.name}.`, null, 'person arrow castle');
+  return s;
+}
+
 // ---------------------------------------------------------------- saving
 
 const pack = (a) => btoa(String.fromCharCode(...a));
